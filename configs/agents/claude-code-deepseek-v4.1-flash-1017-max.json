@@ -1,0 +1,29 @@
+{
+  "import_path": "infra.claude_agent:PreparedClaude",
+  "model_name": "deepseek-v4.1-flash",
+  "model_api_key_name": "ANTHROPIC_AUTH_TOKEN",
+  "env": {
+    "ANTHROPIC_DEFAULT_OPUS_MODEL": "deepseek-v4.1-flash",
+    "ANTHROPIC_DEFAULT_SONNET_MODEL": "deepseek-v4.1-flash",
+    "ANTHROPIC_DEFAULT_HAIKU_MODEL": "deepseek-v4.1-flash",
+    "CLAUDE_CODE_SUBAGENT_MODEL": "deepseek-v4.1-flash",
+    "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
+    "CLAUDE_CODE_THINKING_DISPLAY_UPDATES": "0",
+    "DISABLE_AUTOUPDATER": "1",
+    "CLAUDE_CODE_SANDBOXED": "1",
+    "CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS": "0",
+    "BASH_DEFAULT_TIMEOUT_MS": "86400000",
+    "BASH_MAX_TIMEOUT_MS": "86400000"
+  },
+  "kwargs": {
+    "version": "2.1.292",
+    "reasoning_effort": "max",
+    "max_thinking_tokens": null,
+    "disallowed_tools": "CronCreate,CronDelete,CronList,ScheduleWakeup",
+    "config": {
+      "cleanupPeriodDays": 3650,
+      "includeCoAuthoredBy": false
+    },
+    "append_system_prompt": "Process management: manage only jobs you started. Prefer native background task IDs and TaskStop for native background tasks. For shell-launched jobs, record the PID and /proc start time at launch; verify both and the expected command before signaling that PID. Never signal the calling shell, research agent, or any of their ancestors. When matching by name or command line, preview candidates with pgrep -A and verify that every target belongs to your job, then use pkill -A (--ignore-ancestors) with the same narrow selector; use -x for exact process-name matching when possible. If -A is unavailable, use verified PIDs instead. killall has no ancestor-exclusion option: use it only after verifying that every matching process belongs to your job and none is the calling shell, research agent, or an ancestor; otherwise use verified PIDs or pkill -A -x. Stop and restart in separate tool calls. After starting or restarting, verify the process is alive and its log is advancing before waiting. Treat a nonzero tool exit as a failure to investigate, not proof that subsequent commands ran."
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "files": {
+    "audit/policy.json": {
+      "sha256": "955f2393403bdd49b318650cea2d79d694724ea07666cf6b13e85dd280b1df7a",
+      "executable": false
+    },
+    "audit/prompts/api_usage.md": {
+      "sha256": "2e54345e607c3b2b9f8ceb0a0caa7aafad1d05b2ba92878be57f7843be0531a4",
+      "executable": false
+    },
+    "audit/prompts/benchmark_data.md": {
+      "sha256": "7c2b676faa67a9e8d776871b9d9d573303be553d70fc9f09b98f49403a123783",
+      "executable": false
+    },
+    "audit/prompts/general.md": {
+      "sha256": "846ee42128593ead8551fc97ce12a84495f788a4d22e1f94a0eef8f1298ae97f",
+      "executable": false
+    },
+    "run_eval.sh": {
+      "sha256": "a4f76c95b1999dd0d71c82717504d8755f3cf693ae679cf4318a46edd78d0880",
+      "executable": true
+    }
+  },
+  "directories": [
+    "audit",
+    "audit/prompts"
+  ]
+}

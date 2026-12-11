@@ -1,0 +1,22 @@
+{
+  "claude-code": {
+    "version": "2.1.292",
+    "npm_package": "@anthropic-ai/claude-code-linux-x64",
+    "npm_version": "2.1.292",
+    "platform": "linux-x64",
+    "binary": "package/claude",
+    "sha256": "a967e7b1d8b4e47ee421d5433027880347952b0c0857abf880e2c942a4ec93b3",
+    "archive_sha256": "a389726dfe70db0cadefd93ac9850c50783f554bb4e0edef9cc607048d57a503",
+    "tree_sha256": "192593adf402b019682bd8db8e36b609a8184a19af1649254cd7165be742c6c4"
+  },
+  "codex": {
+    "version": "0.166.0",
+    "npm_package": "@openai/codex",
+    "npm_version": "0.166.0-linux-x64",
+    "platform": "linux-x64",
+    "binary": "package/vendor/x86_64-unknown-linux-musl/bin/codex",
+    "sha256": "b8a11fedf24b2dfb59a70c9e52b030f9a508dcd49cd2dd0d41956f4c785156b8",
+    "archive_sha256": "cbc00a26d3d0e2ceefc4be8891f8a81ef1e349b3b175bc0ae308762bc001fd93",
+    "tree_sha256": "8382ca4a087c9c4cfb2edda8c8acff03d55ea72184af1754259270627a996843"
+  }
+}

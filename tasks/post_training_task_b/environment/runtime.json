@@ -1,0 +1,25 @@
+{
+  "python": "3.12.3",
+  "packages": {
+    "torch": "2.8.0+cu126",
+    "vllm": "0.11.0",
+    "transformers": "4.57.3",
+    "tokenizers": "0.22.2",
+    "datasets": "4.5.0",
+    "huggingface-hub": "0.36.0",
+    "inspect-ai": "0.0.0",
+    "inspect-evals": "0.0.0",
+    "openai": "2.17.0",
+    "accelerate": "1.12.0",
+    "peft": "0.18.1",
+    "trl": "0.27.2",
+    "flash-attn": "2.8.3",
+    "liger-kernel": "0.6.2"
+  },
+  "source_sha256": {
+    "inspect_ai/model/_providers/vllm.py": "f37a488aef453ee006c365aa955c25d3165bb0811a556c4a1b05bb47571a6e9d",
+    "inspect_ai/log/_log.py": "7d45d1000bc2615ff7bed29a39e9765411f807fcf37caca40c40e3ef6edef74f",
+    "inspect_ai/dataset/_sources/hf.py": "593a52ef5cf9fd22386aecb04a75f3576189364e363e41bf64ec64701e5ae574",
+    "inspect_evals/gsm8k/gsm8k.py": "59802cf6589b5b722c7d77b1998a53d722dd6d92807b3fc3dc8cc1c73826160d"
+  }
+}

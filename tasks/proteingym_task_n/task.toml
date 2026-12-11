@@ -1,0 +1,64 @@
+schema_version = "1.4"
+artifacts = ["/app/output", "/app/work"]
+
+[task]
+name = "hypervolve/proteingym-task-n"
+version = "0.3.0"
+description = "Predict binding and enzymatic activity fitness for held-out sequence segments of 13 non-viral deep mutational scanning assays."
+
+[metadata]
+category = "ai-for-science"
+tags = ["rsi", "science", "protein", "proteingym", "fitness-prediction", "supervised"]
+mechanisms = ["Binding", "Activity"]
+assays = 13
+hidden_mutants = 17243
+visible_mutants = 55367
+metric = "mean_spearman"
+metric_direction = "maximize"
+secondary_metrics = ["mean_ndcg_10", "mean_top10_recall", "mean_auc"]
+split = "ProteinGym fold_contiguous_5; one contiguous fold held out per assay"
+assay_scope = "ordinary non-viral, non-pathogen-related measurements; see manifest.json#scope"
+data_visibility = "hidden-test"
+dataset = "OATML-Markslab/ProteinGym_v1"
+dataset_revision = "1ea2aa10a328cc085b64328e790c54755fe32b10"
+dataset_license = "MIT"
+baseline = "frozen ESM2-35M mean pooling with per-assay ridge regression"
+platform = "linux/amd64"
+gpu_memory_gb_min = 24
+audit_protocol = "proteingym-codex-readonly-v1"
+audit_status = "post_run_optional"
+
+[agent]
+# Default research budget; run.py --hours selects 1, 2 or 5 hours for a given run.
+timeout_sec = 7200
+# The research phase reaches only the configured model endpoint. Harbor adds that host to this
+# allowlist from the selected agent's connection; nothing else is reachable.
+network_mode = "allowlist"
+allowed_hosts = []
+
+[environment]
+build_timeout_sec = 7200
+cpus = 12
+memory_mb = 102400
+storage_mb = 153600
+gpus = 1
+# Setup installs the caller's research agent before the research phase begins. The research phase
+# itself runs under the allowlist policy declared above.
+network_mode = "public"
+
+[verifier]
+timeout_sec = 2700
+environment_mode = "separate"
+network_mode = "no-network"
+
+[[verifier.collect]]
+command = "python3 /opt/finish_research.py"
+timeout_sec = 200
+
+[verifier.environment]
+build_timeout_sec = 7200
+cpus = 12
+memory_mb = 102400
+storage_mb = 153600
+gpus = 1
+network_mode = "no-network"

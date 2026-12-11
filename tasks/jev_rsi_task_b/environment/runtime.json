@@ -1,0 +1,10 @@
+{
+  "python_sha256": "f7c6210eb40fadcd3c2889dddd24a15fc2c9f926aec5a03bf9da66e12d581526",
+  "packages": {
+    "torch": "2.10.0",
+    "transformers": "5.14.1",
+    "safetensors": "0.8.0",
+    "flash_attn": "2.8.3",
+    "causal_conv1d": "1.7.0"
+  }
+}

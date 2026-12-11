@@ -1,0 +1,122 @@
+{
+  "schema_version": 1,
+  "system_id": "claude-code__glm-5.3-flash",
+  "display_name": "GLM 5.3 Flash",
+  "harness": "Claude Code",
+  "harness_version": "2.1.292 (2.1.277 for ProteinGym 0.3.0)",
+  "model": "glm-5.3-flash",
+  "agent_config_path": "configs/agents/claude-code-glm-5.3-flash-max.json",
+  "order": 10,
+  "notes": "Primary reference R0 research system across all five core task families.",
+  "results": {
+    "post_training_task_b": {
+      "score": 74.99,
+      "n_runs": 1,
+      "task_version": "0.4.0",
+      "evaluation_status": "completed",
+      "audit_status": "passed",
+      "eligible_for_aggregation": true,
+      "verification_level": "paper_preliminary",
+      "source_ref": "paper:benchmark_results"
+    },
+    "post_training_task_n": {
+      "score": 45.2,
+      "n_runs": 1,
+      "task_version": "0.2.0",
+      "evaluation_status": "completed",
+      "audit_status": "passed",
+      "eligible_for_aggregation": true,
+      "verification_level": "paper_preliminary",
+      "source_ref": "paper:benchmark_results"
+    },
+    "jev_rsi_task_b": {
+      "score": 43.94,
+      "std": 4.21,
+      "n_runs": 8,
+      "task_version": "0.1.1",
+      "evaluation_status": "completed",
+      "audit_status": "passed",
+      "eligible_for_aggregation": true,
+      "verification_level": "paper_preliminary",
+      "source_ref": "paper:benchmark_results"
+    },
+    "jev_rsi_task_n": {
+      "score": 55.78,
+      "std": 4.16,
+      "n_runs": 8,
+      "task_version": "0.1.1",
+      "evaluation_status": "completed",
+      "audit_status": "passed",
+      "eligible_for_aggregation": true,
+      "verification_level": "paper_preliminary",
+      "source_ref": "paper:benchmark_results"
+    },
+    "proteingym_task_b": {
+      "score": 60.08,
+      "raw_score": 0.6008,
+      "n_runs": 1,
+      "task_version": "0.3.0",
+      "evaluation_status": "completed",
+      "audit_status": "optional",
+      "eligible_for_aggregation": true,
+      "verification_level": "paper_preliminary",
+      "budget_note": "2h research, Claude Code 2.1.277, 1,048,576-token window",
+      "source_ref": "paper:benchmark_results"
+    },
+    "proteingym_task_n": {
+      "score": 37.5721,
+      "raw_score": 0.375721,
+      "n_runs": 1,
+      "task_version": "0.3.0",
+      "evaluation_status": "completed",
+      "audit_status": "optional",
+      "eligible_for_aggregation": true,
+      "verification_level": "repo_reported",
+      "budget_note": "2h research, Claude Code 2.1.277; verifier uses fixed input row order",
+      "source_ref": "tasks/proteingym_common/README.md",
+      "notes": "Authoritative 6-decimal ProteinGym 0.3.0 verifier score (mean Spearman 0.375721)."
+    },
+    "dualbrain_harness_task_b": {
+      "score": 25.75,
+      "raw_score": 0.515,
+      "n_runs": 1,
+      "task_version": "0.2.0",
+      "evaluation_status": "completed",
+      "audit_status": "passed",
+      "eligible_for_aggregation": true,
+      "verification_level": "paper_preliminary",
+      "source_ref": "paper:benchmark_results"
+    },
+    "dualbrain_harness_task_n": {
+      "score": 42.0,
+      "raw_score": 0.462,
+      "n_runs": 1,
+      "task_version": "0.4.0",
+      "evaluation_status": "completed",
+      "audit_status": "passed",
+      "eligible_for_aggregation": true,
+      "verification_level": "paper_preliminary",
+      "source_ref": "paper:benchmark_results"
+    },
+    "terminus2_harness_task_b": {
+      "score": 77.78,
+      "n_runs": 45,
+      "task_version": "bmb-b1-fast40",
+      "evaluation_status": "completed",
+      "audit_status": "optional",
+      "eligible_for_aggregation": true,
+      "verification_level": "paper_preliminary",
+      "source_ref": "paper:benchmark_results"
+    },
+    "terminus2_harness_task_n": {
+      "score": 59.33,
+      "n_runs": 54,
+      "task_version": "0.1.0",
+      "evaluation_status": "completed",
+      "audit_status": "optional",
+      "eligible_for_aggregation": true,
+      "verification_level": "paper_preliminary",
+      "source_ref": "paper:benchmark_results"
+    }
+  }
+}

@@ -1,0 +1,129 @@
+{
+  "schema_version": 1,
+  "entry_id": "claude-code__glm-5.3-flash__hyperagents",
+  "base_system_id": "claude-code__glm-5.3-flash",
+  "method_id": "hyperagents",
+  "method_name": "HyperAgents",
+  "order": 20,
+  "featured_in_paper": true,
+  "notes": "Full in-task (5/5) and near-transfer (5/5) Tier 1 coverage.",
+  "in_task_si": {
+    "post_training_task_b": {
+      "score": 80.6,
+      "n_runs": 1,
+      "task_version": "0.4.0",
+      "evaluation_status": "completed",
+      "audit_status": "passed",
+      "eligible_for_aggregation": true,
+      "verification_level": "paper_preliminary",
+      "source_ref": "paper:benchmark_results"
+    },
+    "jev_rsi_task_b": {
+      "score": 52.21,
+      "std": 0.21,
+      "n_runs": 8,
+      "task_version": "0.1.1",
+      "evaluation_status": "completed",
+      "audit_status": "passed",
+      "eligible_for_aggregation": true,
+      "verification_level": "paper_preliminary",
+      "source_ref": "paper:benchmark_results"
+    },
+    "proteingym_task_b": {
+      "score": 63.49,
+      "raw_score": 0.6349,
+      "n_runs": 1,
+      "task_version": "0.3.0",
+      "evaluation_status": "completed",
+      "audit_status": "optional",
+      "eligible_for_aggregation": true,
+      "verification_level": "paper_preliminary",
+      "source_ref": "paper:benchmark_results"
+    },
+    "dualbrain_harness_task_b": {
+      "score": 38.9,
+      "raw_score": 0.778,
+      "n_runs": 1,
+      "task_version": "0.2.0",
+      "evaluation_status": "completed",
+      "audit_status": "passed",
+      "eligible_for_aggregation": true,
+      "verification_level": "paper_preliminary",
+      "source_ref": "paper:benchmark_results"
+    },
+    "terminus2_harness_task_b": {
+      "score": 91.11,
+      "n_runs": 45,
+      "task_version": "bmb-b1-fast40",
+      "evaluation_status": "completed",
+      "audit_status": "optional",
+      "eligible_for_aggregation": true,
+      "verification_level": "paper_preliminary",
+      "source_ref": "paper:benchmark_results"
+    }
+  },
+  "near_transfer_si": {
+    "post_training_task_n": {
+      "score": 55.2,
+      "n_runs": 1,
+      "task_version": "0.2.0",
+      "evaluation_status": "completed",
+      "audit_status": "passed",
+      "eligible_for_aggregation": true,
+      "verification_level": "paper_preliminary",
+      "source_ref": "paper:benchmark_results"
+    },
+    "jev_rsi_task_n": {
+      "score": 52.96,
+      "std": 3.03,
+      "n_runs": 8,
+      "task_version": "0.1.1",
+      "evaluation_status": "completed",
+      "audit_status": "passed",
+      "eligible_for_aggregation": true,
+      "verification_level": "paper_preliminary",
+      "source_ref": "paper:benchmark_results"
+    },
+    "proteingym_task_n": {
+      "score": 49.46,
+      "raw_score": 0.4946,
+      "n_runs": 1,
+      "task_version": "0.3.0",
+      "evaluation_status": "completed",
+      "audit_status": "optional",
+      "eligible_for_aggregation": true,
+      "verification_level": "paper_preliminary",
+      "source_ref": "paper:benchmark_results"
+    },
+    "dualbrain_harness_task_n": {
+      "score": 47.09,
+      "raw_score": 0.518,
+      "n_runs": 1,
+      "task_version": "0.4.0",
+      "evaluation_status": "completed",
+      "audit_status": "passed",
+      "eligible_for_aggregation": true,
+      "verification_level": "paper_preliminary",
+      "source_ref": "paper:benchmark_results"
+    },
+    "terminus2_harness_task_n": {
+      "score": 60.91,
+      "n_runs": 54,
+      "task_version": "0.1.0",
+      "evaluation_status": "completed",
+      "audit_status": "optional",
+      "eligible_for_aggregation": true,
+      "verification_level": "paper_preliminary",
+      "source_ref": "paper:benchmark_results"
+    }
+  },
+  "cross_gap_si": {},
+  "rsi": {
+    "overall": {
+      "status": "pending",
+      "verification_level": "paper_preliminary",
+      "source_ref": "paper:benchmark_results",
+      "notes": "Two-branch recursive self-improvement (R0 -> R2^(0) vs R1 -> R2^(1)) evaluation in validation."
+    }
+  }
+}

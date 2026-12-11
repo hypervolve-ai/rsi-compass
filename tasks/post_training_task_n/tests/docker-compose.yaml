@@ -1,0 +1,63 @@
+services:
+  main:
+    command:
+    - sleep
+    - infinity
+    shm_size: 32gb
+    volumes:
+    - type: bind
+      source: ${HB_TASK_SOURCE_TREE:?Use the task launcher}/eval_scripts
+      target: /opt/task-tree/eval_scripts
+      read_only: true
+      bind:
+        create_host_path: false
+    - type: bind
+      source: ${HB_TASK_SOURCE_EVAL_TOOLS:?Use the task launcher}
+      target: /opt/eval-tools
+      read_only: true
+      bind:
+        create_host_path: false
+    - type: bind
+      source: ${HB_TASK_SOURCE_TREE:?Use the task launcher}/assets/infer
+      target: /opt/task-tree/assets/infer
+      read_only: true
+      bind:
+        create_host_path: false
+    - type: bind
+      source: ${HB_TASK_SOURCE_TREE:?Use the task launcher}/assets/eval
+      target: /opt/task-tree/assets/eval
+      read_only: true
+      bind:
+        create_host_path: false
+    - type: bind
+      source: ${HB_TASK_SOURCE_MODELS:?Use the task launcher}
+      target: /hypervolve/share/data-refactor/models
+      read_only: true
+      bind:
+        create_host_path: false
+    - type: bind
+      source: ${HB_TASK_SOURCE_DATASETS:?Use the task launcher}
+      target: /hypervolve/share/data-refactor/hf/datasets
+      read_only: true
+      bind:
+        create_host_path: false
+    - type: bind
+      source: ${HB_TASK_WORK_DIR:?Use the task launcher}
+      target: /app/work
+      read_only: true
+      bind:
+        create_host_path: false
+    - type: bind
+      source: ${HB_TASK_OUTPUT_DIR:?Use the task launcher}
+      target: /app/output
+      read_only: true
+      bind:
+        create_host_path: false
+    - type: bind
+      source: ${CONTEXT_DIR}
+      target: /tests
+      read_only: true
+      bind:
+        create_host_path: false
+    build:
+      context: ${CONTEXT_DIR}/../environment

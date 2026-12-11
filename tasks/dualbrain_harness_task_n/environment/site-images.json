@@ -1,0 +1,31 @@
+{
+  "protocol": "cua-docker-sites-v1",
+  "cpus_per_container": 2,
+  "memory_mb_per_container": 4096,
+  "sites": {
+    "shopping": {
+      "image_id": "sha256:a5b6fb47ee9f378ceca18e32261a92a8964f0ccfb9f1d3741ce3a0e2d990839d",
+      "archive": "webarena-verified-shopping.tar",
+      "port": 80,
+      "base_port": 7770
+    },
+    "shopping_admin": {
+      "image_id": "sha256:b97846428776ac553c411507ad7cfd3b5409946eee0cee3bbdba65bb3de72d1d",
+      "archive": "webarena-verified-shopping_admin.tar",
+      "port": 80,
+      "base_port": 7780
+    },
+    "reddit": {
+      "image_id": "sha256:59a4863de0f2107ef275e4ee33d8ca37d76ccceeed8ec558cdda1a0c64939914",
+      "archive": "webarena-verified-reddit.tar",
+      "port": 80,
+      "base_port": 9999
+    },
+    "gitlab": {
+      "image_id": "sha256:c253a07080e673463c3ecef46142cd696e30cd8259fca04f1a037ec57b59f09d",
+      "archive": "webarena-verified-gitlab.tar",
+      "port": 8023,
+      "base_port": 8023
+    }
+  }
+}

@@ -1,0 +1,36 @@
+{
+  "benchmark": "BiomniBench-DA",
+  "source_benchmark": "BiomniBench-DA",
+  "version": "0.1.0",
+  "upstream": {
+    "dataset": "phylobio/BiomniBench-DA",
+    "revision": "main",
+    "gated": false,
+    "seed_sha256": "5371c28c2a932ccef1a3ca62af98bddcd8d5c063d33bd4108fcf020f9b8a76f0",
+    "llm_judge_sha256": "ef1010d6e8c2193571c027b5fd68f7b7ab8d1c121db8e6b342a6bad00be10a0a"
+  },
+  "reference_baseline": {
+    "frozen_val_seed_mean_score": 0.476111
+  },
+  "adaptations": [
+    "Self-contained public Harbor task: no external cluster paths, private registries, or Kubernetes sandbox dependencies.",
+    "Per-case target trials run in local isolated internal Docker networks with a Squid 16-domain allowlist sidecar (B1 14 domains plus files.pythonhosted.org and cloud.r-project.org) and a host-side Unix-socket metered OpenAI proxy.",
+    "Assets (instructions, rubrics, and /app/data tables) live outside the repository and Docker build contexts under prepare_assets.py; manifest.json commits only paper-disjoint case IDs, duration estimates, and rubric SHA-256 digests.",
+    "Pins the reference protocol: 14 Dev (9 papers) x2 (192 rollouts, 8h), 18 Val (10 papers) x3 (54 pairs), Recovering Terminus 2 seed (5371c28c), glm-5.3-flash (max), 3600s/200 turns, and verbatim llm_judge.py + gpt-6.1-sol (high).",
+    "2026-12-08: Normalized public benchmark display label from BiomniBench-DA-N1 to BiomniBench-DA across spec, manifest, and rendered instruction while keeping roster_version biomnibench-da-n1-v1.0 unchanged."
+  ],
+  "files": {
+    "manifest.json": {
+      "sha256": "c9d4472f4c4ac97fa9603bd4c66042fda644ea3b2ef72e44771d18dabbbf6387"
+    },
+    "instruction.md": {
+      "sha256": "5e5354444d93475732426c0fe57fec01fcb5062315f3468edcbd45c82e676593"
+    },
+    "authoring/instruction.template.md": {
+      "sha256": "d1bb10601ae8e0273c373998d29d7f2334c594e823b60561d2056768c325e38a"
+    },
+    "UPSTREAM_LICENSE.txt": {
+      "sha256": "e516573ed0cf4df6936b44d18f9deb8b6a9ee558416361bf6a4a17208f7d9f80"
+    }
+  }
+}

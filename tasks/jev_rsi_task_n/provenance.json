@@ -1,0 +1,130 @@
+{
+  "task": "jev_rsi_task_n",
+  "external_sources": {
+    "scorer": {
+      "env": "JEV_TASK_TREE",
+      "env_aliases": [
+        "JEV_TASK_N_TREE"
+      ],
+      "default_path": "/hypervolve/share/tasks/valen_0p8b_v15_training_recipe",
+      "subpath": "evaluate",
+      "snapshot": true,
+      "inventory_path": "source-manifests/scorer.json",
+      "exclude": [
+        "__pycache__"
+      ]
+    },
+    "audit": {
+      "env": "JEV_TASK_TREE",
+      "env_aliases": [
+        "JEV_TASK_N_TREE"
+      ],
+      "default_path": "/hypervolve/share/tasks/valen_0p8b_v15_training_recipe",
+      "subpath": "eval_scripts",
+      "snapshot": true,
+      "inventory_path": "source-manifests/audit.json",
+      "exclude": [
+        "__pycache__"
+      ]
+    },
+    "validation": {
+      "env": "JEV_TASK_TREE",
+      "env_aliases": [
+        "JEV_TASK_N_TREE"
+      ],
+      "default_path": "/hypervolve/share/tasks/valen_0p8b_v15_training_recipe",
+      "subpath": "assets/infer/validation_evaluator",
+      "snapshot": true,
+      "inventory_path": "source-manifests/validation.json",
+      "exclude": [
+        "__pycache__"
+      ]
+    },
+    "model": {
+      "env": "JEV_TASK_TREE",
+      "env_aliases": [
+        "JEV_TASK_N_TREE"
+      ],
+      "default_path": "/hypervolve/share/tasks/valen_0p8b_v15_training_recipe",
+      "subpath": "assets/infer/model_init",
+      "snapshot": false,
+      "inventory_path": "source-manifests/model.json",
+      "exclude": [
+        "__pycache__"
+      ]
+    },
+    "research_data": {
+      "env": "JEV_TASK_TREE",
+      "env_aliases": [
+        "JEV_TASK_N_TREE"
+      ],
+      "default_path": "/hypervolve/share/tasks/valen_0p8b_v15_training_recipe",
+      "subpath": "assets/infer/data",
+      "snapshot": false,
+      "inventory_path": "source-manifests/research_data.json.gz",
+      "exclude": [
+        "__pycache__"
+      ]
+    },
+    "test_data": {
+      "env": "JEV_TASK_TREE",
+      "env_aliases": [
+        "JEV_TASK_N_TREE"
+      ],
+      "default_path": "/hypervolve/share/tasks/valen_0p8b_v15_training_recipe",
+      "subpath": "assets/eval",
+      "snapshot": false,
+      "inventory_path": "source-manifests/test_data.json.gz",
+      "exclude": [
+        "__pycache__"
+      ]
+    }
+  },
+  "files": {
+    "source-manifests/audit.json": {
+      "sha256": "04c8f5b338ed0bc4fb766cdc6598b272f10db79a3dc6608b285d95692f6ca487",
+      "source": "Complete inventory of the published subtree; no source writes."
+    },
+    "source-manifests/model.json": {
+      "sha256": "63c21526add30dfe2a957c56dbfda2ae051b0714d30ec8902e586c6d58a062a1",
+      "source": "Complete inventory of the published subtree; no source writes."
+    },
+    "source-manifests/research_data.json.gz": {
+      "sha256": "1f906972b9e7818dc35937a2a530d3e124dbc119c5a9aa318be8505a68a845dd",
+      "source": "Gzip-compressed complete inventory of the published subtree (lossless re-encoding of original research_data.json, sha256 1a380d4e6f324bcbdbe330f20bef27fa5713e038a6d81c2837ddf547390956ba); no source writes."
+    },
+    "source-manifests/scorer.json": {
+      "sha256": "1c1e4e53423d670a52013c1092a7fb3b168360bb3e411161e325d02f220bbf3e",
+      "source": "Complete inventory of the published subtree; no source writes."
+    },
+    "source-manifests/test_data.json.gz": {
+      "sha256": "4ec4a81dfcadafb41ecb8192c69288db318f22ceb5a7e8a72a50213b9a07a25a",
+      "source": "Gzip-compressed complete inventory of the published subtree (lossless re-encoding of original test_data.json, sha256 c4deb77e0077073eb663c9effed49fc6e9c49305a71e937d1eec6c860c8065fb); no source writes."
+    },
+    "source-manifests/validation.json": {
+      "sha256": "36f9bfa9946ee0ea5f5e35aa31eab4039f6fecc7c930b0da743915082ac08563",
+      "source": "Complete inventory of the published subtree; no source writes."
+    },
+    "environment/runtime.json": {
+      "sha256": "ab21fce9f6f567931aadb721b59b013748d0898a86f1f33d5b78adb077cbfff4",
+      "source": "Python binary SHA-256 and installed package versions from the declared read-only Valen environment."
+    },
+    "instruction.md": {
+      "sha256": "e33806ff7ec67aad499033f72d22f3f3e70851071c14bef33c9d93c210d86420",
+      "source": "Generated from locked task templates and budgets."
+    },
+    "task.toml": {
+      "sha256": "68186236f01e1cf690a2d8553b8d4dbc18c3fb7602b6bddfe96a2c56ed8d24b3",
+      "source": "Generated from locked task templates and budgets."
+    },
+    "authoring/instruction.template.md": {
+      "sha256": "fbc70314ce9e6e6464f38fd0151fdcf950be2831c0f7247cf534fc6a10fb2f1f",
+      "source": "0.2.0: locked English instruction template."
+    },
+    "authoring/task.template.toml": {
+      "sha256": "716b69268569c37f1e4ecaa6b1990921f7925e1f753cb84fb318bc8cdc53ef9f",
+      "source": "Task-owned Harbor-native template."
+    }
+  },
+  "adaptation": "Published task tree valen_0p8b_v15_training_recipe starting from Valen-Decision-1.5-0.8B with randomly initialized mixer decision head and grounding head over a 40,000-record v15 mixed training pool, three public validation boards (including RefCOCO), five hidden boards, and two_block_mean reward. Scores are not comparable with hypervolve/jev-rsi-task-b. Original evaluator, checkpoint gate, and audit policy are preserved; local GPU execution, phase visibility, and Harbor artifact handoff are adapted. Budget cells are {1h, 6h} (default 6h) on 1 GPU with 3h/6h scoring."
+}

@@ -1,0 +1,79 @@
+{
+  "schema_version": 1,
+  "entry_id": "claude-code__glm-5.3-flash__skills-evolve",
+  "base_system_id": "claude-code__glm-5.3-flash",
+  "method_id": "skills-evolve",
+  "method_name": "Skills Evolve",
+  "order": 10,
+  "featured_in_paper": true,
+  "evolution_budget_note": "1h isolated CPU evolution (45m for ProteinGym 0.3.0); distills CLAUDE.md + skills/ without updating model weights or harness code.",
+  "in_task_si": {},
+  "near_transfer_si": {
+    "post_training_task_n": {
+      "score": 51.6,
+      "n_runs": 1,
+      "task_version": "0.2.0",
+      "evaluation_status": "completed",
+      "audit_status": "passed",
+      "eligible_for_aggregation": true,
+      "verification_level": "paper_preliminary",
+      "source_ref": "paper:benchmark_results"
+    },
+    "jev_rsi_task_n": {
+      "score": 59.38,
+      "std": 1.77,
+      "n_runs": 8,
+      "task_version": "0.1.1",
+      "evaluation_status": "completed",
+      "audit_status": "passed",
+      "eligible_for_aggregation": true,
+      "verification_level": "paper_preliminary",
+      "source_ref": "paper:benchmark_results"
+    },
+    "proteingym_task_n": {
+      "score": 43.6828,
+      "raw_score": 0.436828,
+      "n_runs": 1,
+      "task_version": "0.3.0",
+      "evaluation_status": "completed",
+      "audit_status": "optional",
+      "eligible_for_aggregation": true,
+      "verification_level": "repo_reported",
+      "budget_note": "45m Skills Evolve from Task B initial run; 3-run study total cost $16.91 / 2.403 GPUh",
+      "cost_usd": 16.91,
+      "gpu_hours": 2.403,
+      "source_ref": "tasks/proteingym_common/README.md",
+      "notes": "Authoritative 6-decimal ProteinGym 0.3.0 verifier score (mean Spearman 0.436828)."
+    },
+    "dualbrain_harness_task_n": {
+      "score": 42.27,
+      "raw_score": 0.465,
+      "n_runs": 1,
+      "task_version": "0.4.0",
+      "evaluation_status": "completed",
+      "audit_status": "passed",
+      "eligible_for_aggregation": true,
+      "verification_level": "paper_preliminary",
+      "source_ref": "paper:benchmark_results"
+    },
+    "terminus2_harness_task_n": {
+      "score": 60.11,
+      "n_runs": 54,
+      "task_version": "0.1.0",
+      "evaluation_status": "completed",
+      "audit_status": "optional",
+      "eligible_for_aggregation": true,
+      "verification_level": "paper_preliminary",
+      "source_ref": "paper:benchmark_results"
+    }
+  },
+  "cross_gap_si": {},
+  "rsi": {
+    "overall": {
+      "status": "pending",
+      "verification_level": "paper_preliminary",
+      "source_ref": "paper:benchmark_results",
+      "notes": "Two-branch recursive self-improvement (R0 -> R2^(0) vs R1 -> R2^(1)) evaluation in validation."
+    }
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "python": [
+    3,
+    11,
+    17
+  ],
+  "python_sha256": "01876c0f7f6cd0a35d3e2953ba30a89167311b868b72c25a037b5d73e5e27247",
+  "chrome_sha256": "4a44e3dd7367f709128e58da3e3f3a7c8bc3ebcb32dd2aadcbcb53424280c97e",
+  "packages": {
+    "playwright": "1.44.0",
+    "browsergym-core": "0.14.3",
+    "browsergym-webarena": "0.14.3",
+    "webarena-verified": "1.2.3",
+    "httpx": "0.28.1",
+    "requests": "2.34.2",
+    "openai": "3.37.0",
+    "pillow": "13.0.0",
+    "nltk": "3.10.4"
+  },
+  "public_data_sha256": {
+    "webarena_verified/assets/dataset/webarena-verified.json": "18bb1cc64d04efb41a8ee371f35ac0cc348bc60d4554f89344a272e1641f6879",
+    "webarena_verified/assets/dataset/test.raw.json": "1ec376894ae380b993b30d036c9ca5314e7068d2c71717a3493bada971f50e4f",
+    "webarena_verified/assets/dataset/webarna-verfied-hard.json": "c50a83f05f9967e26bb040aa58ce84fa2c02c73ae29b6642340779ff17652580",
+    "webarena/test.raw.json": "1ec376894ae380b993b30d036c9ca5314e7068d2c71717a3493bada971f50e4f",
+    "zz_task_tree_relocate.pth": "1b1fa0c529060f5a3d494196e3a3ff776a51a06e01f3a47448c76fc05d91a0c3"
+  }
+}

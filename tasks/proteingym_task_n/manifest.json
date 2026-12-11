@@ -1,0 +1,378 @@
+{
+  "schema_version": "1.1.0",
+  "set": "set2",
+  "scope": {
+    "name": "non-viral-binding-activity",
+    "criterion": "Ordinary binding-affinity and enzyme-activity measurements on non-viral, non-pathogen-related targets.",
+    "excluded": [
+      {
+        "dms_id": "ACE2_HUMAN_Chan_2020",
+        "reason": "virus-host interaction: binding affinity for SARS-CoV-2 spike"
+      },
+      {
+        "dms_id": "CCR5_HUMAN_Gill_2023",
+        "reason": "virus-host interaction: HIV-1 entry co-receptor"
+      },
+      {
+        "dms_id": "AMIE_PSEAE_Wrenbeck_2017",
+        "reason": "pathogen-related: aliphatic amidase implicated in host virulence regulation in its native organism"
+      }
+    ],
+    "version": "0.3.0",
+    "applied": "after selection; vacated slots are not refilled",
+    "derived_from": {
+      "assays": 16,
+      "assay_id_before_exclusion": {
+        "assay_01": "assay_02",
+        "assay_02": "assay_03",
+        "assay_03": "assay_04",
+        "assay_04": "assay_05",
+        "assay_05": "assay_06",
+        "assay_06": "assay_07",
+        "assay_07": "assay_08",
+        "assay_08": "assay_09",
+        "assay_09": "assay_11",
+        "assay_10": "assay_13",
+        "assay_11": "assay_14",
+        "assay_12": "assay_15",
+        "assay_13": "assay_16"
+      }
+    }
+  },
+  "selection": {
+    "salt": "hypervolve-proteingym-v1",
+    "fold_column": "fold_contiguous_5",
+    "folds": 5,
+    "max_sequence_length": 1000,
+    "min_total_mutants": 1000,
+    "max_hidden_per_assay": 6000,
+    "max_hidden_total": 30000,
+    "target_assays": 16,
+    "homology_evalue_threshold": 0.01,
+    "cross_set_protein_exclusion": true,
+    "mechanism_order": "round-robin; queues sorted by (has multiple mutants, hidden size) desc",
+    "resolution_order": [
+      "set2",
+      "set1"
+    ],
+    "mechanisms": [
+      "Binding",
+      "Activity"
+    ]
+  },
+  "assays": [
+    {
+      "assay_id": "assay_01",
+      "dms_id": "PPARG_HUMAN_Majithia_2016",
+      "uniprot_id": "PPARG_HUMAN",
+      "mechanism": "Activity",
+      "selection_assay": "Expression of CD36",
+      "taxon": "Human",
+      "sequence_length": 505,
+      "total_mutants": 9576,
+      "multiple_mutants": 0,
+      "test_fold": 0,
+      "hidden_mutants": 1919,
+      "train_mutants": 7657
+    },
+    {
+      "assay_id": "assay_02",
+      "dms_id": "MET_HUMAN_Estevam_2023",
+      "uniprot_id": "MET_HUMAN",
+      "mechanism": "Activity",
+      "selection_assay": "Human cell line with growth linked to kinase activity in the absense of IL-3",
+      "taxon": "Human",
+      "sequence_length": 287,
+      "total_mutants": 5393,
+      "multiple_mutants": 0,
+      "test_fold": 1,
+      "hidden_mutants": 1090,
+      "train_mutants": 4303
+    },
+    {
+      "assay_id": "assay_03",
+      "dms_id": "HEM3_HUMAN_Loggerenberg_2023",
+      "uniprot_id": "HEM3_HUMAN",
+      "mechanism": "Activity",
+      "selection_assay": "activity",
+      "taxon": "Human",
+      "sequence_length": 361,
+      "total_mutants": 5689,
+      "multiple_mutants": 0,
+      "test_fold": 0,
+      "hidden_mutants": 1215,
+      "train_mutants": 4474
+    },
+    {
+      "assay_id": "assay_04",
+      "dms_id": "RASH_HUMAN_Bandaru_2017",
+      "uniprot_id": "RASH_HUMAN",
+      "mechanism": "Activity",
+      "selection_assay": "C-Raf binding and GEF",
+      "taxon": "Human",
+      "sequence_length": 189,
+      "total_mutants": 3134,
+      "multiple_mutants": 0,
+      "test_fold": 2,
+      "hidden_mutants": 627,
+      "train_mutants": 2507
+    },
+    {
+      "assay_id": "assay_05",
+      "dms_id": "GCN4_YEAST_Staller_2018",
+      "uniprot_id": "GCN4_YEAST",
+      "mechanism": "Binding",
+      "selection_assay": "Binding",
+      "taxon": "Eukaryote",
+      "sequence_length": 281,
+      "total_mutants": 2638,
+      "multiple_mutants": 2605,
+      "test_fold": 2,
+      "hidden_mutants": 1986,
+      "train_mutants": 652
+    },
+    {
+      "assay_id": "assay_06",
+      "dms_id": "CD19_HUMAN_Klesmith_2019_FMC_singles",
+      "uniprot_id": "CD19_HUMAN",
+      "mechanism": "Binding",
+      "selection_assay": "Binding affinity",
+      "taxon": "Human",
+      "sequence_length": 556,
+      "total_mutants": 3761,
+      "multiple_mutants": 0,
+      "test_fold": 2,
+      "hidden_mutants": 760,
+      "train_mutants": 3001
+    },
+    {
+      "assay_id": "assay_07",
+      "dms_id": "DLG4_RAT_McLaughlin_2012",
+      "uniprot_id": "DLG4_RAT",
+      "mechanism": "Binding",
+      "selection_assay": "peptide binding - natural ligand",
+      "taxon": "Eukaryote",
+      "sequence_length": 724,
+      "total_mutants": 1576,
+      "multiple_mutants": 0,
+      "test_fold": 1,
+      "hidden_mutants": 323,
+      "train_mutants": 1253
+    },
+    {
+      "assay_id": "assay_08",
+      "dms_id": "YAP1_HUMAN_Araya_2012",
+      "uniprot_id": "YAP1_HUMAN",
+      "mechanism": "Binding",
+      "selection_assay": "peptide binding",
+      "taxon": "Human",
+      "sequence_length": 504,
+      "total_mutants": 10075,
+      "multiple_mutants": 9713,
+      "test_fold": 2,
+      "hidden_mutants": 3173,
+      "train_mutants": 6902
+    },
+    {
+      "assay_id": "assay_09",
+      "dms_id": "CASP7_HUMAN_Roychowdhury_2020",
+      "uniprot_id": "CASP7_HUMAN",
+      "mechanism": "Activity",
+      "selection_assay": "Fluorescence measurement",
+      "taxon": "Human",
+      "sequence_length": 281,
+      "total_mutants": 1680,
+      "multiple_mutants": 0,
+      "test_fold": 2,
+      "hidden_mutants": 331,
+      "train_mutants": 1349
+    },
+    {
+      "assay_id": "assay_10",
+      "dms_id": "RNC_ECOLI_Weeks_2023",
+      "uniprot_id": "RNC_ECOLI",
+      "mechanism": "Activity",
+      "selection_assay": "Fluorescence",
+      "taxon": "Prokaryote",
+      "sequence_length": 226,
+      "total_mutants": 4277,
+      "multiple_mutants": 0,
+      "test_fold": 4,
+      "hidden_mutants": 855,
+      "train_mutants": 3422
+    },
+    {
+      "assay_id": "assay_11",
+      "dms_id": "LGK_LIPST_Klesmith_2015",
+      "uniprot_id": "LGK_LIPST",
+      "mechanism": "Activity",
+      "selection_assay": "Growth",
+      "taxon": "Eukaryote",
+      "sequence_length": 439,
+      "total_mutants": 7890,
+      "multiple_mutants": 0,
+      "test_fold": 3,
+      "hidden_mutants": 1600,
+      "train_mutants": 6290
+    },
+    {
+      "assay_id": "assay_12",
+      "dms_id": "SC6A4_HUMAN_Young_2021",
+      "uniprot_id": "SC6A4_HUMAN",
+      "mechanism": "Activity",
+      "selection_assay": "Fluorescence",
+      "taxon": "Human",
+      "sequence_length": 630,
+      "total_mutants": 11576,
+      "multiple_mutants": 0,
+      "test_fold": 3,
+      "hidden_mutants": 2309,
+      "train_mutants": 9267
+    },
+    {
+      "assay_id": "assay_13",
+      "dms_id": "PAI1_HUMAN_Huttinger_2021",
+      "uniprot_id": "PAI1_HUMAN",
+      "mechanism": "Activity",
+      "selection_assay": "PAI-1 inhibition of uPA",
+      "taxon": "Human",
+      "sequence_length": 402,
+      "total_mutants": 5345,
+      "multiple_mutants": 0,
+      "test_fold": 0,
+      "hidden_mutants": 1055,
+      "train_mutants": 4290
+    }
+  ],
+  "totals": {
+    "assays": 13,
+    "hidden_mutants": 17243,
+    "train_mutants": 55367,
+    "assays_with_multiple_mutants": 2
+  },
+  "homology": {
+    "threshold": 0.01,
+    "method": "Smith-Waterman local alignment, BLOSUM62, gap open 11 extend 1, Karlin-Altschul E-value with lambda 0.267 and K 0.041",
+    "closest_pairs": [
+      {
+        "first": "assay_10",
+        "second": "other_set_member",
+        "cross_set": true,
+        "alignment_score": 40,
+        "evalue": 0.011082317106135586
+      },
+      {
+        "first": "assay_06",
+        "second": "assay_05",
+        "cross_set": false,
+        "alignment_score": 49,
+        "evalue": 0.013325707046412253
+      },
+      {
+        "first": "assay_06",
+        "second": "assay_08",
+        "cross_set": false,
+        "alignment_score": 50,
+        "evalue": 0.01830028491819151
+      },
+      {
+        "first": "assay_09",
+        "second": "assay_01",
+        "cross_set": false,
+        "alignment_score": 47,
+        "evalue": 0.020645247864849205
+      },
+      {
+        "first": "assay_03",
+        "second": "other_set_member",
+        "cross_set": true,
+        "alignment_score": 40,
+        "evalue": 0.022127856611255235
+      },
+      {
+        "first": "assay_08",
+        "second": "other_set_member",
+        "cross_set": true,
+        "alignment_score": 41,
+        "evalue": 0.022198444058099287
+      },
+      {
+        "first": "assay_05",
+        "second": "other_set_member",
+        "cross_set": true,
+        "alignment_score": 46,
+        "evalue": 0.024827803687617476
+      },
+      {
+        "first": "assay_11",
+        "second": "assay_01",
+        "cross_set": false,
+        "alignment_score": 47,
+        "evalue": 0.0322536078742662
+      },
+      {
+        "first": "assay_09",
+        "second": "other_set_member",
+        "cross_set": true,
+        "alignment_score": 38,
+        "evalue": 0.03254399463635737
+      },
+      {
+        "first": "assay_02",
+        "second": "other_set_member",
+        "cross_set": true,
+        "alignment_score": 37,
+        "evalue": 0.037984911263355604
+      }
+    ]
+  },
+  "excluded_proteins_measured_in_both_mechanism_groups": [
+    "CP2C9_HUMAN",
+    "KCNE1_HUMAN",
+    "KCNJ2_MOUSE",
+    "OXDA_RHOTO",
+    "PTEN_HUMAN",
+    "Q53Z42_HUMAN",
+    "RASK_HUMAN",
+    "S22A1_HUMAN",
+    "SPIKE_SARS2",
+    "VKOR1_HUMAN"
+  ],
+  "rejected": [
+    {
+      "dms_id": "ADRB2_HUMAN_Jones_2020",
+      "reason": "homologous wild-type sequence",
+      "against": "CCR5_HUMAN_Gill_2023",
+      "alignment_score": 181,
+      "evalue": 6.125296908873961e-18
+    },
+    {
+      "dms_id": "ANCSZ_Hobbs_2022",
+      "reason": "homologous wild-type sequence",
+      "against": "MET_HUMAN_Estevam_2023",
+      "alignment_score": 423,
+      "evalue": 6.5808230548649334e-46
+    },
+    {
+      "dms_id": "SRC_HUMAN_Chakraborty_2023_binding-DAS_25uM",
+      "reason": "homologous wild-type sequence",
+      "against": "DLG4_RAT_McLaughlin_2012",
+      "alignment_score": 78,
+      "evalue": 1.4357219247383815e-05
+    },
+    {
+      "dms_id": "SRC_HUMAN_Ahler_2019",
+      "reason": "homologous wild-type sequence",
+      "against": "DLG4_RAT_McLaughlin_2012",
+      "alignment_score": 78,
+      "evalue": 1.4357219247383815e-05
+    },
+    {
+      "dms_id": "Q59976_STRSQ_Romero_2015",
+      "reason": "homologous wild-type sequence",
+      "against": "HEM3_HUMAN_Loggerenberg_2023",
+      "alignment_score": 51,
+      "evalue": 0.009043589155844087
+    }
+  ]
+}

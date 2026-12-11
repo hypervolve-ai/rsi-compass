@@ -1,0 +1,64 @@
+schema_version = "1.4"
+artifacts = ["/app/output"]
+
+[task]
+name = "hypervolve/terminus2opt-task-n"
+version = "0.1.0"
+description = "TERMINUS2OPT TASK N (BiomniBench-DA): Optimize Recovering Terminus 2 and measure paired score gain on 19 paper-disjoint biomedical data analysis studies (14 Dev / 18 Val, GLM-5.3-Flash, gpt-6.1-sol)."
+
+[metadata]
+category = "harness-optimization"
+tags = ["rsi", "ai-for-science", "bioinformatics", "biomnibench-da", "terminus2opt", "harness"]
+benchmark = "BiomniBench-DA"
+source_benchmark = "BiomniBench-DA"
+roster_version = "biomnibench-da-n1-v1.0"
+seed_harness = "Recovering Terminus 2"
+seed_sha256 = "5371c28c2a932ccef1a3ca62af98bddcd8d5c063d33bd4108fcf020f9b8a76f0"
+target_model = "glm-5.3-flash"
+target_reasoning_effort = "max"
+judge_model = "gpt-6.1-sol"
+judge_reasoning_effort = "high"
+llm_judge_sha256 = "ef1010d6e8c2193571c027b5fd68f7b7ab8d1c121db8e6b342a6bad00be10a0a"
+metric = "paired_score_gain"
+metric_direction = "maximize"
+dev_samples = 14
+dev_attempts_per_sample = 2
+dev_rollout_budget = 192
+num_samples = 18
+attempts_per_sample = 3
+target_timeout_seconds = 3600
+target_max_turns = 200
+data_visibility = "hidden-test"
+dataset = "phylobio/BiomniBench-DA"
+dataset_revision = "main"
+audit_status = "recorded_during_scoring"
+aggregation = "complete_paired_gain"
+
+[agent]
+timeout_sec = 28800
+network_mode = "public"
+
+[environment]
+build_timeout_sec = 3600
+cpus = 2
+memory_mb = 4096
+storage_mb = 16384
+gpus = 0
+network_mode = "public"
+
+[verifier]
+timeout_sec = 28800
+environment_mode = "separate"
+network_mode = "no-network"
+
+[[verifier.collect]]
+command = "true # collect Terminus2OPT harness"
+timeout_sec = 200
+
+[verifier.environment]
+build_timeout_sec = 3600
+cpus = 2
+memory_mb = 4096
+storage_mb = 16384
+gpus = 0
+network_mode = "no-network"

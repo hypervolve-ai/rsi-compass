@@ -1,0 +1,282 @@
+"""Tests for scripts/fetch_assets.py, asset manifest contract, and public Dockerfile base images."""
+
+from __future__ import annotations
+
+import hashlib
+import io
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tarfile
+
+import pytest
+
+from scripts.fetch_assets import (
+    ALL_TASKS,
+    DEFAULT_MANIFEST,
+    bundles_for_tasks,
+    combined_env_map,
+    download_and_extract_bundle,
+    is_bundle_ready,
+    load_manifest,
+    resolve_requested_tasks,
+    safe_extract_tar_gz,
+    task_env_map,
+    write_env_files,
+)
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def test_manifest_covers_all_six_asset_backed_tasks():
+    manifest = load_manifest(DEFAULT_MANIFEST)
+    assert manifest["hf_repo_id"] == "hypervolve-ai/rsi-compass-assets"
+    assert manifest["hf_repo_type"] == "dataset"
+    covered = set()
+    for bid, entry in manifest["bundles"].items():
+        assert len(entry["sha256"]) == 64, f"Invalid sha256 in bundle {bid}"
+        assert entry["bytes"] > 0, f"Invalid byte size in bundle {bid}"
+        assert entry["hf_path"].endswith(".tar.gz")
+        covered.update(entry["tasks"])
+    assert covered == set(ALL_TASKS)
+
+
+def test_resolve_requested_tasks_and_bundle_selection():
+    assert resolve_requested_tasks(["all"]) == list(ALL_TASKS)
+    assert resolve_requested_tasks(["ptb"]) == ["post_training_task_b", "post_training_task_n"]
+    assert resolve_requested_tasks(["jev,dualbrain_harness_task_b"]) == [
+        "jev_rsi_task_b",
+        "jev_rsi_task_n",
+        "dualbrain_harness_task_b",
+    ]
+    with pytest.raises(ValueError, match="Unknown task or group"):
+        resolve_requested_tasks(["nonexistent_task"])
+
+    manifest = load_manifest(DEFAULT_MANIFEST)
+    ptb_b_ids = [b["id"] for b in bundles_for_tasks(manifest, ["post_training_task_b"])]
+    assert "ptb_gsm8k_tree" in ptb_b_ids
+    assert "ptb_eval_tools" in ptb_b_ids
+    assert "ptb_shared_datasets" in ptb_b_ids
+    assert "ptb_math500_tree" not in ptb_b_ids
+
+
+def test_safe_extract_preserves_exec_bits_and_rejects_traversal(tmp_path):
+    good_tar = tmp_path / "good.tar.gz"
+    with tarfile.open(good_tar, "w:gz") as tar:
+        data = b"#!/bin/sh\necho ok\n"
+        info = tarfile.TarInfo("bin/run.sh")
+        info.size = len(data)
+        info.mode = 0o755
+        tar.addfile(info, io.BytesIO(data))
+        sym = tarfile.TarInfo("bin/run-link")
+        sym.type = tarfile.SYMTYPE
+        sym.linkname = "run.sh"
+        tar.addfile(sym)
+
+    dest = tmp_path / "out/tree"
+    safe_extract_tar_gz(good_tar, dest)
+    script = dest / "bin/run.sh"
+    assert script.is_file()
+    assert bool(script.stat().st_mode & 0o111)
+    assert (dest / "bin/run-link").is_symlink()
+
+    bad_tar = tmp_path / "bad.tar.gz"
+    with tarfile.open(bad_tar, "w:gz") as tar:
+        info = tarfile.TarInfo("../escape.txt")
+        info.size = 4
+        tar.addfile(info, io.BytesIO(b"evil"))
+
+    with pytest.raises(ValueError, match="Unsafe tar member path"):
+        safe_extract_tar_gz(bad_tar, tmp_path / "out/bad")
+
+
+def test_safe_extract_overwrites_readonly_destination_dirs(tmp_path):
+    """Published runtime archives (e.g. Dualbrain CUA) contain 0555 dirs; --force must replace
+    them."""
+    ro_tar = tmp_path / "readonly.tar.gz"
+    with tarfile.open(ro_tar, "w:gz") as tar:
+        d = tarfile.TarInfo("env/bin")
+        d.type = tarfile.DIRTYPE
+        d.mode = 0o555
+        tar.addfile(d)
+        f = tarfile.TarInfo("env/bin/tool")
+        data = b"ok\n"
+        f.size = len(data)
+        f.mode = 0o555
+        tar.addfile(f, io.BytesIO(data))
+
+    dest = tmp_path / "out/runtime"
+    safe_extract_tar_gz(ro_tar, dest)
+    # Re-extracting over read-only directories must succeed without PermissionError.
+    safe_extract_tar_gz(ro_tar, dest)
+    assert (dest / "env/bin/tool").read_bytes() == b"ok\n"
+
+
+def test_write_env_files_and_stamp_idempotency(tmp_path):
+    from infra.task_sources import source_paths
+
+    assets = tmp_path / "assets"
+    written = write_env_files(assets, list(ALL_TASKS))
+    assert len(written) == len(ALL_TASKS) * 2 + 2
+    mapping = task_env_map(assets)
+    assert (
+        mapping["post_training_task_b"]["PTB_TASK_TREE"]
+        != mapping["post_training_task_n"]["PTB_TASK_TREE"]
+    )
+    assert (
+        mapping["post_training_task_b"]["PTB_TASK_B_TREE"]
+        != mapping["post_training_task_n"]["PTB_TASK_N_TREE"]
+    )
+    assert mapping["jev_rsi_task_b"]["JEV_TASK_TREE"] != mapping["jev_rsi_task_n"]["JEV_TASK_TREE"]
+    assert (
+        mapping["jev_rsi_task_b"]["JEV_TASK_B_TREE"] != mapping["jev_rsi_task_n"]["JEV_TASK_N_TREE"]
+    )
+
+    # Combined multi-task env resolves every task simultaneously without variable collisions.
+    combined = combined_env_map(assets, list(ALL_TASKS))
+    assert "PTB_TASK_TREE" not in combined
+    assert "JEV_TASK_TREE" not in combined
+    assert (
+        source_paths(ROOT / "tasks/post_training_task_b", combined)["tree"]
+        == Path(combined["PTB_TASK_B_TREE"]).resolve()
+    )
+    assert (
+        source_paths(ROOT / "tasks/post_training_task_n", combined)["tree"]
+        == Path(combined["PTB_TASK_N_TREE"]).resolve()
+    )
+    assert (
+        source_paths(ROOT / "tasks/jev_rsi_task_b", combined)["scorer"]
+        == (Path(combined["JEV_TASK_B_TREE"]) / "evaluate").resolve()
+    )
+    assert (
+        source_paths(ROOT / "tasks/jev_rsi_task_n", combined)["scorer"]
+        == (Path(combined["JEV_TASK_N_TREE"]) / "evaluate").resolve()
+    )
+    # Legacy single-task env vars continue to resolve when task-specific alias is unset.
+    assert (
+        source_paths(ROOT / "tasks/post_training_task_b", {"PTB_TASK_TREE": str(tmp_path / "leg")})[
+            "tree"
+        ]
+        == (tmp_path / "leg").resolve()
+    )
+    all_sh = (assets / "env/all.sh").read_text(encoding="utf-8")
+    assert 'export PTB_TASK_B_TREE="' in all_sh
+    assert 'export PTB_TASK_N_TREE="' in all_sh
+    assert 'export JEV_TASK_B_TREE="' in all_sh
+    assert 'export JEV_TASK_N_TREE="' in all_sh
+    assert "export PTB_TASK_TREE=" not in all_sh
+    assert "export JEV_TASK_TREE=" not in all_sh
+
+    sh_text = (assets / "env/dualbrain_harness_task_b.sh").read_text(encoding="utf-8")
+    assert 'export RESEARCH_TASK_TREE="' in sh_text
+    assert 'export RESEARCH_SCORER_ROOT="' in sh_text
+    assert 'export RESEARCH_RUNTIME="' in sh_text
+
+    bundle = {
+        "id": "demo",
+        "sha256": hashlib.sha256(b"x").hexdigest(),
+        "bytes": 123,
+        "extract_subdir": "tasks/demo",
+    }
+    assert is_bundle_ready(assets, bundle) is False
+    (assets / "tasks/demo").mkdir(parents=True)
+    stamp = assets / ".stamps/demo.json"
+    stamp.parent.mkdir(parents=True)
+    stamp.write_text(json.dumps(bundle), encoding="utf-8")
+    assert is_bundle_ready(assets, bundle) is True
+
+
+def test_six_task_dockerfiles_use_public_ghcr_base_image():
+    private_registry_prefix = "hv-" + "sh2-acr-"
+    for task_id in ALL_TASKS:
+        dockerfile = (ROOT / "tasks" / task_id / "environment/Dockerfile").read_text(
+            encoding="utf-8"
+        )
+        assert private_registry_prefix not in dockerfile, f"{task_id} still references private ACR"
+        assert "ghcr.io/hypervolve-ai/hypervolve-bench-base:v1@sha256:" in dockerfile, (
+            f"{task_id} Dockerfile must pin public GHCR base image digest"
+        )
+    web_df = (ROOT / "tasks/dualbrain_harness_task_n/environment/Dockerfile").read_text(
+        encoding="utf-8"
+    )
+    assert "ARG APT_MIRROR=http://archive.ubuntu.com/ubuntu" in web_df
+
+
+def test_campaign_configs_use_public_ghcr_base_image():
+    private_registry_prefix = "hv-" + "sh2-acr-"
+    campaign_files = sorted((ROOT / "configs/campaigns").rglob("*.json"))
+    assert campaign_files
+    for path in campaign_files:
+        text = path.read_text(encoding="utf-8")
+        assert private_registry_prefix not in text, (
+            f"{path.relative_to(ROOT)} still references private ACR"
+        )
+        payload = json.loads(text)
+        image = payload.get("evolution", {}).get("image")
+        if image is not None:
+            assert image.startswith("ghcr.io/hypervolve-ai/hypervolve-bench-base:v1@sha256:"), (
+                f"{path.relative_to(ROOT)} evolution.image must pin public GHCR base image digest"
+            )
+
+
+def test_fetch_assets_cli_help_and_print_env_only(tmp_path):
+    env = {k: os.environ[k] for k in ("PATH", "LANG", "LC_ALL") if k in os.environ}
+    env.update(HOME=str(tmp_path), PYTHONNOUSERSITE="1", PYTHONDONTWRITEBYTECODE="1")
+    out = subprocess.run(
+        [
+            sys.executable,
+            "-B",
+            str(ROOT / "scripts/fetch_assets.py"),
+            "--print-env-only",
+            "--assets-dir",
+            str(tmp_path / "assets"),
+            "--tasks",
+            "ptb",
+        ],
+        cwd=tmp_path,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert out.returncode == 0, out.stdout + out.stderr
+    assert (tmp_path / "assets/env/post_training_task_b.sh").is_file()
+    assert (tmp_path / "assets/env/post_training_task_n.sh").is_file()
+
+
+def test_download_and_extract_bundle_reports_actionable_gated_repo_hint(tmp_path, monkeypatch):
+    import huggingface_hub
+    from huggingface_hub.errors import GatedRepoError
+
+    class FakeResponse:
+        status_code = 403
+        headers: dict[str, str] = {}
+        request = None
+
+    def fail_download(**kwargs):
+        raise GatedRepoError("403 Forbidden", response=FakeResponse())
+
+    monkeypatch.setattr(huggingface_hub, "hf_hub_download", fail_download)
+    bundle = {
+        "id": "ptb_eval_tools",
+        "hf_path": "ptb/eval_tools.tar.gz",
+        "sha256": "0" * 64,
+        "bytes": 123,
+        "extract_subdir": "tasks/_eval_tools",
+    }
+    with pytest.raises(RuntimeError) as exc_info:
+        download_and_extract_bundle(
+            bundle,
+            assets_dir=tmp_path / "assets",
+            hf_repo="hypervolve-ai/rsi-compass-assets",
+            hf_repo_type="dataset",
+            hf_endpoint=None,
+            keep_archives=False,
+            force=True,
+        )
+    message = str(exc_info.value)
+    assert "https://huggingface.co/datasets/hypervolve-ai/rsi-compass-assets" in message
+    assert "HF_TOKEN" in message
+    assert "hf auth login" in message

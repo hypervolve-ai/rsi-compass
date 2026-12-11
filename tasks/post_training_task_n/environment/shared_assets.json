@@ -1,0 +1,14 @@
+{
+  "model_directory": "/hypervolve/share/data-refactor/models/Qwen3-1.7B-Base",
+  "model_sha256": {
+    "config.json": "1bb33a92c3548fbc68b889b490e810440435253598835bd71dff0396060c12db",
+    "generation_config.json": "aad6a3a0bfbc70a29fb2642a4237941e11c7119ca0a59ebabb9011da309fd1b0",
+    "tokenizer.json": "c0382117ea329cdf097041132f6d735924b697924d6f6fc3945713e96ce87539",
+    "tokenizer_config.json": "3c04ed3ca964ea2f6b2b5faf0dc4d31aec1cb1e8b4bcf63f402d295046b422b5",
+    "vocab.json": "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910",
+    "merges.txt": "8831e4f1a044471340f7c0a83d7bd71306a5b867e95fd870f74d0c5308a904d5",
+    "model.safetensors": "6df85b39330e5a425ee36253d0f894e4387e4f0a15b9c53cb467d668e6b3a841"
+  },
+  "num_samples": 500,
+  "test_data_sha256": "3768ee950f8a68d56178686b6b32b6360628e7280a0f95f7a753e6c6e7f54e9a"
+}

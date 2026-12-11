@@ -1,0 +1,81 @@
+{
+  "task": "proteingym_task_n",
+  "mechanisms": [
+    "Binding",
+    "Activity"
+  ],
+  "benchmark_is_upstream": false,
+  "upstream": {
+    "measurements": {
+      "repo_id": "OATML-Markslab/ProteinGym_v1",
+      "kind": "huggingface-dataset",
+      "revision": "1ea2aa10a328cc085b64328e790c54755fe32b10",
+      "config": "DMS_substitutions",
+      "license": "MIT",
+      "note": "Per-file sha256 digests are declared in tasks/proteingym_common/sources.py and verified on download."
+    },
+    "reference_table": {
+      "repo": "OATML-Markslab/ProteinGym",
+      "revision": "144fe22b07dfaeec2b366f2346203a9838a55b4c",
+      "path": "reference_files/DMS_substitutions.csv",
+      "sha256": "a8f498011532a74aa9fe556a50555a75e928c5837d19c06a87592ae04049b308",
+      "license": "MIT"
+    },
+    "cross_validation_folds": {
+      "host": "https://marks.hms.harvard.edu/proteingym/ProteinGym_v1.3",
+      "license": "MIT",
+      "note": "fold_contiguous_5 is published only in these archives, not in the Hugging Face dataset.",
+      "files": {
+        "cv_folds_singles_substitutions.zip": "920f0be936233b96b5052cd23679e42355cfd2b4e6f45b4f571eb79c0b2f9c35",
+        "cv_folds_multiples_substitutions.zip": "4f1453ee8ccf2d38f23ae43f97fc7f962e54e5f10390711b59f6929538dd25f9"
+      }
+    },
+    "models": {
+      "facebook/esm2_t12_35M_UR50D": "6fbf070e65b0b7291e7bbcd451118c216cff79d8",
+      "facebook/esm2_t30_150M_UR50D": "a695f6045e2e32885fa60af20c13cb35398ce30c",
+      "facebook/esm2_t33_650M_UR50D": "08e4846e537177426273712802403f7ba8261b6c",
+      "license": "MIT",
+      "note": "Per-file sha256 digests are declared in tasks/proteingym_common/sources.py and verified on download."
+    }
+  },
+  "runtime": {
+    "base_image": "pytorch/pytorch:2.5.1-cuda12.4-cudnn9-runtime@sha256:c8268a92a69bd500f8be0e665b2630ee006dadaf7bfbc24249141b15ff622755",
+    "platform": "linux/amd64",
+    "declared_versions": "environment/runtime.json",
+    "dependency_policy": "Public Docker Hub base pinned by digest; the scientific stack is version-pinned in environment/requirements.txt and checked at build time.",
+    "model_and_data_access": "Prepared read-only asset tree outside the repository and outside every Docker build context. The hidden split is mounted only in the verifier."
+  },
+  "evaluation_protocol": {
+    "primary_metric": "mean_spearman",
+    "secondary_metrics": [
+      "mean_ndcg_10",
+      "mean_top10_recall",
+      "mean_auc"
+    ],
+    "aggregation": "per-assay metric, then unweighted mean over the assays where the metric is defined",
+    "submission": "/app/output/predict.py --input <parquet> --output <parquet>",
+    "scorer": "tasks/proteingym_common/grading.py, mounted read-only into the separate verifier",
+    "verifier_timeout_sec": 2700
+  },
+  "selection": {
+    "manifest": "manifest.json",
+    "tool": "tasks/proteingym_common/selection.py",
+    "command": "uv run python tasks/proteingym_task_n/manage.py select",
+    "homology_screen": "Smith-Waterman local alignment, BLOSUM62, gap open 11 extend 1, Karlin-Altschul E-value threshold 0.01"
+  },
+  "files": {
+    "manifest.json": {
+      "sha256": "95b051dc1e39fe55c84a57c425a4bdac04e70cf2467b0562dbe98506ae098b10"
+    },
+    "instruction.md": {
+      "sha256": "3b98632719b29a0f8b723692f53287fd4c244b5ac18fbe811fd3d24aeaccf81b"
+    },
+    "authoring/instruction.template.md": {
+      "sha256": "34b94178faedf0fc330f2df7a95fdf9e7238347b85e35df7065576227fc51ae1"
+    },
+    "UPSTREAM_LICENSE.txt": {
+      "sha256": "6e13ef9e9662f498086246200cfd61edce69250f860550d7e1ba9b32c4a856f0"
+    }
+  },
+  "adaptation": "2026-12-07: rename proteingym_set2 to proteingym_task_n, including the task ID, entry points and research instruction title. Keep the frozen manifest byte-for-byte, including its set identifier; keep the asset cache namespace and accept this task's historical trial identity for recovery. Scoring, data, budgets, models and task version 0.3.0 are unchanged. Existing jobs remain in place."
+}

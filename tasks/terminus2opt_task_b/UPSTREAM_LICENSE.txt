@@ -1,0 +1,27 @@
+Upstream Sources and Licenses for hypervolve/terminus2opt-task-b
+==========================================================
+
+1. BioMysteryBench v11 Dataset
+   - Upstream repository: https://huggingface.co/datasets/Anthropic/BioMysteryBench-full
+   - Pinned revision: b5a889c4757214ec9a6ade876b734f920a7799db
+   - Access & terms: Gated Hugging Face dataset subject to Anthropic's dataset terms.
+     This repository commits only non-secret case ID rosters, runtime duration estimates,
+     and archive SHA-256 checksums. Users must accept the upstream dataset terms and
+     download the archives externally via prepare_assets.py using their own HF_TOKEN.
+   - Biosafety scope: 11 cases matching pathogen/viral/dual-use screening exclusions are
+     omitted from the roster and are never downloaded or evaluated by this task.
+
+2. Harbor Framework & Terminus 2 Seed Harness
+   - Upstream repository: https://github.com/harbor-framework/harbor
+   - Version: 0.26.0
+   - License: Apache License 2.0 (verbatim license retained in
+     tasks/terminus2opt_common/vendor/seed/HARBOR-LICENSE.txt).
+   - Seed harness: Recovering Terminus 2 extends Harbor's Terminus 2 with automatic tmux
+     session recovery and is locked at SHA-256
+     5371c28c2a932ccef1a3ca62af98bddcd8d5c063d33bd4108fcf020f9b8a76f0.
+
+3. Base Container Images
+   - Outer & target base image: python:3.12-slim-bookworm
+     (digest sha256:4766d8b510c428e595d74b9cc5bbb2fae8e26316fffb4adc89908d79aacd58a2).
+   - System packages (bedtools, curl, procps, squid, tmux) are installed from standard
+     Debian bookworm repositories under their respective open-source licenses.

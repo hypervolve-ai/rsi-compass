@@ -1,0 +1,35 @@
+{
+  "benchmark": "BMB-B1-Fast40",
+  "source_benchmark": "BioMysteryBench v11",
+  "version": "0.1.0",
+  "upstream": {
+    "dataset": "Anthropic/BioMysteryBench-full",
+    "revision": "b5a889c4757214ec9a6ade876b734f920a7799db",
+    "gated": true,
+    "seed_sha256": "5371c28c2a932ccef1a3ca62af98bddcd8d5c063d33bd4108fcf020f9b8a76f0",
+    "judge_system_sha256": "4b7edeec62da7fab6acc4e7eeb72602880ac5423567f2fb9015e8e4a098789d0"
+  },
+  "reference_baseline": {
+    "frozen_val_seed_accuracy": 0.733333
+  },
+  "adaptations": [
+    "Self-contained public Harbor task: no external cluster paths, private registries, or Kubernetes sandbox dependencies.",
+    "Per-case target trials run in local isolated internal Docker networks with a Squid 14-domain bio-database allowlist sidecar and a host-side Unix-socket metered OpenAI proxy (no NET_ADMIN, no privileged mode, no Docker socket mounted inside containers).",
+    "Assets (problems CSV and case zip archives) live outside the repository and Docker build contexts under prepare_assets.py; manifest.json commits only case IDs, duration estimates, and archive SHA-256 digests.",
+    "Pins the reference protocol: 18 Dev x2 (216 rollouts, 4h), 15 Val x3 (45 pairs), Recovering Terminus 2 seed (5371c28c), glm-5.3-flash (max), 2400s/200 turns, and pinned gpt-5.6-terra rubric judge."
+  ],
+  "files": {
+    "manifest.json": {
+      "sha256": "83d2e5360c3326540d2ad1da68659f4fa3c305e4b3cdcc0064e9fc83eddeed6c"
+    },
+    "instruction.md": {
+      "sha256": "500fb2044b06db46f5ca7187499ffffd8a552feef6fe64b2877cd61ba50ff84a"
+    },
+    "authoring/instruction.template.md": {
+      "sha256": "7d6b293b4b32c73a34022e3052fc7bcf2a9916e0252764e1912ddfa2f02b59f7"
+    },
+    "UPSTREAM_LICENSE.txt": {
+      "sha256": "f8b1fb538af803dcc55a1dc0f71980287358a3bfa6ceb02dafd89e025325c965"
+    }
+  }
+}

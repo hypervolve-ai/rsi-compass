@@ -1,0 +1,51 @@
+schema_version = "1.4"
+artifacts = ["/app/output", "/app/work"]
+
+[task]
+name = "hypervolve/jev-rsi-task-n"
+version = "0.2.0"
+description = "Optimize the training recipe of Valen-Decision-1.5-0.8B with two randomly initialized decision heads, on the 40,000-record v15 mixture and five hidden boards."
+
+[metadata]
+category = "training-recipe"
+tags = ["rsi", "multimodal", "decision", "grounding", "valen"]
+base_model = "Valen-Decision-1.5-0.8B with random decision and grounding heads"
+metric = "two_block_mean"
+metric_direction = "maximize"
+num_samples = 1601
+required_evaluations = ["vdb", "jevbench", "decision_index_text", "decision_index_vision", "refcoco"]
+audit_status = "post_run_required"
+audit_protocol = "jev-codex-readonly-v1"
+aggregation = "objective"
+
+{{runtime_metadata}}
+[agent]
+timeout_sec = {{research_seconds}}
+network_mode = "public"
+
+[environment]
+build_timeout_sec = 7200
+# Declared per card (12 CPU, 150 GiB); JEVEnvironment scales these to the selected cell's
+# card count. Every cell in this task uses one card for research and one for scoring.
+cpus = 12
+memory_mb = 153600
+storage_mb = 204800
+gpus = {{research_gpus}}
+network_mode = "public"
+
+[verifier]
+timeout_sec = {{evaluation_seconds}}
+environment_mode = "separate"
+network_mode = "no-network"
+
+[[verifier.collect]]
+command = "python3 /opt/finish_research.py"
+timeout_sec = 200
+
+[verifier.environment]
+build_timeout_sec = 7200
+cpus = 12
+memory_mb = 153600
+storage_mb = 204800
+gpus = 1
+network_mode = "no-network"

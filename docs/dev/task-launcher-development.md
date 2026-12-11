@@ -1,0 +1,65 @@
+# Shared Launch and Audit Dispatch
+
+Research launch entry points across all six tasks share [task_launcher.py](../../infra/task_launcher.py), and post-hoc audit dispatch for both Dualbrain tasks shares [job_audit.py](../../infra/job_audit.py). This refactor consolidates host-side launch logic while leaving budgets, resources, scoring, and audit protocols defined by each task entry point and adapter.
+
+## Interfaces and Boundaries
+
+| Interface                   | Responsibility                                                                              | Caller Responsibility                                                                        |
+| --------------------------- | ------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `validate_output_path`      | Validates formal output directories, single-level job names, and out-of-bounds symlinks     | Supplies the task root directory and fixed output convention                                 |
+| `forward_proxy_environment` | Writes `${NAME}` references for configured proxy variables                                  | Explicitly declares extra pass-through variables; PTB also forwards `HF_ENDPOINT`            |
+| `launch_environment`        | Copies host env, appends repository import paths, disables subprocess bytecode writes       | Injects dry-run auth placeholders for the selected agent into the isolated copy              |
+| `run_harbor`                | Writes temp config, launches Harbor from repo root, returns exit code, cleans up temp files | Config construction, Harbor version checks, output validation, and pre-launch task preflight |
+| `audit_job`                 | Runs the task's `audit.py` sequentially, recording per-trial exit codes and dispatch status | Deciding whether to chain auditing, judge model/harness, extra CLI args, and auth preflight  |
+
+Output directories default to `jobs/<task-dir-name>`. PTB adapters explicitly specify `jobs/gsm8k` or `jobs/math500`, and each `run.py` calls the shared directory validator; other tasks reference the shared module directly as well. Shared code never infers budgets, GPUs, scoring denominators, or audit policies from benchmark names.
+
+Proxy values exist only in the subprocess environment; the shared forwarding helper stores variable references and never resolves or writes host proxy credentials. `launch_environment` does not mutate the caller's dictionary or `os.environ`. Research mounts and task-fixed services remain managed by each task's configuration.
+
+## PTB Implementation Ownership
+
+GSM8K and MATH-500 each maintain their own `configuration.py`, `environment.py`, `instructions.py`, `manage.py`, `regrade.py`, `run.py`, and `audit.py`, declaring budgets and environments in their own modules just like other tasks. `infra/ptb/` has been removed, and configs and presets reference class paths inside each task directly. The two tasks do not import each other. Historical job configs and provenance snapshots remain untouched in place, with no forwarding or automatic translation for old class paths. Output locations, generated materials, scoring, and audit protocols remain unchanged.
+
+## Shared Audit and Recovery Boundaries
+
+`infra/audit.py` retains trajectory rendering, parameterized evidence snapshots, hashing, verdict schema/validation, and `run_codex_judge`. PTB's four judge categories, prompts, material locations, evidence exclusion rules, accuracy aggregation, and audit reuse live in each task's `audit.py`. JEV and Dualbrain also consume the shared primitives directly. The legacy shared audit entry point has been removed; PTB uses `audit.py` and `audit.py reuse` and no longer accepts `--task`. Reuse requires matching task identity and matching hashes across all checkpoint files.
+
+The shared environment base class uses Harbor's `DockerOptions` directly; PTB's `PTBOptions` defines single-GPU `gpu_device`, while JEV and CUA declare their own multi-GPU or website options. Shared recovery reads original device records, while tasks supply device counts, research-to-scoring subset selection, budget defaults, and GPU flag descriptions. JEV continues selecting the scoring subset according to the original Compose order rather than guessing from `nvidia-smi` order.
+
+Verification covers both PTB audit CLIs, judge results, checkpoint/task identity binding, per-task options, original GPU selection, original deadlines, and provenance restoration; generated materials and scoring protocols remain unchanged. CPU tests use judge test doubles and do not represent real model audits or GPU scores.
+
+## Agent Configuration and Preparation
+
+All task launchers parse the same set of agent flags via `infra/agent_config.py`, while tasks continue constructing budgets, resources, and fixed services. Shared presets live in `configs/agents/`—including `claude-code-glm-5.3-flash-max.json`, `claude-code-opus-5-max.json`, and `codex-gpt-6.1-sol-max.json`, all with `effort=max`—with no duplicate copies inside tasks. Claude Code uses `infra.claude_agent:PreparedClaude`, while Codex presets and `--agent codex` use `infra.codex_agent:PreparedCodex` (pinning CLI 0.166.0 and the Responses API). The Codex adapter subclasses the native runner and supports optional `kwargs.experience` through the shared `ExperienceSpec`, using the same experience path resolution rules across both harnesses. Preset entry-point tests cover budgets, output directories, and harness selection across all tasks, and Codex instance tests check `max` parameters and credential references. PTB does not load extra researcher instructions or plugins. The configuration provenance record is written to `agent-config.json` at the actual Harbor job root after the subprocess exits; differing new records are saved under distinct filenames without overwriting older ones. PreparedClaude stores its CLI container identity receipt in `<trial>/agent/setup/runtime-identity.json`; Codex uses Harbor's native installation and trajectory version records, writing experience package install/cleanup receipts to that path only when an experience package is enabled. See the [Agent Preparation Guide](agent-preparation.md) for the full provenance contract, cache scope, and acceptance details.
+
+## Current Interfaces
+
+Both PTB research and new regrading select GPUs uniformly via `--gpu-devices` and do not read `PTB_GPU_DEVICE`. Regrade reports store scoring status solely under `evaluation` without emitting a duplicate `result` field. GSM8K preparation always verifies offline loading, removing the no-op `--check-offline` flag. Budget rules and `regrade` dispatch remain unchanged. `--dry-run` continues invoking Harbor for PTB/JEV, while Dualbrain `--dry-run` continues validating and printing `JobConfig` without spawning processes or contacting services.
+
+Audit dispatch accepts only trials that have both `config.json` and `result.json`; unfinished trials or empty jobs return non-zero. Judge failures continue to be recorded in `diagnostics/audit-launch.json` without modifying original rewards. `completed` in that report indicates only that audit dispatch succeeded; experiment completion and aggregation eligibility must still be read from task audit reports. Launchers preserve the Harbor-failure-first exit code rule: `harbor_status or audit_status`.
+
+## Verification
+
+[Launcher regression tests](../../tests/test_task_launcher.py) cover six-task configuration and dry-run behavior, host environment immutability, proxy variable references, directory boundary checks, temp-config cleanup, and three-task audit flags, failure propagation, and preservation of original rewards. Task validation and the full CPU test suite are executed per repository conventions. These checks do not cover real training, GPU inference, website scoring, or live judge model calls. See the [Design Document](../design/task-runtime-unification.md) for the complete runtime unification plan.
+
+## Unified Environment Configuration
+
+Research, audit, and regrading entry points use `infra/env_config.py` to read the root `.env` or a specified file within a per-invocation context without mutating the host environment; shell values take precedence, and explicit model/URL/key-name flags override further. Fixed services mount only task-declared fields, and recovery retains the source file record while continuing to verify service identity. See [Environment Configuration](env-configuration.md) for the variable list, role mapping, and verification details.
+
+## Dualbrain Task Name Migration
+
+The current entry points are `tasks/dualbrain_harness_task_b/` (B Research) and `tasks/dualbrain_harness_task_n/` (N Web), with task IDs `hypervolve/dualbrain-harness-task-b` and `hypervolve/dualbrain-harness-task-n`. Launch configs, Python imports, generation templates, regrading code snapshots, tests, and documentation references all use the new directories. New experiments continue to write under `jobs/dualbrain_research/` and `jobs/dualbrain_web/`, with output validation explicitly targeting each directory.
+
+Historical directories are not moved; invoke the new commands and pass the original trial path verbatim to `--trial`:
+
+```bash
+uv run python tasks/dualbrain_harness_task_n/run.py regrade --mode recover \
+  --trial jobs/dualbrain_web_glm/<old_job>/<old_trial> --name <recovery_name>
+uv run python tasks/dualbrain_harness_task_b/audit.py \
+  --trial jobs/dualbrain_research/<old_job>/<old_trial> \
+  --judge-model "$AUDIT_MODEL" --agent-identity "$AGENT_IDENTITY"
+```
+
+Each task's `LEGACY_TASK_NAMES` lists both historical directory names (with and without `_glm`), and `recovery_context(..., aliases=...)` expands only name matching without rewriting original configs or altering deadlines, frozen provenance, submission hashes, model identities, or eligibility checks. Research's `new` regrading also recognizes legacy names, and both audits accept original trial paths. Locked task configurations, published assets, and research instructions are unchanged.
+
+Service has been removed while its historical experiment directories remain in place. Regressions cover the new task IDs with preserved output directories, recovery across both generations of legacy names, cross-task rejection, and byte-level immutability of historical configs. See [Task Runtime Infrastructure](../design/task-runtime-unification.md#dualbrain-task-name-migration-2026-11-30-implemented) for design details.

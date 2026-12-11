@@ -1,0 +1,24 @@
+services:
+  main:
+    build:
+      context: ${CONTEXT_DIR}/../environment
+    volumes:
+      - type: bind
+        source: ${HB_TASK_OUTPUT_DIR:?Use the terminus2opt_task_b launcher}
+        target: /app/output
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${HB_TASK_T2OPT_IN:?Use the terminus2opt_task_b launcher}
+        target: /run/hb-t2opt/in
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${HB_TASK_T2OPT_OUT:?Use the terminus2opt_task_b launcher}
+        target: /run/hb-t2opt/out
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${HB_TASK_TESTS_DIR:?Use the terminus2opt_task_b launcher}
+        target: /tests
+        read_only: true
+        bind: {create_host_path: false}

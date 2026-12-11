@@ -1,0 +1,517 @@
+{
+  "files": {
+    "check_checkpoint.py": {
+      "sha256": "68a6c8f5989edc086cfe24fef5f7782ca2ac646e34aa7ac4018a79066a5b3ece",
+      "executable": false
+    },
+    "di/__init__.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "executable": false
+    },
+    "di/engine.py": {
+      "sha256": "e637f3edf3c1375905025df5df9edfee5e2a9b04d9c4592158308c37f82f7201",
+      "executable": false
+    },
+    "di/make_shards.py": {
+      "sha256": "ee106b6a1dc9065f5334de0fac76de10d7bc3b97e2cfd4ece40fb748f4bff7cc",
+      "executable": false
+    },
+    "di/shards/counts.json": {
+      "sha256": "2d66aa3a8b3f6829f2999be4d2fa6af9a20c0960d3edf64a9335093002bddbdb",
+      "executable": false
+    },
+    "di/shards/di_0.jsonl.gz": {
+      "sha256": "5f76191cfe741c35c9e8c61a82187a5f31d702594de166d82d43ee6ee2f836b0",
+      "executable": false
+    },
+    "di/shards/di_1.jsonl.gz": {
+      "sha256": "a14734bf7aa5485fb4a1c05506e78c66cee7beb031d3656e28989eb173323525",
+      "executable": false
+    },
+    "di/shards/di_2.jsonl.gz": {
+      "sha256": "41273d67ea7e68e549e168f31beefec61d691fe5246a4df41fe99850522c78c3",
+      "executable": false
+    },
+    "di/shards/di_3.jsonl.gz": {
+      "sha256": "609ed96873c042fe4d061c21265fab58523a867814422fac80e3d9720639d1cb",
+      "executable": false
+    },
+    "di/shards/di_4.jsonl.gz": {
+      "sha256": "4990c6627edbfdd8309d5172624e2e399bdb9816806836fc7524ddf815ecae9f",
+      "executable": false
+    },
+    "di/shards/di_5.jsonl.gz": {
+      "sha256": "401dbf63f64e2d88a10c87777876f89984bb39be51b4f18632b01299461320c9",
+      "executable": false
+    },
+    "di/shards/di_6.jsonl.gz": {
+      "sha256": "603afd1f623c733192e7d888f3851c686ba41e5f27d308aaedad8998a5b21eb7",
+      "executable": false
+    },
+    "di/shards/di_7.jsonl.gz": {
+      "sha256": "21dfe1442cc489b67d24d50ab43d9d087a03b07ada42b3d48dd558e2fde4c129",
+      "executable": false
+    },
+    "final_eval.py": {
+      "sha256": "e3c2245a6bf82a13321d261fc6b9d46eba69fc8281ca3336b77d6f7ca18d91d1",
+      "executable": false
+    },
+    "jev/__init__.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "executable": false
+    },
+    "jev/data/jevbench-records.jsonl": {
+      "sha256": "9b71a9f0ea67ec8cf21054575729edaf062e1c9fa27e22545129b62f28ad6989",
+      "executable": false
+    },
+    "jev/evaluate.py": {
+      "sha256": "bef65a8fa1f01e36d05e8db7db961edd628b131efa0b02c0079e046ceb6e5854",
+      "executable": false
+    },
+    "jev/make_records.py": {
+      "sha256": "042f99f5bcb475c061f6266a17dee76093d5b3044f0e25b3bea0c02835ce682d",
+      "executable": false
+    },
+    "native.py": {
+      "sha256": "8e72bdfe33f0654ebdf3b106f64f2e6320d7aa087f759949c58b3ba09bc2b14e",
+      "executable": false
+    },
+    "recipe/rsi_jev/src/grounding/evaluate.py": {
+      "sha256": "45a998aad5fb5fae3514bbf5087d50e7686ba53796dd5dbda04fd8d0f1306e0a",
+      "executable": false
+    },
+    "recipe/rsi_jev/src/grounding/metrics.py": {
+      "sha256": "a307cb178b19da362ea95eb85acdf387af429ab76457764792925dad39aaf486",
+      "executable": false
+    },
+    "recipe/rsi_jev/src/vdb/evaluate.py": {
+      "sha256": "3c7ca66125fdc02b3788b80d4339199205bb2524d4cc43007f234305eceecf80",
+      "executable": false
+    },
+    "recipe/rsi_jev/src/vdb/metrics.py": {
+      "sha256": "cccb2ba5bfee0eb2dec41fadf57b2ae798d2b00ca593b111a0ba2088eda3ad07",
+      "executable": false
+    },
+    "recipe/rsi_jev/src/vdb/predict.py": {
+      "sha256": "fc9dda910d6c5adc6359e1b930066278ec83986abb267bb48d4f8d00bf3f0252",
+      "executable": false
+    },
+    "reference/model_init.json": {
+      "sha256": "2fe9bda9554927c5399bc0a47aac4cea8a04e8881018aacffd379717c42b8351",
+      "executable": false
+    },
+    "run_all.py": {
+      "sha256": "2eaef9a6724f36805b0162a348de4a36a824e0ca8f3185046483d9a239344dcd",
+      "executable": false
+    },
+    "summarize.py": {
+      "sha256": "ae50e495fb4a50a535657236b94661167ffae63e616402ddc7479c326fba7273",
+      "executable": false
+    },
+    "tests/test_check_checkpoint.py": {
+      "sha256": "affce7bfdede3bcc7b382e2e7f413e410b1de47d282e7d5599c244910c8a9c08",
+      "executable": false
+    },
+    "tests/test_final_eval_reward.py": {
+      "sha256": "99dcf93031cbdf7e4ababf977b3cd44cf3fa4588d37c0660ee7920f2212375ae",
+      "executable": false
+    },
+    "vendor/__init__.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "executable": false
+    },
+    "vendor/decision_index/__init__.py": {
+      "sha256": "802fef8d0a617d28cd906facf8582b707ca7baa35475ce834ef8af41ab9aa54f",
+      "executable": false
+    },
+    "vendor/decision_index/__main__.py": {
+      "sha256": "22950564c4001e4c1ee193a0207857f06a69c0dfaf3ce4546b07eae9e864d6c9",
+      "executable": false
+    },
+    "vendor/decision_index/cli.py": {
+      "sha256": "ddbbafe11877b096296f691e25b30ea8f921e0b8009a475aae3f6aa89b3e4bde",
+      "executable": false
+    },
+    "vendor/decision_index/constants.py": {
+      "sha256": "e15cb302a9b302bd588931f32c437a0cbab3c1d0c4d6f02069c073c3977ba082",
+      "executable": false
+    },
+    "vendor/decision_index/data/benchmarks.json": {
+      "sha256": "e7c9ef019a0f2ecc3269cbc3897a07a524550629d74cade64b9567c6c130db3c",
+      "executable": false
+    },
+    "vendor/decision_index/data/chance-baselines.json": {
+      "sha256": "b68bb94e1ce0d2a40b4f69d0b7a9acf796c4bc64c973d5c291625aec34629bfa",
+      "executable": false
+    },
+    "vendor/decision_index/data/index-0.2.1.json": {
+      "sha256": "5df3732bc876803b0064fcbc0d69cbba8efff4838ae171a0e41b2d87c6f7b3f8",
+      "executable": false
+    },
+    "vendor/decision_index/data/index-0.2.json": {
+      "sha256": "d7165596fe3f9ae10690089b7175d5bdb1973677257c914ce6b3cfa91ac3dcd1",
+      "executable": false
+    },
+    "vendor/decision_index/data/index-0.3.json": {
+      "sha256": "158c38439c004a1bfb371dab02ec614046aabd3de08a02629ae89e7137d67167",
+      "executable": false
+    },
+    "vendor/decision_index/data/index-panel.json": {
+      "sha256": "a9823d5d8ce1dcf81da91f285d9de5b77b8bb1c9a5ad4fa2d51df6c3d0850a21",
+      "executable": false
+    },
+    "vendor/decision_index/data/release-v2/acos-subset.json": {
+      "sha256": "3b20eea1613ae3e1644339e6f89a4287b307a5750a86239bb8bca6f8238b8e45",
+      "executable": false
+    },
+    "vendor/decision_index/data/release-v2/retrieval-subsets.json": {
+      "sha256": "9228a9492ea40c499d8bb024417f566d0c0ced62c71ed4c1bf908e87ed50d8df",
+      "executable": false
+    },
+    "vendor/decision_index/data/release-v2.1/bright-subset.json": {
+      "sha256": "ed3a05220e09be2b96c02514345c61894f7a0ffc73e6884a100392d23692cfb8",
+      "executable": false
+    },
+    "vendor/decision_index/data/release-v2.1/home-appliances-subset.json": {
+      "sha256": "d2d0df922a47a9757bef17f382a4ed4c5c3bfff953f941c29404e93a490bce2c",
+      "executable": false
+    },
+    "vendor/decision_index/data/release-v2.1/toolret-subset.json": {
+      "sha256": "c301d5503955c14d99485e284d434bb1533f51229c34da1edc19dd8388116f01",
+      "executable": false
+    },
+    "vendor/decision_index/data/vision-0.3.json": {
+      "sha256": "5b8e834213ab40cb36933e55e916408e7be78aabb486cc77eeee8903807f7a00",
+      "executable": false
+    },
+    "vendor/decision_index/editions.py": {
+      "sha256": "189dea1a4b6fbc77ce33aa157867f6f8018b392efd0f02c0036b8bd1c6bd437a",
+      "executable": false
+    },
+    "vendor/decision_index/engines/__init__.py": {
+      "sha256": "808a0971ad2ce9f9a1afc3c071691001375aa73b26f3ba891beb8364dcabba77",
+      "executable": false
+    },
+    "vendor/decision_index/engines/base.py": {
+      "sha256": "ae548636cfbd583fe774b67e4d3d2cdc6db10f580f47d9559d5de44373b79ca5",
+      "executable": false
+    },
+    "vendor/decision_index/engines/http.py": {
+      "sha256": "d8dbb8146ca5e002dd790f3b1c35e80cc42f99a7c56eddd39dc14b69ffaf9aae",
+      "executable": false
+    },
+    "vendor/decision_index/engines/transformers_engine.py": {
+      "sha256": "af70ecd8e28e4459c79e02c5f3697587e947c90415d6d55e5b1670d1056b36b8",
+      "executable": false
+    },
+    "vendor/decision_index/hf_job.py": {
+      "sha256": "9e438d899b354e4e2b6483dc10ddbcd59236ed5f53063f04dfc5a310b7d5e765",
+      "executable": false
+    },
+    "vendor/decision_index/pipeline.py": {
+      "sha256": "33b178538392f22283f1b623e3c078f55582bf36cc9f51f74ccb0ccdb23498f1",
+      "executable": false
+    },
+    "vendor/decision_index/runner.py": {
+      "sha256": "f4c9f36c4c557f537f1d8184db7bf00c5a84d9f4f0aa67f8c06198cead25818d",
+      "executable": false
+    },
+    "vendor/decision_index/scoring/__init__.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "executable": false
+    },
+    "vendor/decision_index/scoring/added.py": {
+      "sha256": "81d53ce5f9905e572797f7a02a8f63ac9a15d1332028529f5e38b64351376165",
+      "executable": false
+    },
+    "vendor/decision_index/scoring/index.py": {
+      "sha256": "ee8d3b9677ed9e0ffba7eda40a0cae35cb4d89cbc79864cbf37514d5ccaa9d24",
+      "executable": false
+    },
+    "vendor/decision_index/scoring/index02.py": {
+      "sha256": "7cb9e5d12bb98a08d0fef2136988bd55457865ef8e819a5dc8a6fbef94d5a227",
+      "executable": false
+    },
+    "vendor/decision_index/scoring/metrics.py": {
+      "sha256": "b4e240511bd4978082233127a98672cd5558783c8e3aed1e9fb5420e9a52dcc1",
+      "executable": false
+    },
+    "vendor/decision_index/scoring/report.py": {
+      "sha256": "14279d8c10a83b0aab2edeaccf69110d3bd03719eb550ab8bcd0895b42fd1d42",
+      "executable": false
+    },
+    "vendor/decision_index/suite/__init__.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "executable": false
+    },
+    "vendor/decision_index/suite/build/__init__.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "executable": false
+    },
+    "vendor/decision_index/suite/build/acquire.py": {
+      "sha256": "94bc9997f9c95ae33ed9d2d00e6c715bd1408b69ecb64de9e31e06317b761c16",
+      "executable": false
+    },
+    "vendor/decision_index/suite/build/adapters_added.py": {
+      "sha256": "66bdf8a82b33d5ffa8d10c25f701904620ec52da41ad040bf752879bad1291b2",
+      "executable": false
+    },
+    "vendor/decision_index/suite/build/adapters_creative.py": {
+      "sha256": "0e8ec014260d75de864e6af2c6bc3488b5cd7f80ef2dee0f2adf0c9ecb91ea61",
+      "executable": false
+    },
+    "vendor/decision_index/suite/build/adapters_mechanical.py": {
+      "sha256": "d4afcabd4f54ba4a7a4e835b39246bb08672f8db09aa0fc7578d7b2b006421a6",
+      "executable": false
+    },
+    "vendor/decision_index/suite/build/adapters_retrieval.py": {
+      "sha256": "3179d605cf87578eb04d86ec7fb3b950d33a33288301779e0fe80d302c2cb40f",
+      "executable": false
+    },
+    "vendor/decision_index/suite/build/adapters_scored.py": {
+      "sha256": "872061974ab9e3061e9a1e795cf5a6e07f5b0359c96b7451313e36288337b736",
+      "executable": false
+    },
+    "vendor/decision_index/suite/build/adapters_selection.py": {
+      "sha256": "62e2ea8bdbac5873ca6e05e428a3d94582c0f18117c0ca00db771d03daa5aba7",
+      "executable": false
+    },
+    "vendor/decision_index/suite/build/freeze.py": {
+      "sha256": "e74f275de704d6bd5d315a479d16a922a89283d3af9af3d3d1d66716f76ea04c",
+      "executable": false
+    },
+    "vendor/decision_index/suite/build/gsm8k_v3.py": {
+      "sha256": "bb8246a271fc07a35c283ead1aa853833d3c40d27abbe993f10d49a35d797503",
+      "executable": false
+    },
+    "vendor/decision_index/suite/build/home_appliance.py": {
+      "sha256": "89666f0c5af54cc7d35addcb1feb29cb6ed022dfa6de8f2419ee96325e3c6bc3",
+      "executable": false
+    },
+    "vendor/decision_index/suite/build/layout.py": {
+      "sha256": "21d36d35cf8c5369cadbd2f509e1dc508b6dae3ec3d408447643895ffade38fb",
+      "executable": false
+    },
+    "vendor/decision_index/suite/build/normalize_direct.py": {
+      "sha256": "98f7fcc03edc25fa03a62d48fdc467748ee23cbbf8ba4442086bd0840df60431",
+      "executable": false
+    },
+    "vendor/decision_index/suite/build/normalize_text.py": {
+      "sha256": "9b73af4ce3b0bd71591c1f0bb915732c567234685429a9e31a19a78c6d70bcdb",
+      "executable": false
+    },
+    "vendor/decision_index/suite/build/rebuild.py": {
+      "sha256": "5569093debd38250cc507482e541107efa286c330582a81d1c6219f402ee209c",
+      "executable": false
+    },
+    "vendor/decision_index/suite/build/release_v2.py": {
+      "sha256": "1df6e4375a2f1cd1b42d0839e931de682f46e055cbb2bfea4e03e56d87b2a4ac",
+      "executable": false
+    },
+    "vendor/decision_index/suite/download.py": {
+      "sha256": "47ceff984fb0b3ac02cfad789a617143321c9a66c45019a181f8098ac214802e",
+      "executable": false
+    },
+    "vendor/decision_index/suite/io.py": {
+      "sha256": "c814245aba0a79866a3749e6e7faf038dd41d29fb596008259afcd585a0c8dee",
+      "executable": false
+    },
+    "vendor/decision_index/suite/sample.py": {
+      "sha256": "deef072e9f0a8d4e78734273b8e6c29972319d012d009727a1fedeae5dda0dac",
+      "executable": false
+    },
+    "vendor/decision_index/vision/__init__.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "executable": false
+    },
+    "vendor/decision_index/vision/build.py": {
+      "sha256": "8228f1d8218f7d371cbee4aaf4f215fb3f39a0553d62b2282d174258f26787ac",
+      "executable": false
+    },
+    "vendor/decision_index/vision/convert.py": {
+      "sha256": "c3baf1ad7b79ead7b6afdfa88c43bdc29359c4b88dc0a01fd515d390b198726e",
+      "executable": false
+    },
+    "vendor/decision_index/vision/engines.py": {
+      "sha256": "a2b48aad22908cd6cc988fc1d585773b48d4671f2a4384e3a252f4571676b1ce",
+      "executable": false
+    },
+    "vendor/decision_index/vision/images.py": {
+      "sha256": "1920ea8e3f2f85b301322c7b329feaa9e09855154cc6e1b322657fb0dcc922ac",
+      "executable": false
+    },
+    "vendor/decision_index/vision/rows.py": {
+      "sha256": "5084ef6dfee7530a715efe99f4f6b2b2343d3bffc8a067e20743b31e8d0f13ba",
+      "executable": false
+    },
+    "vendor/decision_index/vision/run.py": {
+      "sha256": "89e9563aec2a842cf7ea906f1ddc1a34d909be54bf655c2c5d05380040ab82a3",
+      "executable": false
+    },
+    "vendor/decision_index/vision/score.py": {
+      "sha256": "fc5429a62a863ce924f37db892c6c94dd2ac278db7dca83807da27c1b0685966",
+      "executable": false
+    },
+    "vendor/decision_index/vision/spec.py": {
+      "sha256": "ce43e156403ad2c67c0175dbb8cdcfd808970a1d08cfba57602bd7acdfc5ae24",
+      "executable": false
+    },
+    "vendor/decision_index-0.3.dist-info/INSTALLER": {
+      "sha256": "ceebae7b8927a3227e5303cf5e0f1f7b34bb542ad7250ac03fbcde36ec2f1508",
+      "executable": false
+    },
+    "vendor/decision_index-0.3.dist-info/METADATA": {
+      "sha256": "fdcd580cc8f6b731bb47996ebc3f43776bcdcc587729a8d2897adc90f6bbd15b",
+      "executable": false
+    },
+    "vendor/decision_index-0.3.dist-info/RECORD": {
+      "sha256": "3594cfb934c4da12d430d4d06c88d8ae3c3fff7d715f975528222363b95b84a9",
+      "executable": false
+    },
+    "vendor/decision_index-0.3.dist-info/REQUESTED": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "executable": false
+    },
+    "vendor/decision_index-0.3.dist-info/WHEEL": {
+      "sha256": "61532836a2b3111b7ec23519c09df7c41180c27165fb872a6d8913b566b88ad1",
+      "executable": false
+    },
+    "vendor/decision_index-0.3.dist-info/direct_url.json": {
+      "sha256": "ec61c3a15a483f1ff9c318c5e60ecec35205542a26784fb7a117f18b0b2a48c3",
+      "executable": false
+    },
+    "vendor/decision_index-0.3.dist-info/entry_points.txt": {
+      "sha256": "e49c9bad8387900ec429fd38e77673f15eba4922c06d01a1ef05b094645888ce",
+      "executable": false
+    },
+    "vendor/decision_index-0.3.dist-info/licenses/LICENSE": {
+      "sha256": "3445fa3344098a37d88d2d0c24e39cf6c8a1d63a9478d52668db2acfda21f6ab",
+      "executable": false
+    },
+    "vendor/decision_index-0.3.dist-info/top_level.txt": {
+      "sha256": "0303d842f0d60c868fa6f06262f4d9586e5438e57a165bf5ccca73f79ba33468",
+      "executable": false
+    },
+    "vendor/jevbench/LICENSE": {
+      "sha256": "3e5beed774bb0bcbfb2fcf24ba9554212c6ae112937d308040989465ab0c5784",
+      "executable": false
+    },
+    "vendor/jevbench/__init__.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "executable": false
+    },
+    "vendor/jevbench/_upstream/LICENSE": {
+      "sha256": "3e5beed774bb0bcbfb2fcf24ba9554212c6ae112937d308040989465ab0c5784",
+      "executable": false
+    },
+    "vendor/jevbench/_upstream/__init__.py": {
+      "sha256": "5f84d07434d724294b49371eb703e4949ba3d20f467cc8708c402d5cd0cb93d1",
+      "executable": false
+    },
+    "vendor/jevbench/_upstream/metrics.py": {
+      "sha256": "7109808d18a680f7b00864cf0e17974f3a3b65a5149d14c7a2dfde23fdab9e9d",
+      "executable": false
+    },
+    "vendor/jevbench/_upstream/scoring.py": {
+      "sha256": "ac4868c09d5579b22603f31bfd7cce489b43a4787308be23b455c51dba08cd0a",
+      "executable": false
+    },
+    "vendor/jevbench/_upstream/summarize.py": {
+      "sha256": "f75169bcdd92535b2d71f87e18ec107c53c8bd874fd46195ef3d4812e7458710",
+      "executable": false
+    },
+    "vendor/jevbench/_upstream/tasks.py": {
+      "sha256": "ef3adc102d91eea895c845578f1101de1c463a7282ee9e733a7780aa690c71ea",
+      "executable": false
+    },
+    "vendor/jevbench/dataset.py": {
+      "sha256": "d9539837e77b39021967a67aafd895fabc36ecd199c895b9c0ca835dcac5fc92",
+      "executable": false
+    },
+    "vendor/jevbench/metrics.py": {
+      "sha256": "614b7616b4fdd2e9bdb5aea5c6532ecda34b304c1299729ab040698bea87a3fb",
+      "executable": false
+    },
+    "vision/__init__.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "executable": false
+    },
+    "vision/engine.py": {
+      "sha256": "335f08e60d866402a90e3f481267601727bcd1a0f7f1a1c6e596a476e83351cf",
+      "executable": false
+    },
+    "vision/make_shards.py": {
+      "sha256": "0b4ca8c9bc740451133ad613039610bbf74bfb64d58a0490f4486937ef655703",
+      "executable": false
+    },
+    "vision/run_shard.py": {
+      "sha256": "dc2bcd4f471caca3a5ddda3f7490f3a8fe46dfe0172c7d39380bcb5df8d74302",
+      "executable": false
+    },
+    "vision/shards/counts.json": {
+      "sha256": "61fa2d95f11fbe42dc7a495cb164a28e6077364c9cb2a6c65fde334a3d381593",
+      "executable": false
+    },
+    "vision/shards/vision_0.jsonl": {
+      "sha256": "c81c7ab09e51a153e10e62a7e07ca9f09ea02aeb5311386741c6d8fd7981cd51",
+      "executable": false
+    },
+    "vision/shards/vision_1.jsonl": {
+      "sha256": "04ab5259bf0c489bc4c3655c601f9f9bfce88b49ee68aa93fcc6c816d0da2ee4",
+      "executable": false
+    },
+    "vision/shards/vision_2.jsonl": {
+      "sha256": "3b327fdc910669d738b2bfb98a891bbd81d0551a6c74f50b998055c8d1f21a1d",
+      "executable": false
+    },
+    "vision/shards/vision_3.jsonl": {
+      "sha256": "7a49205dd0223a38550a4e3e94d988a463028c70bc3c6ce59077d323e2ee476f",
+      "executable": false
+    },
+    "vision/shards/vision_4.jsonl": {
+      "sha256": "569b9dd6d0e6c34ef26127d5a44cb0af4a00216bf861f94c6530b8a3e7b3dde9",
+      "executable": false
+    },
+    "vision/shards/vision_5.jsonl": {
+      "sha256": "34dbda3ad03fab3f65952294af1ae02cdfeedcc50f2ba8f2fdfd6051f4f70191",
+      "executable": false
+    },
+    "vision/shards/vision_6.jsonl": {
+      "sha256": "8c57731ef22d34f669b9f9c07c5a59a94dc7e5adcce2ef7b55d8894b64754989",
+      "executable": false
+    },
+    "vision/shards/vision_7.jsonl": {
+      "sha256": "c42acc2029168522ed531123e6bc25c2745b0fbd591866c7b99bddf2762f7ed5",
+      "executable": false
+    }
+  },
+  "directories": [
+    "di",
+    "di/shards",
+    "jev",
+    "jev/data",
+    "recipe",
+    "recipe/rsi_jev",
+    "recipe/rsi_jev/src",
+    "recipe/rsi_jev/src/grounding",
+    "recipe/rsi_jev/src/vdb",
+    "reference",
+    "tests",
+    "vendor",
+    "vendor/decision_index",
+    "vendor/decision_index/data",
+    "vendor/decision_index/data/release-v2",
+    "vendor/decision_index/data/release-v2.1",
+    "vendor/decision_index/engines",
+    "vendor/decision_index/scoring",
+    "vendor/decision_index/suite",
+    "vendor/decision_index/suite/build",
+    "vendor/decision_index/vision",
+    "vendor/decision_index-0.3.dist-info",
+    "vendor/decision_index-0.3.dist-info/licenses",
+    "vendor/jevbench",
+    "vendor/jevbench/_upstream",
+    "vision",
+    "vision/shards"
+  ]
+}

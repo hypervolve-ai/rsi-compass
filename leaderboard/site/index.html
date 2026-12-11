@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#ffffff" />
+    <meta name="color-scheme" content="light" />
+    <meta
+      name="description"
+      content="RSI-Compass leaderboard: native-scale evaluation across Research (Tier 0), Self-Improvement (Tier 1), and Recursive Self-Improvement (Tier 2)."
+    />
+    <title>RSI-Compass · Leaderboard</title>
+    <link rel="icon" href="hypervolve-mark.svg" />
+    <link rel="stylesheet" href="styles.css?v=37" />
+  </head>
+  <body>
+    <div class="scroll-rail" aria-hidden="true"><span id="scroll-fill"></span></div>
+
+    <header class="topbar">
+      <div class="container topbar-inner">
+        <a class="brand" href="#tier0" id="brand-link">
+          <img class="brand-mark" src="hypervolve-mark.svg" width="32" height="32" alt="" />
+          <span class="brand-name">RSI-Compass</span>
+        </a>
+
+        <nav class="nav-links" aria-label="Primary navigation">
+          <button class="nav-btn is-active" data-tab="tier0" type="button">Research (Tier 0)</button>
+          <button class="nav-btn" data-tab="tier1" type="button">Self-Improvement (Tier 1)</button>
+          <button class="nav-btn" data-tab="tier2" type="button">RSI (Tier 2)</button>
+          <button class="nav-btn" data-tab="methodology" type="button">Methodology</button>
+        </nav>
+
+        <div class="nav-utils">
+          <button class="util-btn util-primary" id="btn-submit-modal" type="button">Submit</button>
+          <button class="util-btn" id="btn-cite-modal" type="button">Cite</button>
+          <a
+            class="util-btn util-ghost"
+            href="https://github.com/hypervolve-ai/rsi-compass/blob/main/docs/paper/rsi-compass.pdf"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Paper ↗
+          </a>
+          <a
+            class="util-btn util-ghost"
+            href="https://github.com/hypervolve-ai/rsi-compass"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            GitHub ↗
+          </a>
+        </div>
+      </div>
+    </header>
+
+    <section class="intro-band">
+      <div class="container intro-inner">
+        <div class="intro-copy">
+          <p class="eyebrow">Hypervolve Research · Three-Tier RSI Evaluation Suite</p>
+          <h1 id="benchmark-title">RSI-Compass</h1>
+          <p class="intro-sub">
+            Evaluating autonomous AI agents across three progressive tiers:
+            <strong>Research</strong> (R₀ → T), <strong>Self-Improvement</strong> (R₀ → R₁), and
+            <strong>Recursive Self-Improvement</strong> (Δ<sub>RSI</sub>).
+          </p>
+        </div>
+        <div class="meta-strip" id="meta-strip" aria-label="Benchmark scope"></div>
+      </div>
+      <div class="container">
+        <div class="takeaway-line" id="takeaway-line">Loading benchmark summary…</div>
+      </div>
+    </section>
+
+    <main class="main-stage">
+      <div class="container main-content">
+        <!-- TIER 0: RESEARCH -->
+        <section class="panel is-active" id="panel-tier0">
+          <div class="section-lead">
+            <p class="eyebrow">Tier 0 · Native-Scale Evaluation</p>
+            <h2>Research Capability (R₀ → T)</h2>
+            <p>
+              Frozen research systems R₀ evaluated independently from scratch on native task scales
+              across 10 research tasks in five families. Teal bold marks the best eligible result
+              per task.
+            </p>
+          </div>
+
+          <div class="controls-bar">
+            <div class="controls-left">
+              <div class="seg-group" id="filter-target" role="group" aria-label="Target filter"></div>
+              <label class="select-wrap" id="highlight-wrap" hidden>
+                <span>Highlight</span>
+                <select id="select-highlight" aria-label="Highlight research system"></select>
+              </label>
+            </div>
+            <div class="controls-right">
+              <div class="seg-group" id="tier0-view-switch" role="group" aria-label="View mode">
+                <button class="seg-btn is-active" data-view="table" type="button">Table</button>
+                <button class="seg-btn" data-view="charts" type="button">Charts</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="surface-card">
+            <div class="block-head">
+              <h3>Per-Task Native Scores</h3>
+              <span>Teal bold marks best eligible score · Click any score for provenance</span>
+            </div>
+
+            <div id="tier0-table-view">
+              <div class="table-wrap" id="tier0-matrix"></div>
+            </div>
+
+            <div id="tier0-charts-view" hidden>
+              <div class="chart-legend" id="tier0-chart-legend"></div>
+              <div class="visual-chart-grid" id="tier0-chart-grid"></div>
+            </div>
+
+            <div class="matrix-footnotes" id="tier0-footnotes" hidden></div>
+          </div>
+
+          <div class="surface-card family-leaders-card">
+            <div class="block-head">
+              <h3>Per-Family Leaders</h3>
+              <span id="family-leaders-note">
+                Best eligible native-scale result within each task family · No cross-family composite rank
+              </span>
+            </div>
+            <div class="family-leaders-grid" id="tier0-family-leaders"></div>
+          </div>
+
+          <p class="table-footnote">
+            <span id="policy-note"></span>
+            <span>Click any score for raw metric, version, audit gate, and reproduction command.</span>
+          </p>
+        </section>
+
+        <!-- TIER 1: SELF-IMPROVEMENT -->
+        <section class="panel" id="panel-tier1">
+          <div class="section-lead">
+            <p class="eyebrow teal">Tier 1 · First-Order Evolution</p>
+            <h2>Self-Improvement (R₀ → R₁)</h2>
+            <p>
+              Each task family pairs a <strong>Base</strong> task (used to evolve R₀ → R₁) with a
+              same-family <strong>Near</strong> task. Evolved systems R₁ start fresh from
+              T<sub>init</sub> under the identical budget to measure
+              <strong>In-Task (Base → Base)</strong> and
+              <strong>Near-Transfer (Base → Near)</strong> gains (Δ) over native R₀.
+            </p>
+          </div>
+
+          <div class="controls-bar">
+            <div class="controls-left">
+              <div class="seg-group" id="filter-base-system" role="group" aria-label="Base system"></div>
+              <div class="seg-group" id="filter-si-regime" role="group" aria-label="Transfer regime"></div>
+            </div>
+            <div class="controls-right">
+              <div class="seg-group" id="tier1-view-switch" role="group" aria-label="View mode">
+                <button class="seg-btn is-active" data-view="table" type="button">Table</button>
+                <button class="seg-btn" data-view="charts" type="button">Dumbbell Chart</button>
+              </div>
+            </div>
+          </div>
+
+          <div id="tier1-table-view">
+            <div id="tier1-content"></div>
+          </div>
+
+          <div id="tier1-charts-view" hidden>
+            <div class="dumbbell-wrap" id="tier1-dumbbell"></div>
+          </div>
+
+          <p class="table-footnote">
+            Teal bold marks the best evolved score per task; teal badges denote positive transfer
+            (Δ &gt; 0); crimson denotes negative transfer (Δ &lt; 0). Click any evolved result for
+            full provenance and evolution budget.
+          </p>
+        </section>
+
+        <!-- TIER 2: RECURSIVE SELF-IMPROVEMENT -->
+        <section class="panel panel-editorial" id="panel-tier2">
+          <div class="section-lead">
+            <div class="section-lead-top">
+              <p class="eyebrow">Tier 2 · Second-Order Difference-in-Differences</p>
+              <span class="val-status" id="tier2-status-pill">Open for Submissions</span>
+            </div>
+            <h2>Recursive Self-Improvement (Δ<sub>RSI</sub>)</h2>
+            <p>
+              Two-branch controlled Difference-in-Differences on held-out evaluation tasks isolates
+              whether prior self-improvement (R₀ → R₁) increases the system's own marginal ability
+              to self-improve in a subsequent round (R₁ → R₂⁽¹⁾ vs R₀ → R₂⁽⁰⁾).
+            </p>
+          </div>
+
+          <div class="figure-block">
+            <div class="figure-caption">Figure 1 · Two-Branch Controlled DiD Protocol</div>
+            <div class="diagram-wrap" id="tier2-diagram"></div>
+          </div>
+
+          <div class="surface-card spec-card">
+            <div class="spec-grid">
+              <div class="spec-item">
+                <div class="spec-label">Primary RSI Metric (Gain of Gains)</div>
+                <div class="formula">Δ<sub>RSI</sub> = Δ₁ − Δ₀ = [P(R₂⁽¹⁾) − P(R₁)] − [P(R₂⁽⁰⁾) − P(R₀)]</div>
+                <p>
+                  Subtracting the un-evolved control branch Δ₀ removes single-round learning gains,
+                  isolating whether prior evolution strengthens the system's own self-improvement
+                  capability.
+                </p>
+              </div>
+              <div class="spec-item">
+                <div class="spec-label">Monotonic Progression &amp; Ceiling Guard</div>
+                <div class="formula">P(R₂⁽¹⁾) &gt; P(R₁) &gt; P(R₀)</div>
+                <p>
+                  All four raw branch scores must be reported alongside Δ<sub>RSI</sub> on held-out
+                  tasks to rule out ceiling compression and regression to the mean.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div class="surface-card" id="tier2-results-card" style="margin-top: 20px" hidden>
+            <div class="block-head" id="tier2-results-head">
+              <h3>Registered RSI Evaluation Branches</h3>
+              <span>All four raw branch scores required for official Δ<sub>RSI</sub> admission</span>
+            </div>
+            <div id="tier2-table"></div>
+          </div>
+        </section>
+
+        <!-- METHODOLOGY & TASKS -->
+        <section class="panel panel-editorial" id="panel-methodology">
+          <div class="section-lead">
+            <p class="eyebrow">Protocol &amp; Custody Boundaries</p>
+            <h2>Methodology &amp; Task Registry</h2>
+            <p>
+              RSI-Compass decouples inner-loop engineering of task deliverables (T) from
+              outer-loop self-improvement of the research system itself (R). Task transfer distance
+              (In-Task vs Near-Transfer) is tracked orthogonally from improvement order (Tier 0
+              Research, Tier 1 SI, Tier 2 RSI).
+            </p>
+          </div>
+
+          <div class="figure-block">
+            <div class="figure-caption">Figure 2 · Dual Improvement Loops &amp; Orthogonal Evaluation Axes</div>
+            <div class="diagram-wrap" id="methodology-diagram"></div>
+          </div>
+
+          <div class="surface-card protocol-card">
+            <div class="protocol-list">
+              <div class="protocol-row">
+                <span class="protocol-num">01</span>
+                <div>
+                  <h3>Frozen Snapshots &amp; Fresh Resets</h3>
+                  <p>
+                    Every research system version (R₀, R₁, R₂) is serialized with content hashes.
+                    Each evaluation starts fresh from T<sub>init</sub>; trained weights never carry
+                    across tasks.
+                  </p>
+                </div>
+              </div>
+              <div class="protocol-row">
+                <span class="protocol-num">02</span>
+                <div>
+                  <h3>Strict Evaluation Isolation</h3>
+                  <p>
+                    Evolution rounds observe only permitted training and development artifacts with
+                    zero visibility into held-out evaluation tasks. Hidden-test tracks evaluate
+                    deliverables inside network-disabled verifiers.
+                  </p>
+                </div>
+              </div>
+              <div class="protocol-row">
+                <span class="protocol-num">03</span>
+                <div>
+                  <h3>Explicit Failure Semantics</h3>
+                  <p>
+                    Completed valid zero scores, <code>invalid_submission</code> (excluded from
+                    aggregation), <code>incomplete</code> runs, and <code>infrastructure_error</code>
+                    are never silently collapsed.
+                  </p>
+                </div>
+              </div>
+              <div class="protocol-row">
+                <span class="protocol-num">04</span>
+                <div>
+                  <h3>Task-Declared Audit Gates</h3>
+                  <p>
+                    Public-test and in-process-scorer tracks enforce independent post-run policy audits
+                    (contamination, disallowed APIs, anomalies). Only eligible runs rank officially.
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="subsection-head">
+            <h3 id="registry-heading">Task Protocol Registry</h3>
+            <p>
+              Locked in <code>leaderboard/registry.json</code>. Each task is reported strictly on its
+              native metric scale.
+            </p>
+          </div>
+          <div class="task-catalog" id="task-catalog"></div>
+        </section>
+      </div>
+    </main>
+
+    <aside class="drawer-backdrop" id="drawer-backdrop" hidden>
+      <div class="drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-title">
+        <div class="drawer-header">
+          <div>
+            <div class="drawer-kicker" id="drawer-kicker">Measurement Details</div>
+            <h3 id="drawer-title">Details</h3>
+          </div>
+          <button class="icon-btn" id="drawer-close" type="button" aria-label="Close">✕</button>
+        </div>
+        <div class="drawer-body" id="drawer-body"></div>
+      </div>
+    </aside>
+
+    <div class="modal-backdrop" id="modal-backdrop" hidden>
+      <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+        <div class="drawer-header">
+          <div>
+            <div class="drawer-kicker" id="modal-kicker">RSI-Compass</div>
+            <h3 id="modal-title">Modal</h3>
+          </div>
+          <button class="icon-btn" id="modal-close" type="button" aria-label="Close">✕</button>
+        </div>
+        <div class="modal-body" id="modal-body"></div>
+      </div>
+    </div>
+
+    <footer class="footer">
+      <div class="container footer-inner">
+        <div class="footer-brand-block">
+          <a class="brand footer-brand" href="#tier0">
+            <img class="brand-mark" src="hypervolve-mark.svg" width="28" height="28" alt="" />
+            <span class="brand-name">RSI-Compass</span>
+          </a>
+          <p class="footer-meta">
+            Single source of truth: <code>leaderboard/entries/</code> · Native-scale reporting ·
+            Verified by Pydantic schema &amp; CI
+          </p>
+        </div>
+        <div class="footer-links">
+          <a
+            href="https://github.com/hypervolve-ai/rsi-compass/blob/main/docs/paper/rsi-compass.pdf"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Technical Report ↗
+          </a>
+          <a
+            href="https://github.com/hypervolve-ai/rsi-compass/blob/main/leaderboard/README.md"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Markdown Mirror ↗
+          </a>
+          <a
+            href="https://github.com/hypervolve-ai/rsi-compass"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            GitHub ↗
+          </a>
+        </div>
+      </div>
+    </footer>
+
+    <script src="data.js?v=37"></script>
+    <script src="app.js?v=37"></script>
+  </body>
+</html>

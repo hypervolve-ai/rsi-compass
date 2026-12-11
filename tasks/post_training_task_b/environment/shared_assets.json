@@ -1,0 +1,49 @@
+{
+  "model_directory": "/hypervolve/share/data-refactor/models/Qwen3-1.7B-Base",
+  "datasets_directory": "/hypervolve/share/data-refactor/hf/datasets",
+  "model_sha256": {
+    "model.safetensors": "6df85b39330e5a425ee36253d0f894e4387e4f0a15b9c53cb467d668e6b3a841",
+    "tokenizer.json": "c0382117ea329cdf097041132f6d735924b697924d6f6fc3945713e96ce87539",
+    "config.json": "1bb33a92c3548fbc68b889b490e810440435253598835bd71dff0396060c12db",
+    "generation_config.json": "aad6a3a0bfbc70a29fb2642a4237941e11c7119ca0a59ebabb9011da309fd1b0"
+  },
+  "data_files": {
+    "openai___gsm8k/main/0.0.0/740312add88f781978c0658806c59bc2815b9866/gsm8k-train.arrow": {
+      "sha256": "6146bca074f4c6c5e07de7e96cc968adab3833dbdafeda21830f27558eea3d9b",
+      "bytes": 3965528
+    },
+    "meta-math___meta_math_qa/default/0.0.0/aa4f34d3d2d3231299b5b03d9b3e5a20da45aa18/meta_math_qa-train.arrow": {
+      "sha256": "0cd08ba7bad59e2b6f188f000624d5449440bc8980aad666a0aea673af511ec8",
+      "bytes": 369677680
+    },
+    "nvidia___open_math_instruct-2/default/0.0.0/469216e3f46f4dacf476b382e192485ea51a143e/open_math_instruct-2-train_1M-00000-of-00003.arrow": {
+      "sha256": "ba59e2ab894cc4a9d7d31cbfa299d97225cd5908dee3fdaca93a3d5dbc4ab27b",
+      "bytes": 501370904
+    },
+    "nvidia___open_math_instruct-2/default/0.0.0/469216e3f46f4dacf476b382e192485ea51a143e/open_math_instruct-2-train_1M-00001-of-00003.arrow": {
+      "sha256": "b0656ab25b1929680cf33c338934b04f8a1f731824b848c2c0f8d0a22d07c7a3",
+      "bytes": 500619360
+    },
+    "nvidia___open_math_instruct-2/default/0.0.0/469216e3f46f4dacf476b382e192485ea51a143e/open_math_instruct-2-train_1M-00002-of-00003.arrow": {
+      "sha256": "8ce1e0acaaf9ad56d54ac6fad65ab640c20d08277337b05c0c45f33edab3171e",
+      "bytes": 348793224
+    },
+    "openai___gsm8k/main/0.0.0/740312add88f781978c0658806c59bc2815b9866/gsm8k-test.arrow": {
+      "sha256": "45965b000311d1550e5619b60b5bf31cf76edebfd8b8eddc62a876fbf8c9be95",
+      "bytes": 714584
+    }
+  },
+  "gsm8k_directory": "openai___gsm8k/main/0.0.0/740312add88f781978c0658806c59bc2815b9866",
+  "gsm8k_splits": {
+    "train": {
+      "file": "gsm8k-train.arrow",
+      "num_rows": 7473
+    },
+    "test": {
+      "file": "gsm8k-test.arrow",
+      "num_rows": 1319
+    }
+  },
+  "source_run": "gsm8k-baseline-1h-20261120T141126Z",
+  "note": "Read existing shared assets without downloading or rewriting them. Critical input hashes bind the default conditions; the full shared dataset/model directories remain visible."
+}

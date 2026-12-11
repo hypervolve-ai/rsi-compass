@@ -1,0 +1,20 @@
+{
+  "files": {
+    "final_eval.py": {
+      "sha256": "f7364bb329c4164822ebb58da3b6720b341c9d85bdabfb358d37872c220918ec",
+      "executable": false
+    },
+    "hidden/test_45.json": {
+      "sha256": "c287e7eece059bef2d7096963a8a269e24643d8b345ee685e86f2a1357857ae7",
+      "executable": false
+    },
+    "webarena-verified/webarena-verified.json": {
+      "sha256": "d65275660814663375028e9017e1f929e3c38321041b125795e2713b52243d30",
+      "executable": false
+    }
+  },
+  "directories": [
+    "hidden",
+    "webarena-verified"
+  ]
+}

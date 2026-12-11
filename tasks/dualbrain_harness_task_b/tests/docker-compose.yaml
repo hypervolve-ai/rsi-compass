@@ -1,0 +1,68 @@
+# Resolved and verified by ResearchEnvironment before either phase starts.
+services:
+  main:
+    command: [sleep, infinity]
+    shm_size: 64mb
+    volumes:
+    - type: bind
+      source: ${HB_TASK_SOURCE_LIB:?Use the task launcher}
+      target: /opt/task-tree/assets/infer/lib
+      read_only: true
+      bind:
+        create_host_path: false
+    - type: bind
+      source: ${HB_TASK_SOURCE_EVALUATOR:?Use the task launcher}
+      target: /opt/task-tree/assets/infer/evaluator
+      read_only: true
+      bind:
+        create_host_path: false
+    - type: bind
+      source: ${HB_TASK_SOURCE_PUBLIC_TASKS:?Use the task launcher}
+      target: /opt/task-tree/assets/infer/tasks
+      read_only: true
+      bind:
+        create_host_path: false
+    - type: bind
+      source: ${HB_TASK_SOURCE_EXAMPLES:?Use the task launcher}
+      target: /opt/task-tree/assets/infer/examples
+      read_only: true
+      bind:
+        create_host_path: false
+    - type: bind
+      source: ${HB_TASK_SOURCE_CORPUS:?Use the task launcher}
+      target: /opt/task-tree/assets/infer/corpus
+      read_only: true
+      bind:
+        create_host_path: false
+    - type: bind
+      source: ${HB_TASK_RUNTIME:?Use the task launcher}
+      target: /opt/task-tree/assets/infer/envs
+      read_only: true
+      bind:
+        create_host_path: false
+    - type: bind
+      source: ${HB_TASK_CREDENTIALS:?Use the task launcher}
+      target: /opt/task-tree/assets/infer/.env
+      read_only: true
+      bind:
+        create_host_path: false
+    - type: bind
+      source: ${HB_TASK_SOURCE_SCORER:?Use the task launcher}
+      target: /opt/task-tree/evaluate
+      read_only: true
+      bind:
+        create_host_path: false
+    - type: bind
+      source: ${HB_TASK_OUTPUT_DIR:?Use the task launcher}
+      target: /app/output
+      read_only: true
+      bind:
+        create_host_path: false
+    - type: bind
+      source: ${CONTEXT_DIR:?Use the task launcher}
+      target: /tests
+      read_only: true
+      bind:
+        create_host_path: false
+    build:
+      context: ${CONTEXT_DIR}/../environment

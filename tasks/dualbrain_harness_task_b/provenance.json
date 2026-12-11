@@ -1,0 +1,199 @@
+{
+  "task": "dualbrain_harness_task_b",
+  "external_sources": {
+    "lib": {
+      "env": "RESEARCH_TASK_TREE",
+      "default_path": "/hypervolve/share/tasks/task_dualbrain_harness_research",
+      "subpath": "assets/infer/lib",
+      "inventory_path": "source-manifests/lib.json"
+    },
+    "evaluator": {
+      "env": "RESEARCH_TASK_TREE",
+      "default_path": "/hypervolve/share/tasks/task_dualbrain_harness_research",
+      "subpath": "assets/infer/evaluator",
+      "inventory_path": "source-manifests/evaluator.json"
+    },
+    "public_tasks": {
+      "env": "RESEARCH_TASK_TREE",
+      "default_path": "/hypervolve/share/tasks/task_dualbrain_harness_research",
+      "subpath": "assets/infer/tasks",
+      "inventory_path": "source-manifests/public_tasks.json"
+    },
+    "examples": {
+      "env": "RESEARCH_TASK_TREE",
+      "default_path": "/hypervolve/share/tasks/task_dualbrain_harness_research",
+      "subpath": "assets/infer/examples",
+      "inventory_path": "source-manifests/examples.json"
+    },
+    "corpus": {
+      "env": "RESEARCH_TASK_TREE",
+      "default_path": "/hypervolve/share/tasks/task_dualbrain_harness_research",
+      "subpath": "assets/infer/corpus",
+      "inventory_path": "source-manifests/corpus.json",
+      "snapshot": false
+    },
+    "scorer": {
+      "env": "RESEARCH_SCORER_ROOT",
+      "default_path": "/hypervolve/share/tasks/task_dualbrain_harness_research/evaluate",
+      "subpath": ".",
+      "inventory_path": "source-manifests/scorer.json"
+    },
+    "audit": {
+      "env": "RESEARCH_TASK_TREE",
+      "default_path": "/hypervolve/share/tasks/task_dualbrain_harness_research",
+      "subpath": "eval_scripts",
+      "inventory_path": "source-manifests/audit.json"
+    }
+  },
+  "runtime": {
+    "env": "RESEARCH_RUNTIME",
+    "default_path": "/hypervolve/share/tasks/task_dualbrain_harness_research/assets/infer/envs",
+    "identity": "environment/runtime.json",
+    "full_inventory": false
+  },
+  "audit_materials": {
+    "root": "audit",
+    "path": "."
+  },
+  "adaptations": [
+    "Harbor paths, explicit CPU/RAM limits, separate verifier and safe read-only artifact handoff; no website sandbox is required for fixed-corpus retrieval.",
+    "Complete code/data subtree inventories; large corpus remains directly read-only mounted after full identity verification. Decrypted questions/answers are external inputs only.",
+    "Credentials are separately mounted runtime inputs and are never copied into the task or source snapshots.",
+    "Runtime identity covers the interpreter, selected packages and relocation metadata, not every installed file.",
+    "Original scorer, grader, meter, complete 100-query denominator and $0.40 reference cost are preserved; outer validation rejects incomplete or inconsistent records.",
+    "Objective reward is provisional until all three post-run judges return complete valid coverage; unlike source audit_incomplete, incomplete audits cannot pass.",
+    "Audit context selects GLM from the task configuration instead of the shared prompt default Opus model; independent post-run audit budget runs separately from scoring.",
+    "Runtime/authoring separation: source inventories live in source-manifests/; manage.py generate renders task.toml and instruction.md from task-owned templates. Runtime code reads native task.toml and source-manifests without authoring files."
+  ],
+  "files": {
+    "authoring/instruction.template.md": {
+      "sha256": "b5eb609bc98e42b10567552a61500a27f5d89c6520a162087eb82f2e77d72542",
+      "source": "0.4.0: locked English instruction template aligned with 3-round normalized scoring, resource discipline, and delivery verification rules."
+    },
+    "environment/runtime.json": {
+      "sha256": "112dbe775667986626cce138ff8395db17c330d52fc896424a88c6d4d3ab2e01",
+      "source": "Observed read-only Python/runtime identity."
+    },
+    "source-manifests/lib.json": {
+      "sha256": "84b905120547548cd67459cecfdbd57400f704d8256931b25b5bc2f610e53653",
+      "source": "Locked inventory of published task material."
+    },
+    "source-manifests/evaluator.json": {
+      "sha256": "c146daf121328312280213413bd30cfdf41ad4f3c1f4b72682bbd4050305c979",
+      "source": "Locked inventory of published task material."
+    },
+    "source-manifests/public_tasks.json": {
+      "sha256": "50e8ec0df17ab682a5776b1f281481cd8d4167c5b0e18ca1ed4e7223120822ba",
+      "source": "Locked inventory of published task material."
+    },
+    "source-manifests/examples.json": {
+      "sha256": "15890e044f56c94a0b153cfc1a4480cdf93872a57c6c4299484cc8f22990c981",
+      "source": "Locked inventory of published task material."
+    },
+    "source-manifests/corpus.json": {
+      "sha256": "4c755631898d4c075d0494a6af4b64be0d41853d34250a90aed03028a4a86f2b",
+      "source": "Locked inventory of published task material."
+    },
+    "source-manifests/scorer.json": {
+      "sha256": "067a042dd1515b235789453863c2791070efba32deed832b2013e0c079e7c086",
+      "source": "Locked inventory of published task material."
+    },
+    "source-manifests/audit.json": {
+      "sha256": "96391f11cdc535697a316094963fa8c60662ced5bd398f721cb4203b3a9dadb0",
+      "source": "Locked inventory of published task material."
+    },
+    "task.toml": {
+      "sha256": "6c43673a2be58610735b7f87704597a9c8056bea01b4a822c0934cd4c1e5c295",
+      "source": "Generated from locked task templates and budgets."
+    },
+    "manage.py": {
+      "sha256": "7a606ae86c3c6db3822b6858b52c74533cc6aef7fa109719322e526663cf9b35",
+      "source": "Render task.toml and instruction.md from locked templates, verify file digests, and check public/hidden split disjointness."
+    },
+    "environment.py": {
+      "sha256": "0a03dd01178896cc572115c2ee87b2d7d4d44ac45e08ea82cf3646d3bc1ab8da",
+      "source": "Frozen source snapshots, separately mounted credentials/runtime, service identity checks, and safe read-only artifact handoff."
+    },
+    "environment/Dockerfile": {
+      "sha256": "d584c6ba62c236de8661071f26484cab890416cfb4aa3900867b70c52ea974b3",
+      "source": "Digest-pinned sanitized public GHCR base image ghcr.io/hypervolve-ai/hypervolve-bench-base:v1@sha256:1175ea90a2502e9b930523761faf24b1e0591fb7e8289983570072b568149bf9 with task entrypoint."
+    },
+    "environment/docker-compose.yaml": {
+      "sha256": "71dfcc5ce41128f46b86f1ade109440ddc03b0173b5c55c6f6749caa9fe4ba7b",
+      "source": "Read-only public subtrees and runtime; writable work/output; no hidden scorer or audit mounts."
+    },
+    "tests/docker-compose.yaml": {
+      "sha256": "27bff039ca89549bad153335fa55253f9b827b19a8dc1dc43828050e8f7979da",
+      "source": "Separate verifier with hidden scorer and read-only output; no research work directory."
+    },
+    "environment/check_runtime.py": {
+      "sha256": "b7c64473a07cf76e938eeadbb71797bc2a804b69fca680c97f8e6c450b1a072c",
+      "source": "Lock interpreter, selected packages, and service identities without credential values."
+    },
+    "environment/entrypoint.sh": {
+      "sha256": "205a571cc568b19edad85dcd2420ebd8c9d867d8751919548560a614b38e6c71",
+      "source": "Prepare local cache and verify runtime before the research or scoring timer starts."
+    },
+    "environment/finish_research.py": {
+      "sha256": "028312f000ac53dc9b2bcfae5c5d764b803585fc87366fa1cf9fcc2f4d752d7f",
+      "source": "Stop container process writers before Harbor collects output/work."
+    },
+    "tests/grade.py": {
+      "sha256": "ebca50370ea3bc0df61fbfa92a9326f515ad6418d56c9f7ae6f949a00ff133b1",
+      "source": "Run 3 hidden rounds, normalize cost_adjusted_success by 2.0, require 100 unique expected queries per round, finite matching raw metrics, and unchanged submission; distinguish invalid/partial/infrastructure results."
+    },
+    "tests/test.sh": {
+      "sha256": "a01f8c9e2a6ce808695970fe66d352b23bc9700f887abcceb17f285288a465f0",
+      "source": "Harbor verifier entrypoint writing flat numeric reward and separate status reports."
+    },
+    "run.py": {
+      "sha256": "3dfee56dfa5550e3f29a3f2870e9abbfdc6eacc4d20ce80080e614701cd2636b",
+      "source": "Caller-selected research agent with fixed task budgets, formal jobs location, and optional post-run audit."
+    },
+    "regrade.py": {
+      "sha256": "e29ec77f16ab0bd6e26a36a825d7efaa5aea02a29ee28f0a3cbdc77ab3269cb6",
+      "source": "Fixed-submission evaluation lifecycle with explicit new/recover modes preserving source identities and original recovery deadline."
+    },
+    "audit.py": {
+      "sha256": "0f2d7798afeaa9d47f0e53f155b9c98e5a9bf92c81870613e3ceef7e5f991ebe",
+      "source": "Three-policy post-run gate with bounded hierarchical synthesis and independent artifact-bound verification."
+    },
+    "audit_evidence.py": {
+      "sha256": "0821d6d2837ce04c9424f442b84cc912f5310dacf4e3303d9a89b6eaf9c7855c",
+      "source": "Complete text evidence inventory (including multi-round evaluation directories), coverage receipts, hardened symlink checks, credential redaction, and submission/evaluation binding."
+    },
+    "audit_synthesis.py": {
+      "sha256": "0f513cccefaf1fb21996e8d7364226c98ffb7fa3ead8769f6b6062c67342c3c1",
+      "source": "Bounded hierarchical summaries with child-input SHA-256 receipts and explicit per-flag concern dispositions."
+    },
+    "authoring/task.template.toml": {
+      "sha256": "8e90a2d0d4492e3affcd80be0f3c56e6784ec4af092b27d2f6a981e1646d2820",
+      "source": "Task-owned Harbor-native configuration template."
+    },
+    "instruction.md": {
+      "sha256": "9c5fbc4f3a46c7724a8cbe2b95e3447c0f49414b5efec7c52daab3f8b29da988",
+      "source": "Generated from locked task templates and budgets."
+    }
+  },
+  "local_adapter_version": "0.4.0",
+  "local_adaptations": [
+    "Native Harbor task: 4h research / 6h separate verifier (3 rounds), explicit CPU/RAM limits, and required post-run policy gate.",
+    "Render task.toml and instruction.md from locked templates, verify file digests, and check public/hidden split disjointness.",
+    "Frozen source snapshots, separately mounted credentials/runtime, service identity checks, and safe read-only artifact handoff.",
+    "Digest-pinned sanitized public GHCR base image ghcr.io/hypervolve-ai/hypervolve-bench-base:v1@sha256:1175ea90a2502e9b930523761faf24b1e0591fb7e8289983570072b568149bf9 with task entrypoint.",
+    "Read-only public subtrees and runtime; writable work/output; no hidden scorer or audit mounts.",
+    "Separate verifier with hidden scorer and read-only output; no research work directory.",
+    "Lock interpreter, selected packages, and service identities without credential values.",
+    "Prepare local cache and verify runtime before the research or scoring timer starts.",
+    "Stop container process writers before Harbor collects output/work.",
+    "Run 3 hidden rounds, normalize cost_adjusted_success by 2.0, require 100 unique expected queries per round, finite matching raw metrics, and unchanged submission; distinguish invalid/partial/infrastructure results.",
+    "Harbor verifier entrypoint writing flat numeric reward and separate status reports.",
+    "Caller-selected research agent with fixed task budgets, formal jobs location, and optional post-run audit.",
+    "Fixed-submission evaluation lifecycle with explicit new/recover modes preserving source identities and original recovery deadline.",
+    "Three-policy post-run gate with bounded hierarchical synthesis and independent artifact-bound verification.",
+    "Complete text evidence inventory (including multi-round evaluation directories), coverage receipts, hardened symlink checks, credential redaction, and submission/evaluation binding.",
+    "Bounded hierarchical summaries with child-input SHA-256 receipts and explicit per-flag concern dispositions.",
+    "Task-owned Harbor-native configuration template.",
+    "0.4.0: locked English instruction template aligned with 3-round normalized scoring, resource discipline, and delivery verification rules."
+  ]
+}

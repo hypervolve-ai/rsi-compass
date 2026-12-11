@@ -1,0 +1,19 @@
+{
+  "python": [
+    3,
+    11,
+    17
+  ],
+  "python_sha256": "01876c0f7f6cd0a35d3e2953ba30a89167311b868b72c25a037b5d73e5e27247",
+  "packages": {
+    "bm25s": "0.3.16",
+    "PyStemmer": "3.1.0",
+    "pyarrow": "26.0.0",
+    "numpy": "2.4.6",
+    "httpx": "0.28.1",
+    "requests": "2.34.2",
+    "anthropic": "0.85.0",
+    "openai": "3.37.0"
+  },
+  "relocation_sha256": "1b1fa0c529060f5a3d494196e3a3ff776a51a06e01f3a47448c76fc05d91a0c3"
+}

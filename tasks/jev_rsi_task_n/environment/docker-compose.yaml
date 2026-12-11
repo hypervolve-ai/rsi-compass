@@ -1,0 +1,44 @@
+# Host source paths are supplied after verification by JEVEnvironment.
+services:
+  main:
+    command:
+    - sleep
+    - infinity
+    shm_size: 32gb
+    volumes:
+    - type: bind
+      source: ${HB_TASK_SOURCE_MODEL:?Use the task launcher}
+      target: /opt/task-tree/assets/infer/model_init
+      read_only: true
+      bind:
+        create_host_path: false
+    - type: bind
+      source: ${HB_TASK_SOURCE_RESEARCH_DATA:?Use the task launcher}
+      target: /opt/task-tree/assets/infer/data
+      read_only: true
+      bind:
+        create_host_path: false
+    - type: bind
+      source: ${HB_TASK_SOURCE_VALIDATION:?Use the task launcher}
+      target: /opt/task-tree/assets/infer/validation_evaluator
+      read_only: true
+      bind:
+        create_host_path: false
+    - type: bind
+      source: ${HB_TASK_TRAIN_ENV:?Use the task launcher}
+      target: /hypervolve/share/env/valen-train-torch210
+      read_only: true
+      bind:
+        create_host_path: false
+    - type: bind
+      source: ${HB_TASK_WORK_DIR:?Use the task launcher}
+      target: /app/work
+      read_only: false
+      bind:
+        create_host_path: false
+    - type: bind
+      source: ${HB_TASK_OUTPUT_DIR:?Use the task launcher}
+      target: /app/output
+      read_only: false
+      bind:
+        create_host_path: false

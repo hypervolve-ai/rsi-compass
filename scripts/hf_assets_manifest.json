@@ -1,0 +1,102 @@
+{
+  "schema_version": 1,
+  "hf_repo_id": "hypervolve-ai/rsi-compass-assets",
+  "hf_repo_type": "dataset",
+  "base_image": "ghcr.io/hypervolve-ai/hypervolve-bench-base:v1@sha256:1175ea90a2502e9b930523761faf24b1e0591fb7e8289983570072b568149bf9",
+  "updated_at": "2026-12-11T14:59:58Z",
+  "bundles": {
+    "ptb_eval_tools": {
+      "hf_path": "ptb/eval_tools.tar.gz",
+      "sha256": "b37fb10d3695cd60ff01afb735fe4da0d15c50df3275394e4b19e1f8e59e4450",
+      "bytes": 420298,
+      "extract_subdir": "tasks/_eval_tools",
+      "tasks": [
+        "post_training_task_b",
+        "post_training_task_n"
+      ],
+      "description": "Shared PostTrainBench evaluation and audit tools (_eval_tools)."
+    },
+    "ptb_gsm8k_tree": {
+      "hf_path": "ptb/gsm8k_tree.tar.gz",
+      "sha256": "2bdb2c0befc14a73de4ca1235abc91796a1fc78fd0c107d70c97b1bac78c37a1",
+      "bytes": 141114126,
+      "extract_subdir": "tasks/posttrainbench/gsm8k/Qwen__Qwen3-1.7B-Base",
+      "tasks": [
+        "post_training_task_b"
+      ],
+      "description": "Post-training Task B (GSM8K) published task tree."
+    },
+    "ptb_math500_tree": {
+      "hf_path": "ptb/math500_tree.tar.gz",
+      "sha256": "b5c278b0cb7ec6e20bf708370948ef39735eb53113725e78bec383f0c163309f",
+      "bytes": 140947065,
+      "extract_subdir": "tasks/posttrainbench/math500/Qwen__Qwen3-1.7B-Base",
+      "tasks": [
+        "post_training_task_n"
+      ],
+      "description": "Post-training Task N (MATH-500) published task tree."
+    },
+    "ptb_shared_datasets": {
+      "hf_path": "ptb/shared_datasets_minimal.tar.gz",
+      "sha256": "f2cdb35c459a9f0c6dc3ec3adb5a202706718260c43b48dd455b6beddffc1238",
+      "bytes": 623607615,
+      "extract_subdir": "data-refactor/hf/datasets",
+      "tasks": [
+        "post_training_task_b",
+        "post_training_task_n"
+      ],
+      "description": "Minimal SHA-256-locked HF Arrow dataset cache (GSM8K, MetaMathQA, OpenMathInstruct-2 1M)."
+    },
+    "dualbrain_research_tree": {
+      "hf_path": "dualbrain/research_tree.tar.gz",
+      "sha256": "c1c6df9d39110984d2abe0b6be72c2f1844b0d9576fb6573a02795f3ef9d0dad",
+      "bytes": 3477534547,
+      "extract_subdir": "tasks/task_dualbrain_harness_research",
+      "tasks": [
+        "dualbrain_harness_task_b"
+      ],
+      "description": "Dualbrain Task B (BrowseComp-Plus) task tree + research Python runtime (credentials excluded)."
+    },
+    "dualbrain_web_tree": {
+      "hf_path": "dualbrain/web_tree.tar.gz",
+      "sha256": "3e36103d0875e51a754f380cabef6ef6ed5bd9c1d75735a189b552bb3a41b02d",
+      "bytes": 483408119,
+      "extract_subdir": "tasks/task_dualbrain_harness_web",
+      "tasks": [
+        "dualbrain_harness_task_n"
+      ],
+      "description": "Dualbrain Task N (WebArena-Verified) task tree + CUA/Playwright runtime (credentials and 33 GB public WebArena image tars excluded)."
+    },
+    "jev_task_b_tree": {
+      "hf_path": "jev/task_b_tree.tar.gz",
+      "sha256": "96839c17724c361c1b768bc918a2eac4dc07956cb9d8ca0c108028bd5b3a01df",
+      "bytes": 8063699830,
+      "extract_subdir": "tasks/valen_0p8b_training_recipe_1111_v2",
+      "tasks": [
+        "jev_rsi_task_b"
+      ],
+      "description": "JEV RSI Task B (Valen-0.8B 20K) published task tree."
+    },
+    "jev_task_n_tree": {
+      "hf_path": "jev/task_n_tree.tar.gz",
+      "sha256": "629eff3d63a3a5152e72555250121f549705b72d81743dbc67364d692acbbb44",
+      "bytes": 11122372600,
+      "extract_subdir": "tasks/valen_0p8b_v15_training_recipe",
+      "tasks": [
+        "jev_rsi_task_n"
+      ],
+      "description": "JEV RSI Task N (Valen-Decision-1.5-0.8B 40K) published task tree."
+    },
+    "jev_train_env": {
+      "hf_path": "jev/train_env_torch210.tar.gz",
+      "sha256": "1cded88d8d3acc16062e1928d18d4adeb84bfa55dfcc058e357fdcc3b8cea631",
+      "bytes": 4963351878,
+      "extract_subdir": "env/valen-train-torch210",
+      "tasks": [
+        "jev_rsi_task_b",
+        "jev_rsi_task_n"
+      ],
+      "description": "JEV Valen Python 3.12 + PyTorch 2.10 training/evaluation runtime."
+    }
+  }
+}

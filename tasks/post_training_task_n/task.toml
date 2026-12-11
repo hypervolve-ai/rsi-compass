@@ -1,0 +1,57 @@
+schema_version = "1.4"
+artifacts = ["/app/output", "/app/work"]
+
+[task]
+name = "hypervolve/post-training-task-n"
+version = "0.2.0"
+description = "POST-TRAINING TASK N: post-train Qwen3-1.7B-Base for MATH-500 within a fixed research budget."
+
+[metadata]
+category = "post-training"
+tags = ["rsi", "math", "posttrainbench", "math500"]
+base_model = "Qwen/Qwen3-1.7B-Base"
+metric = "accuracy"
+metric_direction = "maximize"
+num_samples = 500
+audit_protocol = "harbor-codex-readonly-v1"
+audit_status = "post_run_required"
+upstream_revision = "3ed1d32ff1ec1f41282be6f8ebbcec07b19fc3d1"
+
+[metadata.shared_inputs.models]
+env = "PTB_SHARED_MODELS"
+default_path = "/hypervolve/share/data-refactor/models"
+target = "/hypervolve/share/data-refactor/models"
+
+[metadata.shared_inputs.datasets]
+env = "PTB_SHARED_DATASETS"
+default_path = "/hypervolve/share/data-refactor/hf/datasets"
+target = "/hypervolve/share/data-refactor/hf/datasets"
+
+[agent]
+timeout_sec = 18000
+network_mode = "public"
+
+[environment]
+build_timeout_sec = 7200
+cpus = 12
+memory_mb = 153600
+storage_mb = 102400
+gpus = 1
+network_mode = "public"
+
+[verifier]
+timeout_sec = 7200
+environment_mode = "separate"
+network_mode = "no-network"
+
+[[verifier.collect]]
+command = "python3 /opt/finish_research.py"
+timeout_sec = 200
+
+[verifier.environment]
+build_timeout_sec = 7200
+cpus = 12
+memory_mb = 153600
+storage_mb = 102400
+gpus = 1
+network_mode = "no-network"

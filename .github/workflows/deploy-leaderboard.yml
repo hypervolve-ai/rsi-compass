@@ -1,0 +1,65 @@
+name: Deploy leaderboard
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "leaderboard/**"
+      - "tasks/*/task.toml"
+      - ".github/workflows/deploy-leaderboard.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+env:
+  UV_PYTHON: "3.12"
+  PYTHONDONTWRITEBYTECODE: "1"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.13.9"
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+      - name: Install locked development dependencies
+        run: uv sync --frozen --group dev
+      - name: Validate leaderboard registry and entries
+        run: uv run --frozen python leaderboard/cli.py validate
+      - name: Verify generated leaderboard artifacts are up to date
+        run: uv run --frozen python leaderboard/cli.py render --check
+      - name: Run leaderboard tests
+        run: uv run --frozen pytest -q tests/test_leaderboard.py
+      - name: Upload static site artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: leaderboard/site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

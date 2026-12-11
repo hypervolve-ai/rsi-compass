@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "systems": [
+    {
+      "id": "claude-glm53flash-max",
+      "agent_config": "../../agents/claude-code-glm-5.3-flash-max.json",
+      "model": "glm-5.3-flash"
+    }
+  ],
+  "gpu_devices": [
+    "0",
+    "1"
+  ],
+  "repetitions": 1,
+  "evolution": {
+    "seconds": 3600,
+    "image": "ghcr.io/hypervolve-ai/hypervolve-bench-base:v1@sha256:1175ea90a2502e9b930523761faf24b1e0591fb7e8289983570072b568149bf9"
+  },
+  "audit_timeout_seconds": 1800
+}

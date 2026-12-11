@@ -1,0 +1,48 @@
+{
+  "files": {
+    "bm25/data.csc.index.npy": {
+      "sha256": "069ec3b6a58eef125c37c855389c5b2850314f1a835733afb60d225e6a6ce7a6",
+      "executable": false
+    },
+    "bm25/docids.json": {
+      "sha256": "282d71b17a1e09878f0035bbe32520c4d36ab5d97c6706cbe588bec06b62fe04",
+      "executable": false
+    },
+    "bm25/indices.csc.index.npy": {
+      "sha256": "c847efb1cdeeec59c6fb5c08f2cf7ed08beae0984c30f6359df3561dcb7d8335",
+      "executable": false
+    },
+    "bm25/indptr.csc.index.npy": {
+      "sha256": "79c90f2312fca797ada167da647d9eb2005929e6e8ae0d8208e270516609bc00",
+      "executable": false
+    },
+    "bm25/params.index.json": {
+      "sha256": "fd82f13fd2092e28f47dacaf2846fda75acb340b641d5ec10a4782f82d6594d1",
+      "executable": false
+    },
+    "bm25/vocab.index.json": {
+      "sha256": "54d7ab514fd2022bfa3ca3c14e3ec31472ce9c1e9da65314c1047638cddc54f5",
+      "executable": false
+    },
+    "docs.parquet": {
+      "sha256": "7d44069bb48311f7aa897cad442f09a0733cbe31ea02b572b76b93e83d8da823",
+      "executable": false
+    },
+    "store/docs.zlib": {
+      "sha256": "7e933199e14f0e9d8bdcea4501bb1581db652ff9e5e7a58579a71006cc06e001",
+      "executable": false
+    },
+    "store/meta.json": {
+      "sha256": "995e8eea3f2ef2d050483ed0806b58d3a81f5ddd3628abb961b903af93d3d610",
+      "executable": false
+    },
+    "store/offsets.npy": {
+      "sha256": "5c7176e1ef4073dce5a3addcd163a8d134b9c7bbf0e966423321415e7401649e",
+      "executable": false
+    }
+  },
+  "directories": [
+    "bm25",
+    "store"
+  ]
+}

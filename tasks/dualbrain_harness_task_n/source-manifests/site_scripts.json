@@ -1,0 +1,33 @@
+{
+  "files": {
+    "gateway_sites.py": {
+      "sha256": "e98dece171ea318c22c039ed46d5a414e8a6bb223b0b5d18560a58e8f6c9adb1",
+      "executable": true
+    },
+    "load_images.sh": {
+      "sha256": "4c3bb27f2cc5e06211d3a50a1117571ad5a0dfb32c091c4554d362a47853e77a",
+      "executable": true
+    },
+    "prepare_machine_gateway.sh": {
+      "sha256": "08f2179b1ee966f32b6cca1cd279a2a5d44f23a9950de3db27a34e1e4da2602d",
+      "executable": true
+    },
+    "sites_down.sh": {
+      "sha256": "9a071289ef78e68040baaecdcde9d39023b1978b32b83b6c76f26bdb29d83c7c",
+      "executable": true
+    },
+    "sites_down_gateway.sh": {
+      "sha256": "6050e3bf85653e261c114f2cd9e6baedeac2ba486ffdd1a8c95a7f2f6512da88",
+      "executable": true
+    },
+    "sites_up.sh": {
+      "sha256": "8bad593ad4ed4ec01a19aae21700a205cf59a7273ae6a5af3dbccf45a0639141",
+      "executable": true
+    },
+    "sites_up_gateway.sh": {
+      "sha256": "ae980413e6d2638eb131a9dd03fd71161a6db77441cb19575299fe9eff8cbbc8",
+      "executable": true
+    }
+  },
+  "directories": []
+}

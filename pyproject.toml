@@ -1,0 +1,46 @@
+[project]
+name = "rsi-compass"
+version = "0.1.0"
+description = "Harbor tasks for research on recursive self-improvement"
+license = "Apache-2.0"
+requires-python = ">=3.12"
+dependencies = ["harbor==0.26.0", "huggingface-hub>=1,<3", "python-dotenv>=1,<2"]
+
+[project.urls]
+Homepage = "https://hypervolve-ai.github.io/rsi-compass/"
+Repository = "https://github.com/hypervolve-ai/rsi-compass"
+Issues = "https://github.com/hypervolve-ai/rsi-compass/issues"
+
+[dependency-groups]
+dev = [
+    "pre-commit>=4,<5",
+    "pytest>=8,<10",
+    # The ProteinGym verifier reads and writes Parquet; its tests exercise that real path.
+    "pyarrow>=18,<19",
+]
+# Host-side asset preparation for the ProteinGym tasks (download, split building, selection).
+proteingym = [
+    "pandas>=2.2,<3",
+    "pyarrow>=18,<19",
+]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+extend-exclude = ["tasks/*/authoring"]
+
+[tool.ruff.lint.per-file-ignores]
+# Standalone entry points prepare repository imports or disable bytecode before local imports.
+"tasks/*/audit.py" = ["E402"]
+"tasks/*/manage.py" = ["E402"]
+"tasks/*/run.py" = ["E402"]
+"tasks/*/regrade.py" = ["E402"]
+"tasks/*/prepare_assets.py" = ["E402"]
+"tests/integration/*.py" = ["E402"]
+"campaigns/**/*.py" = ["E402"]
+"leaderboard/*.py" = ["E402"]

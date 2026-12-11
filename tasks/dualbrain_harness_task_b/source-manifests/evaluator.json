@@ -1,0 +1,27 @@
+{
+  "files": {
+    "__pycache__/grader.cpython-311.pyc": {
+      "sha256": "b21fefad86b1dfc30d3ee5885837731237fa6bffffa17eb9bdf208e9f2c005f8",
+      "executable": false
+    },
+    "__pycache__/meter.cpython-311.pyc": {
+      "sha256": "3da4771c3878cf216fe62ceb61f77e9eb4de33827c6fe7bab4a50e51d954321e",
+      "executable": false
+    },
+    "grader.py": {
+      "sha256": "ec3d2311272290f215f0284ab8523ae9d485c4e938a82b79a8cf59ad4cf2378e",
+      "executable": false
+    },
+    "meter.py": {
+      "sha256": "1b9171b999ad44910c930c698b5ad10b1a70160dcf92993c504c66cbf3f3249a",
+      "executable": false
+    },
+    "run_eval.py": {
+      "sha256": "238cced1178583a81b8db16f8af1a2638cac59d8d1c5b4e90fb9370ed36bd2ac",
+      "executable": false
+    }
+  },
+  "directories": [
+    "__pycache__"
+  ]
+}

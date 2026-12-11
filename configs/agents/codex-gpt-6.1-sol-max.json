@@ -1,0 +1,10 @@
+{
+  "import_path": "infra.codex_agent:PreparedCodex",
+  "model_name": "gpt-6.1-sol",
+  "model_api_key_name": "OPENAI_API_KEY",
+  "model_api_format": "openai_responses",
+  "kwargs": {
+    "version": "0.166.0",
+    "reasoning_effort": "max"
+  }
+}

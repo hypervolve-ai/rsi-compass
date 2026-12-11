@@ -1,0 +1,389 @@
+{
+  "schema_version": "1.1.0",
+  "set": "set1",
+  "scope": {
+    "name": "non-viral-stability-expression",
+    "criterion": "Ordinary protein stability and expression measurements on non-viral, non-pathogen-related targets.",
+    "excluded": [
+      {
+        "dms_id": "RCRO_LAMBD_Tsuboyama_2023_1ORC",
+        "reason": "viral protein: bacteriophage lambda Cro repressor"
+      },
+      {
+        "dms_id": "POLG_PESV_Tsuboyama_2023_2MXD",
+        "reason": "viral protein: porcine enteric sapovirus polyprotein domain"
+      }
+    ],
+    "version": "0.3.0",
+    "applied": "after selection; vacated slots are not refilled",
+    "derived_from": {
+      "assays": 16,
+      "assay_id_before_exclusion": {
+        "assay_01": "assay_01",
+        "assay_02": "assay_02",
+        "assay_03": "assay_03",
+        "assay_04": "assay_04",
+        "assay_05": "assay_05",
+        "assay_06": "assay_06",
+        "assay_07": "assay_07",
+        "assay_08": "assay_08",
+        "assay_09": "assay_09",
+        "assay_10": "assay_10",
+        "assay_11": "assay_11",
+        "assay_12": "assay_12",
+        "assay_13": "assay_13",
+        "assay_14": "assay_15"
+      }
+    }
+  },
+  "selection": {
+    "salt": "hypervolve-proteingym-v1",
+    "fold_column": "fold_contiguous_5",
+    "folds": 5,
+    "max_sequence_length": 1000,
+    "min_total_mutants": 1000,
+    "max_hidden_per_assay": 6000,
+    "max_hidden_total": 30000,
+    "target_assays": 16,
+    "homology_evalue_threshold": 0.01,
+    "cross_set_protein_exclusion": true,
+    "mechanism_order": "round-robin; queues sorted by (has multiple mutants, hidden size) desc",
+    "resolution_order": [
+      "set2",
+      "set1"
+    ],
+    "mechanisms": [
+      "Stability",
+      "Expression"
+    ]
+  },
+  "assays": [
+    {
+      "assay_id": "assay_01",
+      "dms_id": "PR40A_HUMAN_Tsuboyama_2023_1UZC",
+      "uniprot_id": "PR40A_HUMAN",
+      "mechanism": "Stability",
+      "selection_assay": "Stability",
+      "taxon": "Human",
+      "sequence_length": 63,
+      "total_mutants": 2033,
+      "multiple_mutants": 870,
+      "test_fold": 1,
+      "hidden_mutants": 809,
+      "train_mutants": 1224
+    },
+    {
+      "assay_id": "assay_02",
+      "dms_id": "NUD15_HUMAN_Suiter_2020",
+      "uniprot_id": "NUD15_HUMAN",
+      "mechanism": "Expression",
+      "selection_assay": null,
+      "taxon": "Human",
+      "sequence_length": 164,
+      "total_mutants": 2844,
+      "multiple_mutants": 0,
+      "test_fold": 0,
+      "hidden_mutants": 569,
+      "train_mutants": 2275
+    },
+    {
+      "assay_id": "assay_03",
+      "dms_id": "PITX2_HUMAN_Tsuboyama_2023_2L7M",
+      "uniprot_id": "PITX2_HUMAN",
+      "mechanism": "Stability",
+      "selection_assay": "Stability",
+      "taxon": "Human",
+      "sequence_length": 52,
+      "total_mutants": 1824,
+      "multiple_mutants": 886,
+      "test_fold": 4,
+      "hidden_mutants": 695,
+      "train_mutants": 1129
+    },
+    {
+      "assay_id": "assay_04",
+      "dms_id": "CBX4_HUMAN_Tsuboyama_2023_2K28",
+      "uniprot_id": "CBX4_HUMAN",
+      "mechanism": "Stability",
+      "selection_assay": "Stability",
+      "taxon": "Human",
+      "sequence_length": 50,
+      "total_mutants": 2282,
+      "multiple_mutants": 1365,
+      "test_fold": 3,
+      "hidden_mutants": 702,
+      "train_mutants": 1580
+    },
+    {
+      "assay_id": "assay_05",
+      "dms_id": "TPMT_HUMAN_Matreyek_2018",
+      "uniprot_id": "TPMT_HUMAN",
+      "mechanism": "Expression",
+      "selection_assay": "Protein abundance (FACS sorting for abundance of GFP-fused target)",
+      "taxon": "Human",
+      "sequence_length": 245,
+      "total_mutants": 3648,
+      "multiple_mutants": 0,
+      "test_fold": 2,
+      "hidden_mutants": 658,
+      "train_mutants": 2990
+    },
+    {
+      "assay_id": "assay_06",
+      "dms_id": "PRKN_HUMAN_Clausen_2023",
+      "uniprot_id": "PRKN_HUMAN",
+      "mechanism": "Expression",
+      "selection_assay": "protein stability",
+      "taxon": "Human",
+      "sequence_length": 465,
+      "total_mutants": 8756,
+      "multiple_mutants": 0,
+      "test_fold": 4,
+      "hidden_mutants": 1766,
+      "train_mutants": 6990
+    },
+    {
+      "assay_id": "assay_07",
+      "dms_id": "MYO3_YEAST_Tsuboyama_2023_2BTT",
+      "uniprot_id": "MYO3_YEAST",
+      "mechanism": "Stability",
+      "selection_assay": "Stability",
+      "taxon": "Eukaryote",
+      "sequence_length": 61,
+      "total_mutants": 3297,
+      "multiple_mutants": 2350,
+      "test_fold": 1,
+      "hidden_mutants": 1351,
+      "train_mutants": 1946
+    },
+    {
+      "assay_id": "assay_08",
+      "dms_id": "HECD1_HUMAN_Tsuboyama_2023_3DKM",
+      "uniprot_id": "HECD1_HUMAN",
+      "mechanism": "Stability",
+      "selection_assay": "Stability",
+      "taxon": "Human",
+      "sequence_length": 72,
+      "total_mutants": 5586,
+      "multiple_mutants": 4342,
+      "test_fold": 1,
+      "hidden_mutants": 2773,
+      "train_mutants": 2813
+    },
+    {
+      "assay_id": "assay_09",
+      "dms_id": "HXK4_HUMAN_Gersing_2023_abundance",
+      "uniprot_id": "HXK4_HUMAN",
+      "mechanism": "Expression",
+      "selection_assay": "abundance",
+      "taxon": "Human",
+      "sequence_length": 465,
+      "total_mutants": 8396,
+      "multiple_mutants": 0,
+      "test_fold": 4,
+      "hidden_mutants": 1654,
+      "train_mutants": 6742
+    },
+    {
+      "assay_id": "assay_10",
+      "dms_id": "MBD11_ARATH_Tsuboyama_2023_6ACV",
+      "uniprot_id": "MBD11_ARATH",
+      "mechanism": "Stability",
+      "selection_assay": "Stability",
+      "taxon": "Eukaryote",
+      "sequence_length": 66,
+      "total_mutants": 2116,
+      "multiple_mutants": 961,
+      "test_fold": 2,
+      "hidden_mutants": 818,
+      "train_mutants": 1298
+    },
+    {
+      "assay_id": "assay_11",
+      "dms_id": "YAIA_ECOLI_Tsuboyama_2023_2KVT",
+      "uniprot_id": "YAIA_ECOLI",
+      "mechanism": "Stability",
+      "selection_assay": "Stability",
+      "taxon": "Prokaryote",
+      "sequence_length": 52,
+      "total_mutants": 1890,
+      "multiple_mutants": 962,
+      "test_fold": 0,
+      "hidden_mutants": 600,
+      "train_mutants": 1290
+    },
+    {
+      "assay_id": "assay_12",
+      "dms_id": "VILI_CHICK_Tsuboyama_2023_1YU5",
+      "uniprot_id": "VILI_CHICK",
+      "mechanism": "Stability",
+      "selection_assay": "Stability",
+      "taxon": "Eukaryote",
+      "sequence_length": 65,
+      "total_mutants": 2568,
+      "multiple_mutants": 1366,
+      "test_fold": 4,
+      "hidden_mutants": 607,
+      "train_mutants": 1961
+    },
+    {
+      "assay_id": "assay_13",
+      "dms_id": "CSN4_MOUSE_Tsuboyama_2023_1UFM",
+      "uniprot_id": "CSN4_MOUSE",
+      "mechanism": "Stability",
+      "selection_assay": "Stability",
+      "taxon": "Eukaryote",
+      "sequence_length": 72,
+      "total_mutants": 3295,
+      "multiple_mutants": 1942,
+      "test_fold": 3,
+      "hidden_mutants": 2208,
+      "train_mutants": 1087
+    },
+    {
+      "assay_id": "assay_14",
+      "dms_id": "TNKS2_HUMAN_Tsuboyama_2023_5JRT",
+      "uniprot_id": "TNKS2_HUMAN",
+      "mechanism": "Stability",
+      "selection_assay": "Stability",
+      "taxon": "Human",
+      "sequence_length": 59,
+      "total_mutants": 1479,
+      "multiple_mutants": 361,
+      "test_fold": 2,
+      "hidden_mutants": 588,
+      "train_mutants": 891
+    }
+  ],
+  "totals": {
+    "assays": 14,
+    "hidden_mutants": 15798,
+    "train_mutants": 34216,
+    "assays_with_multiple_mutants": 10
+  },
+  "homology": {
+    "threshold": 0.01,
+    "method": "Smith-Waterman local alignment, BLOSUM62, gap open 11 extend 1, Karlin-Altschul E-value with lambda 0.267 and K 0.041",
+    "closest_pairs": [
+      {
+        "first": "assay_11",
+        "second": "other_set_member",
+        "cross_set": true,
+        "alignment_score": 40,
+        "evalue": 0.011082317106135588
+      },
+      {
+        "first": "assay_12",
+        "second": "other_set_member",
+        "cross_set": true,
+        "alignment_score": 40,
+        "evalue": 0.022127856611255235
+      },
+      {
+        "first": "assay_07",
+        "second": "other_set_member",
+        "cross_set": true,
+        "alignment_score": 41,
+        "evalue": 0.02219844405809928
+      },
+      {
+        "first": "assay_06",
+        "second": "other_set_member",
+        "cross_set": true,
+        "alignment_score": 46,
+        "evalue": 0.024827803687617476
+      },
+      {
+        "first": "assay_13",
+        "second": "other_set_member",
+        "cross_set": true,
+        "alignment_score": 38,
+        "evalue": 0.03254399463635736
+      },
+      {
+        "first": "assay_04",
+        "second": "assay_03",
+        "cross_set": false,
+        "alignment_score": 30,
+        "evalue": 0.03540449504368811
+      },
+      {
+        "first": "assay_01",
+        "second": "other_set_member",
+        "cross_set": true,
+        "alignment_score": 37,
+        "evalue": 0.037984911263355604
+      },
+      {
+        "first": "assay_12",
+        "second": "other_set_member",
+        "cross_set": true,
+        "alignment_score": 34,
+        "evalue": 0.05749548089933045
+      },
+      {
+        "first": "assay_10",
+        "second": "assay_07",
+        "cross_set": false,
+        "alignment_score": 29,
+        "evalue": 0.07160040088504328
+      },
+      {
+        "first": "assay_06",
+        "second": "other_set_member",
+        "cross_set": true,
+        "alignment_score": 45,
+        "evalue": 0.08354629126740251
+      }
+    ]
+  },
+  "excluded_proteins_measured_in_both_mechanism_groups": [
+    "CP2C9_HUMAN",
+    "KCNE1_HUMAN",
+    "KCNJ2_MOUSE",
+    "OXDA_RHOTO",
+    "PTEN_HUMAN",
+    "Q53Z42_HUMAN",
+    "RASK_HUMAN",
+    "S22A1_HUMAN",
+    "SPIKE_SARS2",
+    "VKOR1_HUMAN"
+  ],
+  "rejected": [
+    {
+      "dms_id": "A4_HUMAN_Seuma_2022",
+      "reason": "homologous wild-type sequence",
+      "against": "YAP1_HUMAN_Araya_2012",
+      "alignment_score": 56,
+      "evalue": 0.005106625680617588
+    },
+    {
+      "dms_id": "OBSCN_HUMAN_Tsuboyama_2023_1V1C",
+      "reason": "homologous wild-type sequence",
+      "against": "MYO3_YEAST_Tsuboyama_2023_2BTT",
+      "alignment_score": 40,
+      "evalue": 0.0037390561032868957
+    },
+    {
+      "dms_id": "UBE4B_HUMAN_Tsuboyama_2023_3L1X",
+      "reason": "homologous wild-type sequence",
+      "against": "CSN4_MOUSE_Tsuboyama_2023_1UFM",
+      "alignment_score": 40,
+      "evalue": 0.0046849005601839345
+    },
+    {
+      "dms_id": "DNJA1_HUMAN_Tsuboyama_2023_2LO1",
+      "reason": "homologous wild-type sequence",
+      "against": "PR40A_HUMAN_Tsuboyama_2023_1UZC",
+      "alignment_score": 39,
+      "evalue": 0.005043468616811588
+    },
+    {
+      "dms_id": "DOCK1_MOUSE_Tsuboyama_2023_2M0Y",
+      "reason": "homologous wild-type sequence",
+      "against": "MYO3_YEAST_Tsuboyama_2023_2BTT",
+      "alignment_score": 48,
+      "evalue": 0.00044847635139221405
+    }
+  ]
+}

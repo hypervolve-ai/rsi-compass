@@ -1,0 +1,11 @@
+{
+  "files": {
+    "solo/harness.py": {
+      "sha256": "ce61264860fa93c685af5f0bc7351d6e90912f1d4ee8a132c937f73eb69b910e",
+      "executable": false
+    }
+  },
+  "directories": [
+    "solo"
+  ]
+}

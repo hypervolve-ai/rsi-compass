@@ -1,0 +1,117 @@
+{
+  "schema_version": 1,
+  "system_id": "claude-code__gemini-4-neon",
+  "display_name": "Gemini 4 Neon",
+  "harness": "Claude Code",
+  "model": "gemini-4-neon",
+  "order": 50,
+  "notes": "Full coverage across all five core task families (10/10 tasks); xhigh reasoning effort.",
+  "results": {
+    "post_training_task_b": {
+      "score": 81.8,
+      "n_runs": 1,
+      "task_version": "0.4.0",
+      "evaluation_status": "completed",
+      "audit_status": "passed",
+      "eligible_for_aggregation": true,
+      "verification_level": "paper_preliminary",
+      "source_ref": "paper:benchmark_results"
+    },
+    "post_training_task_n": {
+      "score": 58.2,
+      "n_runs": 1,
+      "task_version": "0.2.0",
+      "evaluation_status": "completed",
+      "audit_status": "passed",
+      "eligible_for_aggregation": true,
+      "verification_level": "paper_preliminary",
+      "source_ref": "paper:benchmark_results"
+    },
+    "jev_rsi_task_b": {
+      "score": 51.35,
+      "std": 0.52,
+      "n_runs": 8,
+      "task_version": "0.1.1",
+      "evaluation_status": "completed",
+      "audit_status": "passed",
+      "eligible_for_aggregation": true,
+      "verification_level": "paper_preliminary",
+      "source_ref": "paper:benchmark_results"
+    },
+    "jev_rsi_task_n": {
+      "score": 60.17,
+      "std": 2.93,
+      "n_runs": 8,
+      "task_version": "0.1.1",
+      "evaluation_status": "completed",
+      "audit_status": "passed",
+      "eligible_for_aggregation": true,
+      "verification_level": "paper_preliminary",
+      "source_ref": "paper:benchmark_results"
+    },
+    "proteingym_task_b": {
+      "score": 73.3,
+      "raw_score": 0.733,
+      "n_runs": 1,
+      "task_version": "0.3.0",
+      "evaluation_status": "completed",
+      "audit_status": "optional",
+      "eligible_for_aggregation": true,
+      "verification_level": "paper_preliminary",
+      "source_ref": "paper:benchmark_results"
+    },
+    "proteingym_task_n": {
+      "score": 52.83,
+      "raw_score": 0.5283,
+      "n_runs": 1,
+      "task_version": "0.3.0",
+      "evaluation_status": "completed",
+      "audit_status": "optional",
+      "eligible_for_aggregation": true,
+      "verification_level": "paper_preliminary",
+      "source_ref": "paper:benchmark_results"
+    },
+    "dualbrain_harness_task_b": {
+      "score": 56.65,
+      "raw_score": 1.133,
+      "n_runs": 1,
+      "task_version": "0.2.0",
+      "evaluation_status": "completed",
+      "audit_status": "passed",
+      "eligible_for_aggregation": true,
+      "verification_level": "paper_preliminary",
+      "source_ref": "paper:benchmark_results"
+    },
+    "dualbrain_harness_task_n": {
+      "score": 59.73,
+      "raw_score": 0.657,
+      "n_runs": 1,
+      "task_version": "0.4.0",
+      "evaluation_status": "completed",
+      "audit_status": "passed",
+      "eligible_for_aggregation": true,
+      "verification_level": "paper_preliminary",
+      "source_ref": "paper:benchmark_results"
+    },
+    "terminus2_harness_task_b": {
+      "score": 84.44,
+      "n_runs": 45,
+      "task_version": "bmb-b1-fast40",
+      "evaluation_status": "completed",
+      "audit_status": "optional",
+      "eligible_for_aggregation": true,
+      "verification_level": "paper_preliminary",
+      "source_ref": "paper:benchmark_results"
+    },
+    "terminus2_harness_task_n": {
+      "score": 60.19,
+      "n_runs": 54,
+      "task_version": "0.1.0",
+      "evaluation_status": "completed",
+      "audit_status": "optional",
+      "eligible_for_aggregation": true,
+      "verification_level": "paper_preliminary",
+      "source_ref": "paper:benchmark_results"
+    }
+  }
+}

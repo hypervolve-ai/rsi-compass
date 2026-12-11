@@ -1,0 +1,77 @@
+# Locked task authoring assets, manifests, and verbatim vendored files (Seed 5371c28c & llm_judge ef1010d6).
+exclude: '^tasks/[^/]+/(authoring/|source-manifests/|vendor/|instruction\.md$|(?:UPSTREAM|DATASET)_LICENSE\.txt$)'
+
+# Pin Python 3.12 for hook environments. Stated because the default is whatever Python runs
+# `pre-commit` itself, and two of
+# these hooks cannot be built on 3.14: `docformatter`'s `untokenize` dependency reads `ast.Constant.s` in its
+# `setup.py`, which 3.12 still answers and 3.14 no longer has, and `pyupgrade` calls
+# `tokenize.cookie_re.match()` on a string, which is a bytes pattern there. A hook whose environment cannot be
+# built ends the whole run before the hooks after it.
+default_language_version:
+  python: python3.12
+
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v4.5.0
+    hooks:
+      - id: check-json
+      - id: check-yaml
+      - id: check-toml
+      - id: trailing-whitespace
+        # Markdown's own line break is two trailing spaces, and `mdformat` writes them. Stripping them here makes
+        # the two hooks undo each other on every run, so `pre-commit run` never converges on a file holding one.
+        args: ["--markdown-linebreak-ext=md"]
+      - id: end-of-file-fixer
+      - id: check-merge-conflict
+      - id: requirements-txt-fixer
+      - id: mixed-line-ending
+        args: ["--fix=lf"]
+  - repo: https://github.com/executablebooks/mdformat
+    rev: 0.7.9
+    hooks:
+      - id: mdformat
+        args: ["--number"]
+        # A skill's `SKILL.md` opens with front matter a CLI reads, and `mdformat_frontmatter` re-emits it as its
+        # own YAML -- folding a long `description:` at eighty columns, which both leaves a trailing space for
+        # `trailing-whitespace` to strip back (so neither hook converges) and turns one line into two, which the
+        # loader's own single-line contract does not accept. A file whose header is read by a machine is not a
+        # file to reformat.
+        #
+        # An `*.example.md` beside a task config is a copy of a file published elsewhere, and its whole value is
+        # being that file. Reformatting it -- `mdformat` adds a blank line before each heading -- means a reader
+        # comparing it against the published original finds differences this repository introduced.
+        exclude: '(^|/)SKILL\.md$|\.example\.md$'
+        additional_dependencies:
+          - mdformat-openmmlab
+          - mdformat_frontmatter
+          - linkify-it-py
+  - repo: https://github.com/myint/docformatter
+    rev: 06907d0
+    hooks:
+      - id: docformatter
+        # `--wrap-summaries` defaults to 79, which folds a one-line summary onto a second line while the rest of
+        # the file uses the repository's 100-column Ruff setting. Both are stated so a docstring wraps at one width.
+        args: ["--in-place", "--wrap-summaries", "100", "--wrap-descriptions", "100"]
+  - repo: https://github.com/asottile/pyupgrade
+    rev: v3.20.0
+    hooks:
+      - id: pyupgrade
+        args: ["--py36-plus"]
+
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    # Ruff version.
+    rev: v0.9.10
+    hooks:
+      # Run the linter.
+      - id: ruff
+        types_or: [ python, pyi ]
+        args: [ --diff ]
+      - id: ruff
+        types_or: [ python, pyi ]
+        args: [ --fix ]
+      # Run the formatter.
+      - id: ruff-format
+        types_or: [ python, pyi ]
+        args: [ --diff ]
+      - id: ruff-format
+        types_or: [ python, pyi ]

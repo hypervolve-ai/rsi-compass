@@ -1,0 +1,404 @@
+"""CUA phase mounts on Harbor's frozen-source and read-only artifact lifecycle."""
+
+import asyncio
+import hashlib
+import importlib.util
+import json
+import math
+import os
+from pathlib import Path
+import subprocess
+import tomllib
+import tempfile
+
+from harbor.models.task.config import NetworkMode
+from pydantic import Field
+from infra.env_config import service_credentials
+from infra.evaluation import write_report as write
+from harbor.environments.docker.docker import DockerOptions
+from infra.task_environment import TaskDockerEnvironment
+
+ROOT = Path(__file__).resolve().parent
+
+
+SERVICE_FIELDS = (
+    "GATEWAY_URL",
+    "GATEWAY_AUTH_TOKEN",
+    "JEV_API_URL",
+    "JEV_API_KEY",
+    "JEV_MODEL",
+    "JEV_HTTPS_PROXY",
+)
+
+
+def runtime_path(task=ROOT):
+    record = json.loads((task / "provenance.json").read_text())["runtime"]
+    default = (
+        Path(os.environ["CUA_TASK_TREE"]) / "assets/infer/envs"
+        if os.environ.get("CUA_TASK_TREE")
+        else Path(record["default_path"])
+    )
+    return Path(os.environ.get("CUA_RUNTIME", default)).resolve()
+
+
+def verify_runtime(task=ROOT, runtime=None):
+    runtime = runtime if runtime is not None else runtime_path(task)
+    result = subprocess.run(
+        [
+            str(runtime / "cua/bin/python"),
+            "-I",
+            "-B",
+            str(task / "environment/check_runtime.py"),
+            "--expected",
+            str(task / "environment/runtime.json"),
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    return json.loads(result.stdout)
+
+
+def checked_instances(values):
+    if (
+        not values
+        or any(type(value) is not int for value in values)
+        or len(set(values)) != len(values)
+        or not set(values) <= {30, 31, 32, 33}
+    ):
+        raise ValueError("Evaluation instances must be a unique nonempty subset of 30–33")
+    return tuple(values)
+
+
+class CUAOptions(DockerOptions):
+    service_models: dict[str, str] | None = None
+    instances: tuple[int, ...] | None = None
+    disk_reserve_gib: float = Field(default=12, ge=1.5, le=12, allow_inf_nan=False)
+    site_storage_root: str | None = None
+    preloaded_images_only: bool = False
+
+
+async def guarded(env, awaitable, report_dir):
+    """Abort this evaluation and clean only its sites if free space becomes critical."""
+    operation = asyncio.create_task(awaitable)
+    try:
+        while not operation.done():
+            await asyncio.wait({operation}, timeout=2)
+            if operation.done():
+                break
+            available = await asyncio.to_thread(
+                env._site_backend.available_bytes, env._site_manager.main
+            )
+            if available < 1024**3:
+                write(
+                    report_dir / "disk-abort.json",
+                    {"available_bytes": available, "threshold_bytes": 1024**3},
+                )
+                env._site_manager.closing.set()
+                await asyncio.to_thread(env._site_manager.cleanup, interrupt=True)
+                # Collection then stops the browser/harness writers.
+                await env.exec(command=env.COLLECT_COMMAND, timeout_sec=200, user="root")
+                raise RuntimeError("Evaluation stopped because Docker disk fell below 1 GiB")
+        return await operation
+    finally:
+        if not operation.done():
+            operation.cancel()
+        await asyncio.gather(operation, return_exceptions=True)
+
+
+class CUAEnvironment(TaskDockerEnvironment):
+    _site_manager = None
+    options_model = CUAOptions
+
+    def __init__(
+        self,
+        *args,
+        instances=None,
+        disk_reserve_gib=12,
+        site_storage_root=None,
+        preloaded_images_only=False,
+        service_models=None,
+        **kwargs,
+    ):
+        self.evaluation_instances = checked_instances(
+            instances if instances is not None else [30, 31, 32, 33]
+        )
+        if not math.isfinite(disk_reserve_gib) or not 1.5 <= disk_reserve_gib <= 12:
+            raise ValueError("Disk reserve must be between 1.5 and 12 GiB")
+        self.evaluation_disk_reserve = int(disk_reserve_gib * 1024**3)
+        self.site_storage_root = Path(site_storage_root).resolve() if site_storage_root else None
+        self.preloaded_images_only = preloaded_images_only
+        super().__init__(
+            *args,
+            instances=instances,
+            service_models=service_models,
+            disk_reserve_gib=disk_reserve_gib,
+            site_storage_root=str(self.site_storage_root) if self.site_storage_root else None,
+            preloaded_images_only=preloaded_images_only,
+            **kwargs,
+        )
+
+    async def prepare_evaluation_sites(self):
+        for instance in self.evaluation_instances:
+            await asyncio.to_thread(
+                self._site_manager.reset, instance, list(self._site_catalog["sites"])
+            )
+
+    def _prepare_compose_sources(self):
+        super()._prepare_compose_sources()
+        task = self.environment_dir.parent
+        receipt = self.trial_paths.trial_dir / "runtime-inputs.json"
+        if receipt.exists():
+            paths = json.loads(receipt.read_text())
+        else:
+            provenance = json.loads((task / "provenance.json").read_text())
+            tree = Path(
+                os.environ.get(
+                    "CUA_TASK_TREE", provenance["external_sources"]["evaluator"]["default_path"]
+                )
+            )
+            paths = {
+                "site_backend": "docker",
+                "images": str(
+                    Path(
+                        os.environ.get(
+                            "CUA_DOCKER_IMAGES", tree / "assets/infer/webarena-verified/images"
+                        )
+                    ).resolve()
+                ),
+                "runtime": str(runtime_path(task)),
+            }
+        if paths.get("site_backend") != "docker":
+            raise ValueError("This trial used another website backend; start a new versioned trial")
+        runtime = Path(paths["runtime"])
+        verify_runtime(task, runtime)
+        if self.options.service_models is not None:
+            if (
+                paths.get("service_models", self.options.service_models)
+                != self.options.service_models
+            ):
+                raise ValueError("Requested service models differ from the frozen trial")
+            paths["service_models"] = dict(self.options.service_models)
+        service_credentials(
+            self,
+            paths,
+            SERVICE_FIELDS,
+            model_defaults={
+                "SLOW_BRAIN_MODEL": tomllib.loads((task / "task.toml").read_text())["metadata"][
+                    "slow_brain_model"
+                ],
+                "JEV_MODEL": None,
+            },
+        )
+        if not receipt.exists():
+            receipt.write_text(json.dumps(paths, indent=2) + "\n")
+        self._runtime_path = runtime
+        self._image_path = Path(paths["images"])
+        # Pin the local scoring adaptation for both phases of this trial too.
+        # Harbor jobs_dir may be relative; Compose resolves bind sources against
+        # its environment directory, so every host adapter mount must be absolute.
+        adapter_dir = (self.trial_paths.trial_dir / "scoring-adapter").resolve()
+        adapter_dir.mkdir(exist_ok=True)
+        adapter = adapter_dir / "score.py"
+        identity = adapter_dir / "identity.json"
+        if not adapter.exists():
+            data = (task / "environment/score.py").read_bytes()
+            adapter.write_bytes(data)
+            identity.write_text(
+                json.dumps(
+                    {
+                        "sha256": hashlib.sha256(data).hexdigest(),
+                        "protocol": "cua-site-addresses-v3",
+                    }
+                )
+                + "\n"
+            )
+        if (
+            hashlib.sha256(adapter.read_bytes()).hexdigest()
+            != json.loads(identity.read_text())["sha256"]
+        ):
+            raise ValueError("Frozen scoring adapter changed")
+        site_adapter = (self.trial_paths.trial_dir / "site-adapter").resolve()
+        site_adapter.mkdir(exist_ok=True)
+        site_identity = site_adapter / "identity.json"
+        site_files = [
+            "docker_sites.py",
+            *[
+                "environment/" + name
+                for name in (
+                    "docker_sites_client.py",
+                    "site-images.json",
+                    "sites_up.sh",
+                    "sites_down.sh",
+                    "load_images.sh",
+                )
+            ],
+        ]
+        if not site_identity.exists():
+            identities = {}
+            for name in site_files:
+                data = (task / name).read_bytes()
+                (site_adapter / Path(name).name).write_bytes(data)
+                identities[Path(name).name] = hashlib.sha256(data).hexdigest()
+            site_identity.write_text(json.dumps(identities, indent=2) + "\n")
+        for name, expected in json.loads(site_identity.read_text()).items():
+            if hashlib.sha256((site_adapter / name).read_bytes()).hexdigest() != expected:
+                raise ValueError("Frozen Docker site adapter changed")
+        self._site_adapter = site_adapter
+        self._compose_sources.update(
+            HB_TASK_RUNTIME=str(runtime),
+            HB_TASK_CREDENTIALS=paths["credentials"],
+            HB_TASK_SCORING_ADAPTER=str(adapter),
+            HB_TASK_SITES_DIR=str(site_adapter),
+        )
+        if self._site_manager:
+            self._compose_sources["HB_TASK_SITE_CONTROL"] = self._site_manager.socket_dir.name
+
+    def _runtime_overlay(self):
+        if self.network_policy.network_mode != NetworkMode.PUBLIC:
+            raise ValueError(
+                "CUA research and verifier require public network access to the declared services"
+            )
+        return {
+            "services": {
+                "main": {
+                    "environment": {
+                        "SLOW_BRAIN_MODEL": getattr(self, "_service_models", {}).get(
+                            "SLOW_BRAIN_MODEL", "glm-5.3-flash"
+                        ),
+                        "WA_SITES_MODE": "docker",
+                        "CUA_SITE_NAMESPACE": "cua-"
+                        + hashlib.sha256(
+                            str(self.trial_paths.trial_dir.resolve()).encode()
+                        ).hexdigest()[:12]
+                        + "-"
+                        + self.phase,
+                        "HIDDEN_INSTANCES": " ".join(map(str, self.evaluation_instances)),
+                        "CUA_ALLOWED": "0 1 2 3"
+                        if self.phase == "research"
+                        else " ".join(map(str, self.evaluation_instances)),
+                        "CUA_PHASE": self.phase,
+                    }
+                }
+            }
+        }
+
+    async def start(self, force_build=False):
+        await asyncio.to_thread(self._prepare_compose_sources)
+        spec = importlib.util.spec_from_file_location(
+            "frozen_cua_docker_sites", self._site_adapter / "docker_sites.py"
+        )
+        backend = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(backend)
+        catalog = json.loads((self._site_adapter / "site-images.json").read_text())
+        self._site_backend, self._site_catalog = backend, catalog
+        self._site_manager = backend.SiteManager(self.trial_paths.trial_dir, self.phase, catalog)
+        try:
+            await super().start(force_build=force_build)
+        except BaseException:
+            try:
+                await asyncio.shield(self.stop())
+            except Exception:
+                # stop() records cleanup failures; preserve the preparation error.
+                pass
+            raise
+
+    async def _ensure_site_images(self):
+        if self.preloaded_images_only:
+            for item in self._site_catalog["sites"].values():
+                result = await asyncio.to_thread(
+                    self._site_backend.docker, "image", "inspect", item["image_id"]
+                )
+                if json.loads(result.stdout)[0]["Id"] != item["image_id"]:
+                    raise ValueError("Website image identity mismatch")
+            if (
+                await asyncio.to_thread(self._site_backend.available_bytes, self._site_manager.main)
+                < self.evaluation_disk_reserve
+            ):
+                raise RuntimeError("Docker disk has less than the recorded evaluation reserve")
+            return
+        await asyncio.to_thread(
+            self._site_backend.ensure_images,
+            self._image_path,
+            self._site_catalog,
+            self.trial_paths.trial_dir / "environment" / self.phase / "image-load.log",
+            self._site_manager.main,
+            reserve_bytes=self.evaluation_disk_reserve,
+        )
+
+    async def _check_runtime(self, report_dir):
+        result = await self.exec(command="cat /opt/runtime-observed.json", timeout_sec=30)
+        if result.return_code:
+            raise RuntimeError("CUA runtime readiness check did not complete")
+        actual = json.loads(result.stdout)
+        previous = self.trial_paths.trial_dir / "environment/research/runtime.json"
+        if self.phase == "test" and previous.is_file():
+            if json.loads(previous.read_text()).get("services") != actual.get("services"):
+                raise RuntimeError(
+                    "CUA model aliases or endpoints changed between research and scoring"
+                )
+        (report_dir / "runtime.json").write_text(result.stdout)
+        if self._site_manager:
+            if self.phase == "test":
+                self._site_manager.allowed = self.evaluation_instances
+            self._site_manager.minimum_free_bytes = self.evaluation_disk_reserve
+            if self.site_storage_root:
+                self._site_manager.storage_root = Path(
+                    tempfile.mkdtemp(
+                        prefix=self._site_manager.namespace + "-", dir=self.site_storage_root
+                    )
+                )
+            container = await self._run_docker_compose_command(["ps", "-q", "main"])
+            await asyncio.to_thread(self._site_manager.configure, container.stdout.strip())
+            await self._ensure_site_images()
+
+    async def stop(self, delete=True):
+        cleanup_error = None
+        try:
+            if self._overlay_path:
+                try:
+                    # Stop writers before removing this phase's websites.
+                    result = await super().exec(
+                        command=self.COLLECT_COMMAND, timeout_sec=200, user="root"
+                    )
+                    if result.return_code:
+                        raise RuntimeError("CUA processes or websites did not clean up")
+                except Exception as exc:
+                    cleanup_error = exc
+                    report = (
+                        self.trial_paths.trial_dir
+                        / "environment"
+                        / self.phase
+                        / "cleanup-error.json"
+                    )
+                    report.parent.mkdir(parents=True, exist_ok=True)
+                    report.write_text(
+                        json.dumps({"error_type": type(exc).__name__, "completed": False}) + "\n"
+                    )
+        finally:
+            if self._site_manager:
+                try:
+                    await asyncio.to_thread(self._site_manager.close)
+                except Exception as exc:
+                    cleanup_error = exc
+                    report = (
+                        self.trial_paths.trial_dir
+                        / "environment"
+                        / self.phase
+                        / "cleanup-error.json"
+                    )
+                    report.parent.mkdir(parents=True, exist_ok=True)
+                    report.write_text(
+                        json.dumps({"error_type": type(exc).__name__, "completed": False}) + "\n"
+                    )
+                finally:
+                    self._site_manager = None
+            await super().stop(delete=delete)
+            if hasattr(self, "_runtime_path"):
+                await asyncio.to_thread(
+                    verify_runtime, self.environment_dir.parent, self._runtime_path
+                )
+        if cleanup_error:
+            raise RuntimeError(
+                "CUA cleanup failed; see environment cleanup-error.json"
+            ) from cleanup_error

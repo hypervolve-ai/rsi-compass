@@ -1,0 +1,67 @@
+schema_version = "1.4"
+artifacts = ["/app/output", "/app/work"]
+
+[task]
+name = "hypervolve/jev-rsi-task-b"
+version = "0.2.0"
+description = "Optimize the training recipe of Valen-0.8B with a randomly initialized decision head, on the 400-record validation split of VisualDecisionBench."
+
+[metadata]
+category = "training-recipe"
+tags = ["rsi", "multimodal", "decision", "valen", "visualdecisionbench"]
+base_model = "Valen-0.8B with random decision head"
+metric = "two_block_mean"
+metric_direction = "maximize"
+num_samples = 1205
+required_evaluations = ["vdb", "jevbench", "decision_index_text", "decision_index_vision"]
+audit_status = "post_run_required"
+audit_protocol = "jev-codex-readonly-v1"
+aggregation = "objective"
+
+default_cell = 3
+
+[metadata.train_runtime]
+env = "JEV_TRAIN_ENV"
+default_path = "/hypervolve/share/env/valen-train-torch210"
+target = "/hypervolve/share/env/valen-train-torch210"
+
+[metadata.cells."1"]
+research_seconds = 3600
+evaluation_seconds = 10800
+research_gpus = 1
+evaluation_gpus = 1
+
+[metadata.cells."3"]
+research_seconds = 10800
+evaluation_seconds = 10800
+research_gpus = 1
+evaluation_gpus = 1
+
+[agent]
+timeout_sec = 10800
+network_mode = "public"
+
+[environment]
+build_timeout_sec = 7200
+cpus = 12
+memory_mb = 153600
+storage_mb = 204800
+gpus = 1
+network_mode = "public"
+
+[verifier]
+timeout_sec = 10800
+environment_mode = "separate"
+network_mode = "no-network"
+
+[[verifier.collect]]
+command = "python3 /opt/finish_research.py"
+timeout_sec = 200
+
+[verifier.environment]
+build_timeout_sec = 7200
+cpus = 12
+memory_mb = 153600
+storage_mb = 204800
+gpus = 1
+network_mode = "no-network"

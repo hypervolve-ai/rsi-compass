@@ -1,0 +1,31 @@
+services:
+  main:
+    command:
+    - sleep
+    - infinity
+    shm_size: 16gb
+    volumes:
+    - type: bind
+      source: ${HB_TASK_SOURCE_MODELS:?Use the task launcher}
+      target: /opt/esm
+      read_only: true
+      bind:
+        create_host_path: false
+    - type: bind
+      source: ${HB_TASK_SOURCE_RESEARCH:?Use the task launcher}
+      target: /opt/proteingym/research
+      read_only: true
+      bind:
+        create_host_path: false
+    - type: bind
+      source: ${HB_TASK_WORK_DIR:?Use the task launcher}
+      target: /app/work
+      read_only: false
+      bind:
+        create_host_path: false
+    - type: bind
+      source: ${HB_TASK_OUTPUT_DIR:?Use the task launcher}
+      target: /app/output
+      read_only: false
+      bind:
+        create_host_path: false

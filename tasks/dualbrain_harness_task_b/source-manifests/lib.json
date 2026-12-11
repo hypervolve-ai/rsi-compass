@@ -1,0 +1,13 @@
+{
+  "files": {
+    "build_store.py": {
+      "sha256": "53a500934a046a990273c82f5ac8e5513d06944b9d0b11f173b4ed338d71c9cb",
+      "executable": false
+    },
+    "corpus.py": {
+      "sha256": "127a65911fe2b1199efc403798d2a174ec8d83ac99360ed6943513f695466b94",
+      "executable": false
+    }
+  },
+  "directories": []
+}

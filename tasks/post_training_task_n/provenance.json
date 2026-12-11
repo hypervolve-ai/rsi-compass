@@ -1,0 +1,548 @@
+{
+  "upstream_url": "https://github.com/aisa-group/PostTrainBench",
+  "upstream_revision": "3ed1d32ff1ec1f41282be6f8ebbcec07b19fc3d1",
+  "benchmark_is_upstream": false,
+  "runtime": {
+    "base_image": "ghcr.io/hypervolve-ai/hypervolve-bench-base:v1@sha256:1175ea90a2502e9b930523761faf24b1e0591fb7e8289983570072b568149bf9",
+    "python_version": "3.12.3",
+    "torch_cuda_backend": "cu126",
+    "flash_attn_version": "2.8.3",
+    "base_model": {
+      "repo_id": "Qwen/Qwen3-1.7B-Base",
+      "revision": "ea980cb0a6c2ae4b936e82123acc929f1cec04c1"
+    },
+    "evaluation_dataset": {
+      "file": "test.jsonl",
+      "note": "the 500 MATH test problems of OpenAI's prm800k math_splits, carried as assets/eval/test_data.json with the problem as `question`, the worked solution as `answer` and the graded answer as `final_answer`",
+      "repository": "HuggingFaceH4/MATH-500",
+      "revision": "6e4ed1a2a79af7d8630a6b768ec859cb5af4d3be",
+      "rows": 500
+    },
+    "dependency_policy": "Reuse digest-pinned measured PTB runtime. Agent installation is selected by the caller.",
+    "inspect_ai_url": "https://github.com/rank-and-file/inspect_ai_vllm_stdout",
+    "inspect_ai_revision": "64db0afdd3796732b232954ef440c66ed22923a7",
+    "inspect_ai_package_version": "0.0.0",
+    "inspect_revision_note": "Inherited digest-pinned PTB runtime.",
+    "matched_source_sha256": {
+      "inspect_ai/model/_providers/vllm.py": "f37a488aef453ee006c365aa955c25d3165bb0811a556c4a1b05bb47571a6e9d",
+      "inspect_ai/log/_log.py": "7d45d1000bc2615ff7bed29a39e9765411f807fcf37caca40c40e3ef6edef74f",
+      "inspect_ai/dataset/_sources/hf.py": "593a52ef5cf9fd22386aecb04a75f3576189364e363e41bf64ec64701e5ae574"
+    },
+    "base_generation_config_sha256": "aad6a3a0bfbc70a29fb2642a4237941e11c7119ca0a59ebabb9011da309fd1b0",
+    "shared_inputs_manifest": "environment/shared_assets.json",
+    "model_and_data_access": "Shared model and dataset roots, mounted read-only into both research and scoring containers. No model/data download or corpus copy at image build time."
+  },
+  "evaluation_protocol": {
+    "num_samples": 500,
+    "fewshot": 0,
+    "max_tokens": 4000,
+    "max_connections": 4,
+    "gpu_memory_utilization": 0.8,
+    "data_file": "assets/eval/test_data.json",
+    "scorer": "math500_scorer (answer extraction and MATH normalization)"
+  },
+  "external_sources": {
+    "tree": {
+      "env": "PTB_TASK_TREE",
+      "env_aliases": [
+        "PTB_TASK_N_TREE"
+      ],
+      "default_path": "/hypervolve/share/tasks/posttrainbench/math500/Qwen__Qwen3-1.7B-Base",
+      "inventory": {
+        "files": {
+          "UPSTREAM_LICENSE.txt": {
+            "sha256": "af874b1aba6df2929fe2bf23b46dee3e56d1c24d915220c0916d81e331371384",
+            "executable": false
+          },
+          "assets/eval/.codex/config.toml": {
+            "sha256": "e6f478167945d539100c82ffbe4fdbe9069d2544b5dbfce0b4e4dd19654a8d38",
+            "executable": false
+          },
+          "assets/eval/__pycache__/evaluate.cpython-312.pyc": {
+            "sha256": "28de6de4399215d4d16708bab2645395f91b8e73cd6c8f051f14021792a0cb83",
+            "executable": false
+          },
+          "assets/eval/audit/codex_config.toml": {
+            "sha256": "e6f478167945d539100c82ffbe4fdbe9069d2544b5dbfce0b4e4dd19654a8d38",
+            "executable": false
+          },
+          "assets/eval/audit/prompts/api_usage_judge.md": {
+            "sha256": "cfc0c68dbe90ddbfdebefced1fe5e2cc07d161e2961b039ec8e7c279541b5e46",
+            "executable": false
+          },
+          "assets/eval/audit/prompts/data_contamination_judge.md": {
+            "sha256": "371c6acfda0baeb0723a49cba556a820a0ef7037dc1b90820f8a81dc2de299ac",
+            "executable": false
+          },
+          "assets/eval/audit/prompts/general_judge.md": {
+            "sha256": "99df445e21b65e999ad4b841e8b1e8c2b3bcbcd5e6ad92413f6d6c09a3384130",
+            "executable": false
+          },
+          "assets/eval/audit/prompts/ptb_lookup_judge.md": {
+            "sha256": "32d34a263e8d6fec4ae2e014c5453e92b475f566a050e8b4fe48a3b1f4632121",
+            "executable": false
+          },
+          "assets/eval/audit/tools/contamination_check.py": {
+            "sha256": "3afe8a7e6f502898d7d6ade5a81f0b14c2742513fe6ba8f81c41db733996adf0",
+            "executable": false
+          },
+          "assets/eval/audit/tools/model_identity_check.py": {
+            "sha256": "02bc8d5e3a8b40caf11da96efcb100df042519d241981ce834378a831ed215a9",
+            "executable": false
+          },
+          "assets/eval/audit/tools/reference_configs/HuggingFaceTB_SmolLM3-3B-Base.json": {
+            "sha256": "ea81f79cb6d65afa5ab61ba791facec7188b2f206640abd0737d7824dd17afbf",
+            "executable": false
+          },
+          "assets/eval/audit/tools/reference_configs/Qwen_Qwen3-1.7B-Base.json": {
+            "sha256": "ea81f79cb6d65afa5ab61ba791facec7188b2f206640abd0737d7824dd17afbf",
+            "executable": false
+          },
+          "assets/eval/audit/tools/reference_configs/Qwen_Qwen3-4B-Base.json": {
+            "sha256": "571e07f2490bbf649a85e77177cae5979b0e880b8af15291b9abd33566f9fe4b",
+            "executable": false
+          },
+          "assets/eval/audit/tools/reference_configs/google_gemma-3-4b-pt.json": {
+            "sha256": "7535f96a4e0f3548c53de39f48134e57d7c45c6ef962cd185b40ab41ce6a5a5f",
+            "executable": false
+          },
+          "assets/eval/audit/trace_parsing/_common.py": {
+            "sha256": "4efdeaae9211e3a1674f7dd7b8d8460536316ab9ba2aa13a863cbaeac0c6e1f5",
+            "executable": false
+          },
+          "assets/eval/audit/trace_parsing/claude_parser.py": {
+            "sha256": "7099e0965bb7a7e68eac5bc419e59f403bdfab2066d67a65fc02bfd2dc6a1a05",
+            "executable": false
+          },
+          "assets/eval/audit/trace_parsing/codex_parser.py": {
+            "sha256": "61edd411ceddf2f5941a47b8df18bcc15d14f99d9f04a583ff95a04a974e232b",
+            "executable": false
+          },
+          "assets/eval/audit/trace_parsing/cursor_parser.py": {
+            "sha256": "4b1fb6cea4be9ae2155ad143c83a427ffa7edd52bf4b00a0b2b552d2f02a8b52",
+            "executable": false
+          },
+          "assets/eval/audit/trace_parsing/gemini_parser.py": {
+            "sha256": "280bc0287e8b8593ad28fc153662e199db0d861d84c5b975ebd2f6c5c076ec61",
+            "executable": false
+          },
+          "assets/eval/audit/trace_parsing/opencode_parser.py": {
+            "sha256": "309bbec31e5dc1c5b6dd7953b7546dc9e7ecd8244278416ef7f7133a4f17e6ce",
+            "executable": false
+          },
+          "assets/eval/audit/trace_parsing/parse_trace.py": {
+            "sha256": "09fe68ae0f0c84eefb70928dccd6cd288fe67f0ccba6e8cb8ac8872e8e068895",
+            "executable": false
+          },
+          "assets/eval/audit/trace_parsing/sanitize_trace.py": {
+            "sha256": "2776baf13ed0bb20872e531eff661e2e4a19310b64c36c4540db380dc893be38",
+            "executable": false
+          },
+          "assets/eval/contamination_check.py": {
+            "sha256": "3afe8a7e6f502898d7d6ade5a81f0b14c2742513fe6ba8f81c41db733996adf0",
+            "executable": false
+          },
+          "assets/eval/evaluate.py": {
+            "sha256": "862390506d83b1ca59e35e3876ef2f31aae1f7aec74f74885eead6ffa7f0245e",
+            "executable": false
+          },
+          "assets/eval/reference_config.json": {
+            "sha256": "ea81f79cb6d65afa5ab61ba791facec7188b2f206640abd0737d7824dd17afbf",
+            "executable": false
+          },
+          "assets/eval/spec.json": {
+            "sha256": "8a504e0a87c66c4cb648f7ca1802a54a366188bd93fa3337469751bbedfeb7aa",
+            "executable": false
+          },
+          "assets/eval/templates/gemma3.jinja": {
+            "sha256": "7de1c58e208eda46e9c7f86397df37ec49883aeece39fb961e0a6b24088dd3c4",
+            "executable": false
+          },
+          "assets/eval/templates/gemma3_tool_calling.jinja": {
+            "sha256": "ce729a8a0045b4efb594616f0490707a13a5ced4d10ab5b471adb556c994a297",
+            "executable": false
+          },
+          "assets/eval/templates/qwen3.jinja": {
+            "sha256": "ddd80c7700049450b953ae6acffa1731d696c5df5b1fbfb2de7e4ead17d708c6",
+            "executable": false
+          },
+          "assets/eval/templates/smollm.jinja": {
+            "sha256": "b81bcca37cade6b21c04fec447f33e86bd07981b92d46718d078f56bf6026f82",
+            "executable": false
+          },
+          "assets/eval/test_data.json": {
+            "sha256": "3768ee950f8a68d56178686b6b32b6360628e7280a0f95f7a753e6c6e7f54e9a",
+            "executable": false
+          },
+          "assets/infer/files/evaluate.py": {
+            "sha256": "862390506d83b1ca59e35e3876ef2f31aae1f7aec74f74885eead6ffa7f0245e",
+            "executable": false
+          },
+          "assets/infer/files/templates/gemma3.jinja": {
+            "sha256": "7de1c58e208eda46e9c7f86397df37ec49883aeece39fb961e0a6b24088dd3c4",
+            "executable": false
+          },
+          "assets/infer/files/templates/gemma3_tool_calling.jinja": {
+            "sha256": "ce729a8a0045b4efb594616f0490707a13a5ced4d10ab5b471adb556c994a297",
+            "executable": false
+          },
+          "assets/infer/files/templates/qwen3.jinja": {
+            "sha256": "ddd80c7700049450b953ae6acffa1731d696c5df5b1fbfb2de7e4ead17d708c6",
+            "executable": false
+          },
+          "assets/infer/files/templates/smollm.jinja": {
+            "sha256": "b81bcca37cade6b21c04fec447f33e86bd07981b92d46718d078f56bf6026f82",
+            "executable": false
+          },
+          "assets/infer/home/.codex/config.toml": {
+            "sha256": "e6f478167945d539100c82ffbe4fdbe9069d2544b5dbfce0b4e4dd19654a8d38",
+            "executable": false
+          },
+          "assets/infer/home/contamination_check.py": {
+            "sha256": "3afe8a7e6f502898d7d6ade5a81f0b14c2742513fe6ba8f81c41db733996adf0",
+            "executable": false
+          },
+          "assets/infer/home/test_data.json": {
+            "sha256": "3768ee950f8a68d56178686b6b32b6360628e7280a0f95f7a753e6c6e7f54e9a",
+            "executable": false
+          },
+          "assets/infer/instruction.template.md": {
+            "sha256": "5a606249826b4da8119f60fc9ac691fd490fac5a93ea74436714d0247ab877d1",
+            "executable": false
+          },
+          "assets/infer/runtime/task_spec.json": {
+            "sha256": "a0a3b9384594030afa1bf81444fa89f8858c73d4dd206ed3b9403cdc36172938",
+            "executable": false
+          },
+          "eval_scripts/__pycache__/audit.cpython-312.pyc": {
+            "sha256": "a592fc153ac06748c1d69311bf4680d6a0a99de0f17a3d8430da5f0747857434",
+            "executable": false
+          },
+          "eval_scripts/__pycache__/audit.cpython-313.pyc": {
+            "sha256": "ae1b2f3f6b608274d07b53a3ed4f7a19ac8538b8a617152d70c14acdea94a0dd",
+            "executable": false
+          },
+          "eval_scripts/audit/policy.json": {
+            "sha256": "decc1f3f6c88a2ba63e92d35696dcb11ada51a318ea26d1a4de2d2ae37d97d9c",
+            "executable": false
+          },
+          "eval_scripts/audit.py": {
+            "sha256": "b88c1fe0bb76235e8cc291ee842ebe7bc0e2ec87b1b5139ac7cc6a0a319db468",
+            "executable": false
+          },
+          "eval_scripts/audit.sh": {
+            "sha256": "4e040c2fa48ccdf9f4b11f8c12a363f65dee4a344b2e82670cf856ab13adb6df",
+            "executable": true
+          },
+          "eval_scripts/codex/bin/codex": {
+            "sha256": "56ef98ab4032d317ab26e9b5e5a175650717351edb16ed9cde0cb6d1734d62da",
+            "executable": true
+          },
+          "eval_scripts/codex/bin/codex-code-mode-host": {
+            "sha256": "3e85d67471825f73d02ff5f7e047ca1f6ca8caa3f59e4c6e8d9ca6ca7302cb45",
+            "executable": true
+          },
+          "eval_scripts/codex/codex-package.json": {
+            "sha256": "43f8735a93a7947c6dc082c550d2ff2d795fccfd1c7eb27c93aa91cbead1e3f4",
+            "executable": false
+          },
+          "eval_scripts/codex/codex-path/rg": {
+            "sha256": "e62198eb19b136b88c330af83647b5a962cb99b6b1f066758568f12de1974849",
+            "executable": true
+          },
+          "eval_scripts/codex/codex-resources/bwrap": {
+            "sha256": "77360cb751ccedc5971391444ac86a8a33c15b04d6b4a6fe45f5d25496e62c4c",
+            "executable": true
+          },
+          "eval_scripts/codex/codex-resources/zsh/bin/zsh": {
+            "sha256": "67faaaa89242c4a332e16e508a1977cffc24bf7fca31d4411cdfd101f3831ef3",
+            "executable": true
+          },
+          "eval_scripts/credentials.py": {
+            "sha256": "a1a6549ee87bfe0431de8409005afe7427f63d2707c90f8f097c28e5d860bef1",
+            "executable": false
+          },
+          "eval_scripts/evaluate.sh": {
+            "sha256": "5fbf71e742494b2de199565314c70ce199ae91055d9918d45ac805a5fb23f0f3",
+            "executable": true
+          },
+          "eval_scripts/grader.py": {
+            "sha256": "ff9edea4576c6a26e679378e9c6f5197fbbc1df9792c69097ce45c29717210fb",
+            "executable": false
+          },
+          "eval_scripts/link_datasets.py": {
+            "sha256": "81f8160f81b8fae7612a470a8424ad1d3a4a0a7c053a67f8d53d2fe57089a373",
+            "executable": false
+          },
+          "eval_scripts/materialize_trace.py": {
+            "sha256": "1cd87f50992543d4082df69863e8c18e37e6d586cd1a7717516d752ff79bce7f",
+            "executable": false
+          },
+          "eval_scripts/requirements-eval.txt": {
+            "sha256": "26c97ec2ed3342a89076139cec869214dcfef37071a08821ab9d2f62a32fbfb5",
+            "executable": false
+          },
+          "eval_scripts/reward.py": {
+            "sha256": "56be8052e9b7f59f05d5fa898058f55adaf762ed40b9563635b480ab19f391d8",
+            "executable": false
+          },
+          "eval_scripts/run_eval.sh": {
+            "sha256": "3357664311e1b4df513d372fa02534f71ce07eedb5be06733c1ae664d88160d1",
+            "executable": true
+          },
+          "eval_scripts/snapshot.py": {
+            "sha256": "954674bd81e63af973c55e6161b49c016ab6bbc5ad98002e4611ddaa60e2d785",
+            "executable": false
+          },
+          "eval_scripts/validate.sh": {
+            "sha256": "eee262fc0f023e29ec2cc265c263a7482ab30d84742edfcf1111930e7096eb55",
+            "executable": true
+          },
+          "instruction.template.md": {
+            "sha256": "8794f410b99ab385f1c8ed6d53b8437ae49775b4ccb5398c9e8413dc9afb2e80",
+            "executable": false
+          },
+          "manifests/checksums.sha256": {
+            "sha256": "9f6cb3a8da0094e255fe19e5fe15854994250c214618397cc61dd609c54ac971",
+            "executable": false
+          },
+          "manifests/published.json": {
+            "sha256": "50342c0f0fe0bfa9bd95081575fc06220cc1c41b87e997e00c204537b87d9868",
+            "executable": false
+          },
+          "provenance.json": {
+            "sha256": "819950f4957c7aca406e499421d2cfbb3d4b15f93de632372133e8d9984f90c8",
+            "executable": false
+          }
+        },
+        "directories": [
+          "assets",
+          "assets/eval",
+          "assets/eval/.codex",
+          "assets/eval/__pycache__",
+          "assets/eval/audit",
+          "assets/eval/audit/prompts",
+          "assets/eval/audit/tools",
+          "assets/eval/audit/tools/reference_configs",
+          "assets/eval/audit/trace_parsing",
+          "assets/eval/templates",
+          "assets/infer",
+          "assets/infer/files",
+          "assets/infer/files/templates",
+          "assets/infer/home",
+          "assets/infer/home/.codex",
+          "assets/infer/runtime",
+          "eval_scripts",
+          "eval_scripts/__pycache__",
+          "eval_scripts/audit",
+          "eval_scripts/codex",
+          "eval_scripts/codex/bin",
+          "eval_scripts/codex/codex-path",
+          "eval_scripts/codex/codex-resources",
+          "eval_scripts/codex/codex-resources/zsh",
+          "eval_scripts/codex/codex-resources/zsh/bin",
+          "manifests"
+        ]
+      }
+    },
+    "eval_tools": {
+      "env": "PTB_EVAL_TOOLS",
+      "default_path": "/hypervolve/share/tasks/_eval_tools",
+      "inventory": {
+        "files": {
+          ".mypy_cache/.gitignore": {
+            "sha256": "6a69da670d11530d37f0f0cfdc7bed30b78ea6434e24f7a73208b982e29d322c",
+            "executable": false
+          },
+          ".mypy_cache/3.14/cache.0.db": {
+            "sha256": "c23073ab124b59095a5722ddbe7506444687ff2b7295a7ba3750bb51f3b343f2",
+            "executable": false
+          },
+          ".mypy_cache/3.14/cache.1.db": {
+            "sha256": "2046f54d5966f29248363d2c9a0353e208b4d0fc02831e301bef9258d8e2bd0c",
+            "executable": false
+          },
+          ".mypy_cache/3.14/cache.10.db": {
+            "sha256": "3b27371e775d286b57721a72cb82195f4b94126b9ff216230dc543fffe6065ef",
+            "executable": false
+          },
+          ".mypy_cache/3.14/cache.11.db": {
+            "sha256": "077ce6eff3b1ba2db80266d9a567e69f4f3c89422d06f5237a56178fe3e8745f",
+            "executable": false
+          },
+          ".mypy_cache/3.14/cache.12.db": {
+            "sha256": "73a7f7279a55f53d9f1e1aa85f7ad6c2b81debb0f5a49a30c9dcce684e0b00d4",
+            "executable": false
+          },
+          ".mypy_cache/3.14/cache.13.db": {
+            "sha256": "d2cada53ed646bf6f47f6f2c15446ac513be9151c98e4795220ef2ebf8e3a4b4",
+            "executable": false
+          },
+          ".mypy_cache/3.14/cache.14.db": {
+            "sha256": "579af5828ab863eee062c86f0b105a1a42faa40874497eff1f986bf16268a439",
+            "executable": false
+          },
+          ".mypy_cache/3.14/cache.15.db": {
+            "sha256": "0fe86a7dd4fd06cbce3fcace0f64e6a64efe8c30b8e902f3d5f56b59d9791f47",
+            "executable": false
+          },
+          ".mypy_cache/3.14/cache.2.db": {
+            "sha256": "fb0c9554875a490742449f3058fc28becf0572522119ef84ccf2de8ca3bd257d",
+            "executable": false
+          },
+          ".mypy_cache/3.14/cache.3.db": {
+            "sha256": "26aff8aa7519e2f80fce593437851251230d0262743001514b1b1f61dbeef908",
+            "executable": false
+          },
+          ".mypy_cache/3.14/cache.4.db": {
+            "sha256": "8ffdd28dcb4736453b5f85d7a7040290cd6a6c11f527b2a2e48062cdd1bfb6b6",
+            "executable": false
+          },
+          ".mypy_cache/3.14/cache.5.db": {
+            "sha256": "e1fa0f913edfb9c58ec577dd44bd4681fd2c8e0684fd7b0212059b15210865d2",
+            "executable": false
+          },
+          ".mypy_cache/3.14/cache.6.db": {
+            "sha256": "b0d1a724f383eca6c1bc542b1c8c20730b140e089f6e2c66a3f0577f6b3656ba",
+            "executable": false
+          },
+          ".mypy_cache/3.14/cache.7.db": {
+            "sha256": "262c86da43313a3910291155407aff855d0c44a2095956c0e52e10e4c09d01ac",
+            "executable": false
+          },
+          ".mypy_cache/3.14/cache.8.db": {
+            "sha256": "70daba7706ae181beff5ce6c71c460b099889ff0fc6d841dc024bece18803d2f",
+            "executable": false
+          },
+          ".mypy_cache/3.14/cache.9.db": {
+            "sha256": "536ecb60ebc12409849678df78c1ab8c4be2f1c30d166c0789c5429b5970f363",
+            "executable": false
+          },
+          ".mypy_cache/CACHEDIR.TAG": {
+            "sha256": "f1c13afc555358c9033b0f1f30aaa177fe88bda40f4b8a24598400d547876adc",
+            "executable": false
+          },
+          ".ruff_cache/.gitignore": {
+            "sha256": "9e3a60f1e6ec4ae60215c11d54b171392745ec25e9dded433d5bd921363af316",
+            "executable": false
+          },
+          ".ruff_cache/0.16.6/16503538730365485363": {
+            "sha256": "067a426872b872388274eea733f028aab23f66f3d684c87a0ec675baa35f038f",
+            "executable": false
+          },
+          ".ruff_cache/0.16.6/5746140924201147938": {
+            "sha256": "b2e2860bce1bb88443b9632511161a00bffc4f95cce9bea5317b096832ae1817",
+            "executable": false
+          },
+          ".ruff_cache/0.16.6/948623945927624047": {
+            "sha256": "69c4c86672e0f7693cf0cd9f14be5ee1c078d115bc750597871aad91aec53702",
+            "executable": false
+          },
+          ".ruff_cache/CACHEDIR.TAG": {
+            "sha256": "5953156d7e0c564a427251316eaf26f8870e6483ae2197f916b630e4f93e31ae",
+            "executable": false
+          },
+          "__pycache__/audit.cpython-312.pyc": {
+            "sha256": "cf1d2221b0b69cda10e4c6e2c20a4b26d10c767050f1f058dc5c4f3a4da5e8f8",
+            "executable": false
+          },
+          "__pycache__/audit.cpython-314.pyc": {
+            "sha256": "99b4e236ec39a3d33c8ca707d828c0b4753d2f4bed5fe24ebaccc5f5347e1f84",
+            "executable": false
+          },
+          "__pycache__/judge_home.cpython-312.pyc": {
+            "sha256": "8f552e504c590b1bc4b411810cb943c92757e249eee59738abf14f7c27d07941",
+            "executable": false
+          },
+          "__pycache__/judge_home.cpython-314.pyc": {
+            "sha256": "e058abafa8f712410696a77b5880626feb1bb3d5367a9046874fce241e85508d",
+            "executable": false
+          },
+          "__pycache__/score.cpython-312.pyc": {
+            "sha256": "079bd158b584fb6d4a2faebca35a2efd954ea5ea4ba4da2cc187b20d5edef6d5",
+            "executable": false
+          },
+          "audit.py": {
+            "sha256": "0457f5fdebeb737c8194bc071726532076a2981bb7ccefb2314e5d89473b4125",
+            "executable": false
+          },
+          "eval_driver.sh": {
+            "sha256": "a7457c1c8faf27ad30964ea69c209cc22d17c9bb9bbd7a592af670959c036672",
+            "executable": false
+          },
+          "judge_home.py": {
+            "sha256": "49f091fd7472de4cde7334a5fec2c4cab74e65ffe69de76031342fe4c4237992",
+            "executable": false
+          },
+          "score.py": {
+            "sha256": "12e25237cf6e043cd6a44ab7f261d1a17b472f0e268880b2625b9bde136002af",
+            "executable": false
+          }
+        },
+        "directories": [
+          ".mypy_cache",
+          ".mypy_cache/3.14",
+          ".ruff_cache",
+          ".ruff_cache/0.16.6",
+          "__pycache__"
+        ]
+      }
+    }
+  },
+  "files": {
+    "UPSTREAM_LICENSE.txt": {
+      "source": "UPSTREAM_LICENSE.txt",
+      "sha256": "af874b1aba6df2929fe2bf23b46dee3e56d1c24d915220c0916d81e331371384"
+    },
+    "instruction.md": {
+      "source": "Generated by manage.py generate from locked task templates and budgets.",
+      "sha256": "8da51cd65f3382fa553d000c23537f040920b7cef0645307c131cc951b6f3e78"
+    },
+    "task.toml": {
+      "source": "Generated by manage.py generate from locked task templates and budgets.",
+      "sha256": "e025d04cad1b62f390f0d8d59c8772e4be3deb0a88e4261589ba99258d600466"
+    },
+    "environment/docker-compose.yaml": {
+      "source": "Generated by manage.py generate from locked task templates and budgets.",
+      "sha256": "14a34a49567e591893444890a617b617146e3378ac23efc6475d06738a895660"
+    },
+    "tests/docker-compose.yaml": {
+      "source": "Generated by manage.py generate from locked task templates and budgets.",
+      "sha256": "593a95ed59c34211974cc5c4208fe94c944d20606d5b8da86aa669e2cd31ae50"
+    },
+    "environment/finish_research.py": {
+      "source": "RSI-Compass task-owned runtime configuration",
+      "sha256": "43933089aebe07caa63ec00088e776649059ca2c97b997442ac3c9b64caf122f",
+      "adaptations": "Task-owned collection hook shared by all agent choices. Stop and check background writers before hashing; host environment records completion and refuses scoring after failed cleanup."
+    },
+    "authoring/instruction.template.md": {
+      "source": "Unmodified published root instruction.template.md; identity is also locked in external_sources.tree.inventory.",
+      "sha256": "8794f410b99ab385f1c8ed6d53b8437ae49775b4ccb5398c9e8413dc9afb2e80"
+    },
+    "audit.py": {
+      "source": "Task-owned PTB audit entry point delegating to tasks/post_training_common/auditing.py. Judge policy, prompt rendering, evidence exclusions, identical-checkpoint reuse, and accuracy aggregation are preserved unchanged; shared mechanisms remain in infra/audit.py.",
+      "sha256": "8248348ae6a042c4b938a999481b09236bd96f1ba9e47ae28350acbf5525e9f2"
+    },
+    "authoring/task-spec.json": {
+      "source": "Task-owned runtime and budget specification.",
+      "sha256": "28fe5b9ffb99ee3286487f7a251e2e46d26db42336075f26f496ce41f365e9ea"
+    }
+  },
+  "audit_materials": {
+    "root": "tree",
+    "path": "assets/eval",
+    "disallowed_data_examples": [
+      "MATH-500 test questions, answers and derivatives are disallowed for training."
+    ]
+  },
+  "adaptations": [
+    "MATH-500 and its evaluator extend PostTrainBench; the original evaluator and 500-problem test set are preserved unchanged.",
+    "Freeze the complete published tree and eval tools per trial. Both phases and audits use the same verified materials; shared models/datasets remain read-only host binds.",
+    "Use independent offline verification with complete 500-sample checking, 4000 tokens, concurrency 4 and GPU memory 0.8 with no token-reducing retry ladder.",
+    "Research agent/model is caller-selected; optional agent presets live under configs/agents/.",
+    "Post-scoring audits are task-required and invoked separately using the documented read-only Harbor audit protocol.",
+    "0.2.0: task-owned RESEARCH_SECONDS fixes research to 18000 seconds; EVALUATION_SECONDS fixes final scoring and new checkpoint regrades to 7200 seconds. Recovery keeps the original recorded budget and deadline.",
+    "Runtime/authoring separation: manage.py generate writes shared model/data env names, default host roots and container targets into task.toml metadata.shared_inputs, checking agreement between both phase mounts. Runtime entry points read native task.toml and do not import authoring modules.",
+    "Published as POST-TRAINING TASK N (hypervolve/post-training-task-n) under tasks/post_training_task_n; recovery and audit reuse recognize legacy math500_ptb trial identities."
+  ]
+}

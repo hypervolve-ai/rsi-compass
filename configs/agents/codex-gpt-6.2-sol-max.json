@@ -1,0 +1,22 @@
+{
+  "import_path": "infra.codex_agent:PreparedCodex",
+  "model_name": "gpt-6.2-sol",
+  "model_api_key_name": "OPENAI_API_KEY",
+  "model_api_format": "openai_responses",
+  "kwargs": {
+    "version": "0.166.0",
+    "reasoning_effort": "max",
+    "config": {
+      "model_provider": "bench_responses",
+      "model_providers": {
+        "bench_responses": {
+          "name": "Bench Responses",
+          "env_key": "OPENAI_API_KEY",
+          "wire_api": "responses",
+          "requires_openai_auth": false,
+          "supports_websockets": false
+        }
+      }
+    }
+  }
+}

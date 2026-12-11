@@ -1,0 +1,121 @@
+"""Launch the 4h dual-brain retrieval harness task with a caller-selected research agent."""
+
+import argparse
+from copy import deepcopy
+from importlib.metadata import version
+import json
+from pathlib import Path
+from harbor.models.task.task import Task
+import sys
+
+ROOT = Path(__file__).resolve().parent
+sys.path.insert(0, str(ROOT.parents[1]))
+from infra.job_audit import audit_job as run_job_audits
+from tasks.dualbrain_harness_task_b.environment import SERVICE_FIELDS
+from infra.env_config import require_values
+from infra.env_config import configured_entry, current_environment, audit_environment
+from infra.agent_config import add_agent_arguments, resolve_agent
+from infra.task_launcher import (
+    forward_proxy_environment,
+    launch_environment,
+    run_harbor,
+    validate_output_path,
+)
+
+
+def build_config(agent, job_name=None):
+    if not (agent.get("name") or agent.get("import_path")):
+        raise ValueError("Select a Harbor research agent")
+    agent = deepcopy(agent)
+    task = Task(ROOT).config
+    agent["override_timeout_sec"] = task.agent.timeout_sec
+    config = {
+        "jobs_dir": "jobs/dualbrain_research",
+        "n_concurrent_trials": 1,
+        "n_attempts": 1,
+        "tasks": [{"path": "tasks/dualbrain_harness_task_b"}],
+        "agents": [agent],
+        "environment": {
+            "import_path": "tasks.dualbrain_harness_task_b.environment:ResearchEnvironment",
+            "env": {},
+        },
+        "verifier": {"override_timeout_sec": task.verifier.timeout_sec},
+    }
+    if job_name is not None:
+        config["job_name"] = job_name
+    validate_output_path(ROOT, config, jobs_dir="jobs/dualbrain_research")
+    return config
+
+
+@configured_entry
+def main(argv=None):
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if argv[:1] == ["regrade"]:
+        from tasks.dualbrain_harness_task_b.regrade import main as regrade
+
+        return regrade(argv[1:])
+    parser = argparse.ArgumentParser(
+        description=__doc__,
+        epilog="After objective evaluation, run audit.py. Raw verifier reward is provisional until the gate passes.",
+    )
+    add_agent_arguments(parser)
+    parser.add_argument("--job-name")
+    parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument(
+        "--audit-model",
+        nargs="?",
+        const="",
+        help="Run all required policy judges after Harbor exits",
+    )
+    parser.add_argument("--audit-harness", choices=("claude-code",), default="claude-code")
+    parser.add_argument(
+        "--agent-mounts",
+        type=Path,
+        help="JSON list of Harbor mounts for the research environment only",
+    )
+    args = parser.parse_args(argv)
+    if args.audit_model == "":
+        args.audit_model = current_environment().get("AUDIT_MODEL")
+        if not args.audit_model:
+            parser.error("--audit-model requires a value or AUDIT_MODEL")
+    if args.audit_model and not args.job_name:
+        parser.error("--audit-model requires --job-name so audits bind to this job")
+    if version("harbor") != "0.26.0":
+        parser.error("Requires Harbor 0.26.0")
+    resolution = resolve_agent(args)
+    agent = resolution.config
+    config = build_config(agent, args.job_name)
+    if args.agent_mounts:
+        config["environment"]["mounts"] = json.loads(args.agent_mounts.read_text())
+    forward_proxy_environment(config, current_environment())
+    from harbor.models.job.config import JobConfig
+
+    JobConfig.model_validate(config)
+    if args.dry_run:
+        # No environment-variable resolution or service contact is needed for a plan.
+        print(json.dumps(config, indent=2))
+        return 0
+    env = launch_environment(ROOT, current_environment())
+    if args.audit_model:
+        audit_environment("claude-code")
+    require_values(env, SERVICE_FIELDS)
+    result = run_harbor(ROOT, config, env, agent_resolution=resolution)
+    if args.audit_model:
+        audit_result = audit_job(
+            ROOT.parents[1] / config["jobs_dir"] / args.job_name,
+            args.audit_model,
+            args.audit_harness,
+            agent,
+            env,
+        )
+        return result or audit_result
+    return result
+
+
+def audit_job(job, model, harness, agent, env):
+    """Execute the declared post-run gate without replacing the raw verifier reward."""
+    return run_job_audits(ROOT, job, model, harness, agent, env)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

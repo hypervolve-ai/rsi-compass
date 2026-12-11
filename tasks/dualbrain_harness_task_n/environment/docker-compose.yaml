@@ -1,0 +1,102 @@
+# Sources are resolved and checked by CUAEnvironment before Compose starts.
+services:
+  main:
+    command: [sleep, infinity]
+    shm_size: 64mb
+    volumes:
+    - type: bind
+      source: ${HB_TASK_SITE_CONTROL:?Use the task launcher}
+      target: /run/cua-sites
+      read_only: true
+      bind:
+        create_host_path: false
+    - type: bind
+      source: ${HB_TASK_SITES_DIR:?Use the task launcher}/docker_sites_client.py
+      target: /opt/docker_sites_client.py
+      read_only: true
+      bind:
+        create_host_path: false
+    - type: bind
+      source: ${HB_TASK_SITES_DIR:?Use the task launcher}/site-images.json
+      target: /opt/site-images.json
+      read_only: true
+      bind:
+        create_host_path: false
+    - type: bind
+      source: ${HB_TASK_SITES_DIR:?Use the task launcher}/sites_up.sh
+      target: /opt/task-tree/assets/infer/env/sites_up.sh
+      read_only: true
+      bind:
+        create_host_path: false
+    - type: bind
+      source: ${HB_TASK_SITES_DIR:?Use the task launcher}/sites_down.sh
+      target: /opt/task-tree/assets/infer/env/sites_down.sh
+      read_only: true
+      bind:
+        create_host_path: false
+    - type: bind
+      source: ${HB_TASK_SITES_DIR:?Use the task launcher}/load_images.sh
+      target: /opt/task-tree/assets/infer/env/load_images.sh
+      read_only: true
+      bind:
+        create_host_path: false
+    - type: bind
+      source: ${HB_TASK_SOURCE_EVALUATOR:?Use the task launcher}
+      target: /opt/task-evaluator
+      read_only: true
+      bind:
+        create_host_path: false
+    - type: bind
+      source: ${HB_TASK_SCORING_ADAPTER:?Use the task launcher}
+      target: /opt/task-tree/assets/infer/evaluator/score.py
+      read_only: true
+      bind:
+        create_host_path: false
+    - type: bind
+      source: ${HB_TASK_SOURCE_SITE_SCRIPTS:?Use the task launcher}
+      target: /opt/task-tree/assets/infer/env
+      read_only: true
+      bind:
+        create_host_path: false
+    - type: bind
+      source: ${HB_TASK_SOURCE_EVALUATOR:?Use the task launcher}
+      target: /opt/task-tree/assets/infer/evaluator
+      read_only: true
+      bind:
+        create_host_path: false
+    - type: bind
+      source: ${HB_TASK_SOURCE_PUBLIC_TASKS:?Use the task launcher}
+      target: /opt/task-tree/assets/infer/tasks
+      read_only: true
+      bind:
+        create_host_path: false
+    - type: bind
+      source: ${HB_TASK_SOURCE_EXAMPLES:?Use the task launcher}
+      target: /opt/task-tree/assets/infer/examples
+      read_only: true
+      bind:
+        create_host_path: false
+    - type: bind
+      source: ${HB_TASK_RUNTIME:?Use the task launcher}
+      target: /opt/task-tree/assets/infer/envs
+      read_only: true
+      bind:
+        create_host_path: false
+    - type: bind
+      source: ${HB_TASK_CREDENTIALS:?Use the task launcher}
+      target: /opt/task-tree/assets/infer/.env
+      read_only: true
+      bind:
+        create_host_path: false
+    - type: bind
+      source: ${HB_TASK_WORK_DIR:?Use the task launcher}
+      target: /app/work
+      read_only: false
+      bind:
+        create_host_path: false
+    - type: bind
+      source: ${HB_TASK_OUTPUT_DIR:?Use the task launcher}
+      target: /app/output
+      read_only: false
+      bind:
+        create_host_path: false
