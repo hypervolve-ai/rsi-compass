@@ -3,7 +3,7 @@
   "hf_repo_id": "hypervolve-ai/rsi-compass-assets",
   "hf_repo_type": "dataset",
   "base_image": "ghcr.io/hypervolve-ai/hypervolve-bench-base:v1@sha256:1175ea90a2502e9b930523761faf24b1e0591fb7e8289983570072b568149bf9",
-  "updated_at": "2026-12-11T14:59:58Z",
+  "updated_at": "2026-12-13T07:48:00Z",
   "bundles": {
     "ptb_eval_tools": {
       "hf_path": "ptb/eval_tools.tar.gz",
@@ -59,13 +59,52 @@
     },
     "dualbrain_web_tree": {
       "hf_path": "dualbrain/web_tree.tar.gz",
-      "sha256": "3e36103d0875e51a754f380cabef6ef6ed5bd9c1d75735a189b552bb3a41b02d",
-      "bytes": 483408119,
+      "sha256": "71e7ef4d2cd0b7e5fea92c382754b707dab54e60f4b8b3c834a06ae8f5d1de11",
+      "bytes": 154538,
       "extract_subdir": "tasks/task_dualbrain_harness_web",
       "tasks": [
         "dualbrain_harness_task_n"
       ],
-      "description": "Dualbrain Task N (WebArena-Verified) task tree + CUA/Playwright runtime (credentials and 33 GB public WebArena image tars excluded)."
+      "description": "Dualbrain Task N (WebArena-Verified) task tree (credentials, runtime envs, and 33 GB public WebArena image tars excluded)."
+    },
+    "dualbrain_web_playwright": {
+      "hf_path": "dualbrain/web_playwright.tar.gz",
+      "sha256": "d9162fa916800038418f0be03ba5bdef6e6e06bad4dc52a79e4725b75a39d34e",
+      "bytes": 167227712,
+      "extract_subdir": "env/dualbrain-web/ms-playwright",
+      "tasks": [
+        "dualbrain_harness_task_n"
+      ],
+      "description": "Dualbrain Task N (WebArena-Verified) Playwright Chromium browser runtime."
+    },
+    "dualbrain_web_cua_env": {
+      "parts": [
+        {
+          "hf_path": "dualbrain/web_cua_base.tar.gz",
+          "sha256": "36a73c78e425788b5ee031fca69e57e8abdf295cce0b418180c0926dd2b6f46b",
+          "bytes": 60183334
+        },
+        {
+          "hf_path": "dualbrain/web_cua_site_1.tar.gz",
+          "sha256": "060e8177aa160126c0bd6800752b177da47d3b9dd5cf7504d3845097e3a332e8",
+          "bytes": 80127315
+        },
+        {
+          "hf_path": "dualbrain/web_cua_site_2.tar.gz",
+          "sha256": "03c7ede02b661be6370d92b17c167f81d00e3c5c0f8d7b874b29155941554bf2",
+          "bytes": 39931455
+        },
+        {
+          "hf_path": "dualbrain/web_cua_site_3.tar.gz",
+          "sha256": "e19685ca443d7884da382b6afdf7bd16fbb39b133519d66f4cb94e66d52dcb3f",
+          "bytes": 80769062
+        }
+      ],
+      "extract_subdir": "env/dualbrain-web/cua",
+      "tasks": [
+        "dualbrain_harness_task_n"
+      ],
+      "description": "Dualbrain Task N (WebArena-Verified) Python 3.11 CUA runtime (split into 4 archive parts)."
     },
     "jev_task_b_tree": {
       "hf_path": "jev/task_b_tree.tar.gz",

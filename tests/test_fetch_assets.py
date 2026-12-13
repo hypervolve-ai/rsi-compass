@@ -16,6 +16,7 @@ import pytest
 from scripts.fetch_assets import (
     ALL_TASKS,
     DEFAULT_MANIFEST,
+    bundle_parts,
     bundles_for_tasks,
     combined_env_map,
     download_and_extract_bundle,
@@ -36,9 +37,12 @@ def test_manifest_covers_all_six_asset_backed_tasks():
     assert manifest["hf_repo_type"] == "dataset"
     covered = set()
     for bid, entry in manifest["bundles"].items():
-        assert len(entry["sha256"]) == 64, f"Invalid sha256 in bundle {bid}"
-        assert entry["bytes"] > 0, f"Invalid byte size in bundle {bid}"
-        assert entry["hf_path"].endswith(".tar.gz")
+        parts = bundle_parts(entry)
+        assert parts, f"Bundle {bid} has no parts"
+        for part in parts:
+            assert len(part["sha256"]) == 64, f"Invalid sha256 in bundle {bid}"
+            assert part["bytes"] > 0, f"Invalid byte size in bundle {bid}"
+            assert part["hf_path"].endswith(".tar.gz")
         covered.update(entry["tasks"])
     assert covered == set(ALL_TASKS)
 
@@ -114,6 +118,101 @@ def test_safe_extract_overwrites_readonly_destination_dirs(tmp_path):
     assert (dest / "env/bin/tool").read_bytes() == b"ok\n"
 
 
+def test_safe_extract_multipart_overlays_readonly_parent_dirs(tmp_path):
+    """Multi-part bundles (e.g. split Dualbrain CUA runtime) must overlay into 0555 parent dirs."""
+    part1 = tmp_path / "base.tar.gz"
+    with tarfile.open(part1, "w:gz") as tar:
+        d = tarfile.TarInfo("lib/python3.11")
+        d.type = tarfile.DIRTYPE
+        d.mode = 0o555
+        tar.addfile(d)
+        f = tarfile.TarInfo("lib/python3.11/base.txt")
+        data = b"base\n"
+        f.size = len(data)
+        f.mode = 0o444
+        tar.addfile(f, io.BytesIO(data))
+
+    part2 = tmp_path / "site.tar.gz"
+    with tarfile.open(part2, "w:gz") as tar:
+        f = tarfile.TarInfo("lib/python3.11/site-packages/pkg.py")
+        data = b"VALUE = 1\n"
+        f.size = len(data)
+        f.mode = 0o644
+        tar.addfile(f, io.BytesIO(data))
+
+    dest = tmp_path / "out/cua"
+    safe_extract_tar_gz([part1, part2], dest)
+    assert (dest / "lib/python3.11/base.txt").read_bytes() == b"base\n"
+    assert (dest / "lib/python3.11/site-packages/pkg.py").read_bytes() == b"VALUE = 1\n"
+
+
+def test_multipart_download_and_extract_bundle_is_idempotent(tmp_path, monkeypatch):
+    import huggingface_hub
+
+    src_dir = tmp_path / "remote"
+    src_dir.mkdir()
+
+    def make_tar(name: str, relpath: str, content: bytes) -> dict[str, object]:
+        path = src_dir / name
+        with tarfile.open(path, "w:gz") as tar:
+            info = tarfile.TarInfo(relpath)
+            info.size = len(content)
+            tar.addfile(info, io.BytesIO(content))
+        return {
+            "hf_path": f"dualbrain/{name}",
+            "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+            "bytes": path.stat().st_size,
+        }
+
+    p1 = make_tar("part1.tar.gz", "bin/python", b"py")
+    p2 = make_tar("part2.tar.gz", "lib/pkg.py", b"ok")
+    calls: list[str] = []
+
+    def fake_download(*, filename: str, local_dir: str, **kwargs):
+        calls.append(filename)
+        out = Path(local_dir) / filename
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_bytes((src_dir / Path(filename).name).read_bytes())
+        return str(out)
+
+    monkeypatch.setattr(huggingface_hub, "hf_hub_download", fake_download)
+    assets_dir = tmp_path / "assets"
+    bundle = {
+        "id": "demo_multi",
+        "parts": [p1, p2],
+        "extract_subdir": "env/demo-multi",
+        "tasks": ["dualbrain_harness_task_n"],
+    }
+    dest = download_and_extract_bundle(
+        bundle,
+        assets_dir=assets_dir,
+        hf_repo="hypervolve-ai/rsi-compass-assets",
+        hf_repo_type="dataset",
+        hf_endpoint=None,
+        keep_archives=False,
+        force=False,
+    )
+    assert (dest / "bin/python").read_bytes() == b"py"
+    assert (dest / "lib/pkg.py").read_bytes() == b"ok"
+    assert calls == ["dualbrain/part1.tar.gz", "dualbrain/part2.tar.gz"]
+    assert is_bundle_ready(assets_dir, bundle) is True
+    # Downloaded archives are cleaned when keep_archives=False.
+    assert not (assets_dir / ".downloads/dualbrain/part1.tar.gz").exists()
+    assert not (assets_dir / ".downloads/dualbrain/part2.tar.gz").exists()
+
+    # Second run skips download completely.
+    download_and_extract_bundle(
+        bundle,
+        assets_dir=assets_dir,
+        hf_repo="hypervolve-ai/rsi-compass-assets",
+        hf_repo_type="dataset",
+        hf_endpoint=None,
+        keep_archives=False,
+        force=False,
+    )
+    assert len(calls) == 2
+
+
 def test_write_env_files_and_stamp_idempotency(tmp_path):
     from infra.task_sources import source_paths
 
@@ -173,6 +272,10 @@ def test_write_env_files_and_stamp_idempotency(tmp_path):
     assert 'export RESEARCH_TASK_TREE="' in sh_text
     assert 'export RESEARCH_SCORER_ROOT="' in sh_text
     assert 'export RESEARCH_RUNTIME="' in sh_text
+
+    web_sh = (assets / "env/dualbrain_harness_task_n.sh").read_text(encoding="utf-8")
+    assert 'export CUA_TASK_TREE="' in web_sh
+    assert f'export CUA_RUNTIME="{(assets / "env/dualbrain-web").resolve()}"' in web_sh
 
     bundle = {
         "id": "demo",

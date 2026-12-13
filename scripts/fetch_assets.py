@@ -9,6 +9,7 @@ tasks (`post_training_task_{b,n}`, `jev_rsi_task_{b,n}`, `dualbrain_harness_task
 from __future__ import annotations
 
 import argparse
+from collections.abc import Sequence
 import hashlib
 import json
 import os
@@ -61,6 +62,19 @@ def default_assets_dir() -> Path:
     return (Path(cache) / "rsi-compass" / "assets").resolve()
 
 
+def bundle_parts(bundle: dict[str, Any]) -> list[dict[str, Any]]:
+    """Return the ordered list of archive parts for either a single- or multi-part bundle."""
+    if "parts" in bundle:
+        return list(bundle["parts"])
+    return [
+        {
+            "hf_path": bundle["hf_path"],
+            "sha256": bundle["sha256"],
+            "bytes": bundle["bytes"],
+        }
+    ]
+
+
 def load_manifest(path: Path = DEFAULT_MANIFEST) -> dict[str, Any]:
     """Load and minimally validate the HF asset bundle manifest."""
     data = json.loads(path.read_text(encoding="utf-8"))
@@ -70,9 +84,27 @@ def load_manifest(path: Path = DEFAULT_MANIFEST) -> dict[str, Any]:
     if not isinstance(bundles, dict) or not bundles:
         raise ValueError(f"Asset manifest has no bundles: {path}")
     for bid, entry in bundles.items():
-        for field in ("hf_path", "sha256", "bytes", "extract_subdir", "tasks"):
+        for field in ("extract_subdir", "tasks"):
             if field not in entry:
                 raise ValueError(f"Bundle {bid!r} missing required field {field!r}")
+        if "parts" in entry:
+            if any(field in entry for field in ("hf_path", "sha256", "bytes")):
+                raise ValueError(
+                    f"Bundle {bid!r} cannot combine 'parts' with top-level hf_path/sha256/bytes"
+                )
+            parts = entry["parts"]
+            if not isinstance(parts, list) or not parts:
+                raise ValueError(f"Bundle {bid!r} field 'parts' must be a non-empty list")
+            for idx, part in enumerate(parts):
+                for field in ("hf_path", "sha256", "bytes"):
+                    if field not in part:
+                        raise ValueError(
+                            f"Bundle {bid!r} part {idx} missing required field {field!r}"
+                        )
+        else:
+            for field in ("hf_path", "sha256", "bytes"):
+                if field not in entry:
+                    raise ValueError(f"Bundle {bid!r} missing required field {field!r}")
     return data
 
 
@@ -132,6 +164,17 @@ def verify_safe_tar_members(tar: tarfile.TarFile, dest_dir: Path) -> None:
                 raise ValueError(f"Unsafe tar hardlink target: {member.linkname!r}")
 
 
+def _make_dirs_writable(path: Path) -> None:
+    """Grant owner rwx on existing directories (skipping symlinks)."""
+    for root, dirs, _ in os.walk(path):
+        root_path = Path(root)
+        os.chmod(root_path, root_path.stat().st_mode | 0o700)
+        for name in dirs:
+            child = root_path / name
+            if not child.is_symlink():
+                os.chmod(child, child.stat().st_mode | 0o700)
+
+
 def _rmtree_readonly(path: Path) -> None:
     """Remove a directory tree that may contain read-only (0555) runtime directories."""
     if not path.exists() and not path.is_symlink():
@@ -141,33 +184,37 @@ def _rmtree_readonly(path: Path) -> None:
         return
     # Published runtime tarballs (e.g. Dualbrain CUA/research) preserve 0555 directories;
     # grant owner write/exec top-down (skipping symlinks) so rmtree succeeds on --force.
-    for root, dirs, _ in os.walk(path):
-        root_path = Path(root)
-        os.chmod(root_path, root_path.stat().st_mode | 0o700)
-        for name in dirs:
-            child = root_path / name
-            if not child.is_symlink():
-                os.chmod(child, child.stat().st_mode | 0o700)
+    _make_dirs_writable(path)
     shutil.rmtree(path)
 
 
-def safe_extract_tar_gz(archive_path: Path, dest_dir: Path) -> None:
-    """Extract a .tar.gz archive into a staging dir and atomically swap into dest_dir."""
+def safe_extract_tar_gz(archive_paths: Path | Sequence[Path], dest_dir: Path) -> None:
+    """Extract one or more .tar.gz archives into a staging dir and atomically swap into dest_dir."""
+    archives = [archive_paths] if isinstance(archive_paths, Path) else list(archive_paths)
+    if not archives:
+        raise ValueError("safe_extract_tar_gz requires at least one archive path")
     dest_dir.parent.mkdir(parents=True, exist_ok=True)
-    with tarfile.open(archive_path, mode="r:gz") as tar:
-        verify_safe_tar_members(tar, dest_dir)
+    for archive_path in archives:
+        with tarfile.open(archive_path, mode="r:gz") as tar:
+            verify_safe_tar_members(tar, dest_dir)
 
     staging = Path(tempfile.mkdtemp(prefix=f".extract-{dest_dir.name}-", dir=dest_dir.parent))
     try:
-        # Use system `tar` when available for speed and exact POSIX permission/symlink fidelity.
-        if shutil.which("tar"):
-            subprocess.run(
-                ["tar", "-xzpf", str(archive_path), "-C", str(staging)],
-                check=True,
-            )
-        else:
-            with tarfile.open(archive_path, mode="r:gz") as tar:
-                tar.extractall(path=staging)
+        use_tar = bool(shutil.which("tar"))
+        for idx, archive_path in enumerate(archives):
+            if idx > 0:
+                # Earlier parts may extract 0555 directories; ensure owner write access before
+                # overlaying subsequent parts into the same staging tree.
+                _make_dirs_writable(staging)
+            # Use system `tar` when available for speed and exact POSIX permission/symlink fidelity.
+            if use_tar:
+                subprocess.run(
+                    ["tar", "-xzpf", str(archive_path), "-C", str(staging)],
+                    check=True,
+                )
+            else:
+                with tarfile.open(archive_path, mode="r:gz") as tar:
+                    tar.extractall(path=staging)
         if dest_dir.exists():
             _rmtree_readonly(dest_dir)
         staging.rename(dest_dir)
@@ -192,11 +239,11 @@ def is_bundle_ready(assets_dir: Path, bundle: dict[str, Any]) -> bool:
         recorded = json.loads(stamp.read_text(encoding="utf-8"))
     except json.JSONDecodeError:
         return False
-    return (
-        recorded.get("sha256") == bundle["sha256"]
-        and recorded.get("bytes") == bundle["bytes"]
-        and recorded.get("extract_subdir") == bundle["extract_subdir"]
-    )
+    if recorded.get("extract_subdir") != bundle["extract_subdir"]:
+        return False
+    if "parts" in bundle:
+        return recorded.get("parts") == bundle["parts"]
+    return recorded.get("sha256") == bundle["sha256"] and recorded.get("bytes") == bundle["bytes"]
 
 
 def download_and_extract_bundle(
@@ -209,7 +256,7 @@ def download_and_extract_bundle(
     keep_archives: bool,
     force: bool,
 ) -> Path:
-    """Download one tarball from Hugging Face, verify SHA-256, and extract it."""
+    """Download one or more tarballs for a bundle from Hugging Face, verify SHA-256, and extract."""
     dest = assets_dir / bundle["extract_subdir"]
     if not force and is_bundle_ready(assets_dir, bundle):
         print(f"[{bundle['id']}] Already extracted and verified at {dest}; skipping.", flush=True)
@@ -220,69 +267,81 @@ def download_and_extract_bundle(
 
     archives_dir = assets_dir / ".downloads"
     archives_dir.mkdir(parents=True, exist_ok=True)
-    print(
-        f"[{bundle['id']}] Downloading {bundle['hf_path']} "
-        f"({bundle['bytes'] / 1e6:.1f} MB) from {hf_repo} ...",
-        flush=True,
-    )
-    kwargs: dict[str, Any] = {
-        "repo_id": hf_repo,
-        "repo_type": hf_repo_type,
-        "filename": bundle["hf_path"],
-        "local_dir": str(archives_dir),
-    }
-    if hf_endpoint:
-        kwargs["endpoint"] = hf_endpoint
-    try:
-        local_file = Path(hf_hub_download(**kwargs))
-    except (GatedRepoError, HfHubHTTPError) as exc:
-        status = getattr(getattr(exc, "response", None), "status_code", None)
-        if isinstance(exc, GatedRepoError) or status in (401, 403):
-            base = (hf_endpoint or "https://huggingface.co").rstrip("/")
-            repo_url = (
-                f"{base}/datasets/{hf_repo}" if hf_repo_type == "dataset" else f"{base}/{hf_repo}"
-            )
-            raise RuntimeError(
-                f"[{bundle['id']}] Access denied for gated Hugging Face repo '{hf_repo}'. "
-                f"Accept the dataset terms at {repo_url} and authenticate via "
-                "`hf auth login` or by setting HF_TOKEN."
-            ) from exc
-        raise
+    parts = bundle_parts(bundle)
+    local_files: list[Path] = []
+    verified_parts: list[dict[str, Any]] = []
 
-    actual_size = local_file.stat().st_size
-    if actual_size != bundle["bytes"]:
-        raise ValueError(
-            f"[{bundle['id']}] Size mismatch for {local_file}: "
-            f"expected {bundle['bytes']}, got {actual_size}"
+    for idx, part in enumerate(parts, start=1):
+        part_label = f" ({idx}/{len(parts)})" if len(parts) > 1 else ""
+        print(
+            f"[{bundle['id']}{part_label}] Downloading {part['hf_path']} "
+            f"({part['bytes'] / 1e6:.1f} MB) from {hf_repo} ...",
+            flush=True,
         )
-    actual_sha = sha256_file(local_file)
-    if actual_sha != bundle["sha256"]:
-        raise ValueError(
-            f"[{bundle['id']}] SHA-256 mismatch for {local_file}: "
-            f"expected {bundle['sha256']}, got {actual_sha}"
+        kwargs: dict[str, Any] = {
+            "repo_id": hf_repo,
+            "repo_type": hf_repo_type,
+            "filename": part["hf_path"],
+            "local_dir": str(archives_dir),
+        }
+        if hf_endpoint:
+            kwargs["endpoint"] = hf_endpoint
+        try:
+            local_file = Path(hf_hub_download(**kwargs))
+        except (GatedRepoError, HfHubHTTPError) as exc:
+            status = getattr(getattr(exc, "response", None), "status_code", None)
+            if isinstance(exc, GatedRepoError) or status in (401, 403):
+                base = (hf_endpoint or "https://huggingface.co").rstrip("/")
+                repo_url = (
+                    f"{base}/datasets/{hf_repo}"
+                    if hf_repo_type == "dataset"
+                    else f"{base}/{hf_repo}"
+                )
+                raise RuntimeError(
+                    f"[{bundle['id']}] Access denied for gated Hugging Face repo '{hf_repo}'. "
+                    f"Accept the dataset terms at {repo_url} and authenticate via "
+                    "`hf auth login` or by setting HF_TOKEN."
+                ) from exc
+            raise
+
+        actual_size = local_file.stat().st_size
+        if actual_size != part["bytes"]:
+            raise ValueError(
+                f"[{bundle['id']}] Size mismatch for {local_file}: "
+                f"expected {part['bytes']}, got {actual_size}"
+            )
+        actual_sha = sha256_file(local_file)
+        if actual_sha != part["sha256"]:
+            raise ValueError(
+                f"[{bundle['id']}] SHA-256 mismatch for {local_file}: "
+                f"expected {part['sha256']}, got {actual_sha}"
+            )
+        local_files.append(local_file)
+        verified_parts.append(
+            {"hf_path": part["hf_path"], "sha256": actual_sha, "bytes": actual_size}
         )
 
     print(f"[{bundle['id']}] SHA-256 verified. Extracting to {dest} ...", flush=True)
-    safe_extract_tar_gz(local_file, dest)
+    safe_extract_tar_gz(local_files, dest)
     stamp = stamp_path(assets_dir, bundle["id"])
     stamp.parent.mkdir(parents=True, exist_ok=True)
-    stamp.write_text(
-        json.dumps(
-            {
-                "id": bundle["id"],
-                "hf_repo": hf_repo,
-                "hf_path": bundle["hf_path"],
-                "sha256": actual_sha,
-                "bytes": actual_size,
-                "extract_subdir": bundle["extract_subdir"],
-            },
-            indent=2,
-        )
-        + "\n",
-        encoding="utf-8",
-    )
-    if not keep_archives and local_file.exists():
-        local_file.unlink()
+    stamp_payload: dict[str, Any] = {
+        "id": bundle["id"],
+        "hf_repo": hf_repo,
+        "extract_subdir": bundle["extract_subdir"],
+    }
+    if "parts" in bundle:
+        stamp_payload["parts"] = verified_parts
+        stamp_payload["bytes"] = sum(p["bytes"] for p in verified_parts)
+    else:
+        stamp_payload["hf_path"] = verified_parts[0]["hf_path"]
+        stamp_payload["sha256"] = verified_parts[0]["sha256"]
+        stamp_payload["bytes"] = verified_parts[0]["bytes"]
+    stamp.write_text(json.dumps(stamp_payload, indent=2) + "\n", encoding="utf-8")
+    if not keep_archives:
+        for local_file in local_files:
+            if local_file.exists():
+                local_file.unlink()
     print(f"[{bundle['id']}] Ready at {dest}", flush=True)
     return dest
 
@@ -414,7 +473,7 @@ def task_env_map(assets_dir: Path) -> dict[str, dict[str, str]]:
         },
         "dualbrain_harness_task_n": {
             "CUA_TASK_TREE": str(web_tree),
-            "CUA_RUNTIME": str(web_tree / "assets/infer/envs"),
+            "CUA_RUNTIME": str(root / "env/dualbrain-web"),
             "CUA_DOCKER_IMAGES": str(web_tree / "assets/infer/webarena-verified/images"),
         },
     }
