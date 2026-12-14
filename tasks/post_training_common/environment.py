@@ -19,6 +19,7 @@ class PTBOptions(DockerOptions):
 
 class PTBEnvironment(TaskDockerEnvironment):
     options_model = PTBOptions
+    PRUNE_COLLECTED_STORAGE = True
 
     def __init__(self, *args, gpu_device=None, **kwargs):
         self.gpu_device = gpu_device
