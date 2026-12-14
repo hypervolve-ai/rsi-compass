@@ -16,6 +16,7 @@ import pytest
 from scripts.fetch_assets import (
     ALL_TASKS,
     DEFAULT_MANIFEST,
+    PROTEINGYM_TASKS,
     bundle_parts,
     bundles_for_tasks,
     combined_env_map,
@@ -25,13 +26,14 @@ from scripts.fetch_assets import (
     resolve_requested_tasks,
     safe_extract_tar_gz,
     task_env_map,
+    verify_external_tasks,
     write_env_files,
 )
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def test_manifest_covers_all_six_asset_backed_tasks():
+def test_manifest_covers_all_eight_asset_backed_tasks():
     manifest = load_manifest(DEFAULT_MANIFEST)
     assert manifest["hf_repo_id"] == "hypervolve-ai/rsi-compass-assets"
     assert manifest["hf_repo_type"] == "dataset"
@@ -45,11 +47,15 @@ def test_manifest_covers_all_six_asset_backed_tasks():
             assert part["hf_path"].endswith(".tar.gz")
         covered.update(entry["tasks"])
     assert covered == set(ALL_TASKS)
+    assert set(PROTEINGYM_TASKS).issubset(covered)
+    assert len(bundle_parts(manifest["bundles"]["proteingym_shared_models"])) == 3
 
 
 def test_resolve_requested_tasks_and_bundle_selection():
     assert resolve_requested_tasks(["all"]) == list(ALL_TASKS)
     assert resolve_requested_tasks(["ptb"]) == ["post_training_task_b", "post_training_task_n"]
+    assert resolve_requested_tasks(["proteingym"]) == list(PROTEINGYM_TASKS)
+    assert resolve_requested_tasks(["pg"]) == list(PROTEINGYM_TASKS)
     assert resolve_requested_tasks(["jev,dualbrain_harness_task_b"]) == [
         "jev_rsi_task_b",
         "jev_rsi_task_n",
@@ -64,6 +70,11 @@ def test_resolve_requested_tasks_and_bundle_selection():
     assert "ptb_eval_tools" in ptb_b_ids
     assert "ptb_shared_datasets" in ptb_b_ids
     assert "ptb_math500_tree" not in ptb_b_ids
+
+    pg_b_ids = [b["id"] for b in bundles_for_tasks(manifest, ["proteingym_task_b"])]
+    assert pg_b_ids == ["proteingym_task_b_tree", "proteingym_shared_models"]
+    pg_n_ids = [b["id"] for b in bundles_for_tasks(manifest, ["proteingym_task_n"])]
+    assert pg_n_ids == ["proteingym_task_n_tree", "proteingym_shared_models"]
 
 
 def test_safe_extract_preserves_exec_bits_and_rejects_traversal(tmp_path):
@@ -277,6 +288,13 @@ def test_write_env_files_and_stamp_idempotency(tmp_path):
     assert 'export CUA_TASK_TREE="' in web_sh
     assert f'export CUA_RUNTIME="{(assets / "env/dualbrain-web").resolve()}"' in web_sh
 
+    expected_pg_root = (assets / "tasks/proteingym").resolve()
+    assert combined["PROTEINGYM_ASSETS"] == str(expected_pg_root)
+    assert f'export PROTEINGYM_ASSETS="{expected_pg_root}"' in all_sh
+    for pg_task in PROTEINGYM_TASKS:
+        pg_sh = (assets / f"env/{pg_task}.sh").read_text(encoding="utf-8")
+        assert f'export PROTEINGYM_ASSETS="{expected_pg_root}"' in pg_sh
+
     bundle = {
         "id": "demo",
         "sha256": hashlib.sha256(b"x").hexdigest(),
@@ -291,16 +309,21 @@ def test_write_env_files_and_stamp_idempotency(tmp_path):
     assert is_bundle_ready(assets, bundle) is True
 
 
-def test_six_task_dockerfiles_use_public_ghcr_base_image():
+def test_task_dockerfiles_use_public_base_images():
     private_registry_prefix = "hv-" + "sh2-acr-"
     for task_id in ALL_TASKS:
         dockerfile = (ROOT / "tasks" / task_id / "environment/Dockerfile").read_text(
             encoding="utf-8"
         )
         assert private_registry_prefix not in dockerfile, f"{task_id} still references private ACR"
-        assert "ghcr.io/hypervolve-ai/hypervolve-bench-base:v1@sha256:" in dockerfile, (
-            f"{task_id} Dockerfile must pin public GHCR base image digest"
-        )
+        if task_id in PROTEINGYM_TASKS:
+            assert "pytorch/pytorch:2.5.1-cuda12.4-cudnn9-runtime@sha256:" in dockerfile, (
+                f"{task_id} Dockerfile must pin public Docker Hub PyTorch digest"
+            )
+        else:
+            assert "ghcr.io/hypervolve-ai/hypervolve-bench-base:v1@sha256:" in dockerfile, (
+                f"{task_id} Dockerfile must pin public GHCR base image digest"
+            )
     web_df = (ROOT / "tasks/dualbrain_harness_task_n/environment/Dockerfile").read_text(
         encoding="utf-8"
     )
@@ -383,3 +406,35 @@ def test_download_and_extract_bundle_reports_actionable_gated_repo_hint(tmp_path
     assert "https://huggingface.co/datasets/hypervolve-ai/rsi-compass-assets" in message
     assert "HF_TOKEN" in message
     assert "hf auth login" in message
+
+
+def test_verify_external_tasks_runs_proteingym_digest_verifier(tmp_path, monkeypatch):
+    calls: list[tuple[list[str], str | None]] = []
+
+    def fake_run(cmd, *, check, env):
+        assert check is True
+        calls.append((list(cmd), env.get("PROTEINGYM_ASSETS")))
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    assets = tmp_path / "assets"
+    verify_external_tasks(assets, ["proteingym_task_b"], repo_root=ROOT)
+    expected_root = str((assets / "tasks/proteingym").resolve())
+    assert calls == [
+        (
+            [
+                sys.executable,
+                str(ROOT / "infra/validate_tasks.py"),
+                "--external",
+                str(ROOT / "tasks/proteingym_task_b"),
+            ],
+            expected_root,
+        ),
+        (
+            [
+                sys.executable,
+                str(ROOT / "tasks/proteingym_task_b/prepare_assets.py"),
+                "--verify-only",
+            ],
+            expected_root,
+        ),
+    ]

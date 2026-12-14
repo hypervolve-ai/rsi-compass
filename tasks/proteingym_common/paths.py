@@ -1,50 +1,116 @@
 """Where the prepared ProteinGym assets live on the host.
 
-The assets are large and must never be committed, so they are kept outside the checkout. The default
-is a per-user cache directory, which works the same way on any host without a shared filesystem or a
-repository-specific convention; `PROTEINGYM_ASSETS` overrides it for a different disk.
+The assets are large and must never be committed, so they are kept outside the checkout. All
+sources -- the shared cluster tree, `scripts/fetch_assets.py`, and `prepare_assets.py` -- share one
+unified layout:
+
+    <root>/
+      models/<model>/                       open protein language models (read-only in both phases)
+      set{1,2}/
+        assets/research/                    visible training split and anonymised assay metadata
+        assets/hidden/                      hidden features and labels (verifier only)
+        assets/inputs/                      label-free hidden inputs (mirrors assets/hidden/)
+        provenance/inventory.json           manifest-bound SHA-256 digests of every split file
+
+By default, read paths honor `$PROTEINGYM_ASSETS`, then a populated per-user cache at
+`~/.cache/rsi-compass/assets/tasks/proteingym`, then `/hypervolve/share/tasks/proteingym` when
+present on a shared cluster. Write paths (`prepare_assets.py`) always target the writable user
+cache unless overridden and never mutate `/hypervolve/share/tasks/proteingym`.
 """
 
 import os
 from pathlib import Path
 
 ASSET_ENV = "PROTEINGYM_ASSETS"
-ASSET_VERSION = "v1"
 MODELS_DIR = "models"
+SHARED_ASSET_ROOT = Path("/hypervolve/share/tasks/proteingym")
 LEGACY_TASK_NAMES = {
     "proteingym_task_b": "proteingym_set1",
     "proteingym_task_n": "proteingym_set2",
 }
+SET_DIRS = {
+    "proteingym_task_b": "set1",
+    "proteingym_set1": "set1",
+    "proteingym_task_n": "set2",
+    "proteingym_set2": "set2",
+}
 
 
 def legacy_task_name(task_name: str) -> str:
-    """Stable identity for prepared assets and trials written before task renaming."""
+    """Stable trial identity written before task renaming (used by historical recovery)."""
     return LEGACY_TASK_NAMES.get(task_name, task_name)
 
 
+def set_dir_name(task_name: str) -> str:
+    """Asset directory name (`set1` / `set2`) shared across cluster, HF, and prepared trees."""
+    return SET_DIRS.get(task_name, task_name)
+
+
 def default_asset_root() -> Path:
+    """Return the default writable per-user cache root (aligned with `scripts/fetch_assets.py`)."""
     cache = os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache"
-    return Path(cache) / "rsi-compass" / "proteingym" / ASSET_VERSION
+    return Path(cache) / "rsi-compass" / "assets" / "tasks" / "proteingym"
 
 
-def asset_root(override: str | os.PathLike | None = None) -> Path:
+def _has_prepared_tree(root: Path) -> bool:
+    return (root / MODELS_DIR).is_dir() or any((root / name).is_dir() for name in ("set1", "set2"))
+
+
+def asset_root(
+    override: str | os.PathLike | None = None,
+    *,
+    writable: bool = False,
+    shared_root: Path | None = SHARED_ASSET_ROOT,
+) -> Path:
+    """Resolve the ProteinGym asset root, falling back to the shared cluster tree for reads."""
     if override:
         return Path(override).expanduser().resolve()
     configured = os.environ.get(ASSET_ENV)
     if configured:
         return Path(configured).expanduser().resolve()
-    return default_asset_root().resolve()
+    user_root = default_asset_root().resolve()
+    if writable or _has_prepared_tree(user_root):
+        return user_root
+    if shared_root is not None:
+        shared = Path(shared_root).expanduser().resolve()
+        if (shared / MODELS_DIR).is_dir():
+            return shared
+    return user_root
 
 
-def set_root(task_name: str, scope_version: str, override=None) -> Path:
-    """Per-scope asset directory for one Set.
+def set_root(
+    task_name: str,
+    override: str | os.PathLike | None = None,
+    *,
+    writable: bool = False,
+    shared_root: Path | None = SHARED_ASSET_ROOT,
+) -> Path:
+    """Asset directory (`<root>/set{1,2}`) for one Set.
 
-    The scope version is part of the path, so a tree prepared for an earlier assay list cannot be
-    picked up by a task version that defines a different list. `verify_inventory` additionally binds
-    a prepared tree to the exact manifest that produced it, so a same-named directory built from a
-    different manifest is rejected instead of silently scored.
-    Task display names may change; the cache namespace remains the original Set name.
+    `verify_inventory` binds every prepared tree to the exact `manifest_sha256` of the current task
+    version, so an older or differently scoped asset directory is rejected instead of silently
+    scored.
     """
-    if not scope_version:
-        raise ValueError("A Set's asset directory requires its scope version")
-    return asset_root(override) / legacy_task_name(task_name) / scope_version
+    return asset_root(override, writable=writable, shared_root=shared_root) / set_dir_name(
+        task_name
+    )
+
+
+def research_dir(set_dir: Path) -> Path:
+    """Visible research split directory inside a Set asset tree."""
+    return Path(set_dir) / "assets" / "research"
+
+
+def hidden_dir(set_dir: Path) -> Path:
+    """Verifier-only hidden features and labels directory inside a Set asset tree."""
+    return Path(set_dir) / "assets" / "hidden"
+
+
+def inputs_dir(set_dir: Path) -> Path:
+    """Label-free hidden inputs directory inside a Set asset tree."""
+    return Path(set_dir) / "assets" / "inputs"
+
+
+def inventory_path(set_dir: Path) -> Path:
+    """Manifest-bound SHA-256 inventory file inside a Set asset tree."""
+    return Path(set_dir) / "provenance" / "inventory.json"

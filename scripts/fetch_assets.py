@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Download, SHA-256 verify, and extract RSI-Compass external task assets from Hugging Face.
 
-Produces per-task shell/dotenv environment files so external users can run the 6 asset-backed Harbor
-tasks (`post_training_task_{b,n}`, `jev_rsi_task_{b,n}`, `dualbrain_harness_task_{b,n}`) without any
-`/hypervolve/share/` cluster mount.
+Produces per-task shell/dotenv environment files so external users can run the 8 asset-backed Harbor
+tasks (`post_training_task_{b,n}`, `jev_rsi_task_{b,n}`, `dualbrain_harness_task_{b,n}`,
+`proteingym_task_{b,n}`) without any `/hypervolve/share/` cluster mount or upstream multi-host
+build.
 """
 
 from __future__ import annotations
@@ -35,6 +36,8 @@ WEBARENA_PUBLIC_IMAGES: dict[str, str] = {
     "gitlab": "am1n3e/webarena-verified-gitlab:latest",
 }
 
+PROTEINGYM_TASKS: tuple[str, ...] = ("proteingym_task_b", "proteingym_task_n")
+
 TASK_ALIASES: dict[str, tuple[str, ...]] = {
     "all": (
         "post_training_task_b",
@@ -43,11 +46,15 @@ TASK_ALIASES: dict[str, tuple[str, ...]] = {
         "jev_rsi_task_n",
         "dualbrain_harness_task_b",
         "dualbrain_harness_task_n",
+        "proteingym_task_b",
+        "proteingym_task_n",
     ),
     "post_training": ("post_training_task_b", "post_training_task_n"),
     "ptb": ("post_training_task_b", "post_training_task_n"),
     "jev": ("jev_rsi_task_b", "jev_rsi_task_n"),
     "dualbrain": ("dualbrain_harness_task_b", "dualbrain_harness_task_n"),
+    "proteingym": PROTEINGYM_TASKS,
+    "pg": PROTEINGYM_TASKS,
 }
 
 ALL_TASKS: tuple[str, ...] = TASK_ALIASES["all"]
@@ -429,7 +436,7 @@ LEGACY_SHARED_TREE_ENV_VARS = frozenset({"PTB_TASK_TREE", "JEV_TASK_TREE"})
 
 
 def task_env_map(assets_dir: Path) -> dict[str, dict[str, str]]:
-    """Build exact host environment variables required by each of the 6 tasks."""
+    """Build exact host environment variables required by each of the 8 asset-backed tasks."""
     root = assets_dir.resolve()
     ptb_shared = {
         "PTB_EVAL_TOOLS": str(root / "tasks/_eval_tools"),
@@ -438,6 +445,9 @@ def task_env_map(assets_dir: Path) -> dict[str, dict[str, str]]:
     }
     jev_shared = {
         "JEV_TRAIN_ENV": str(root / "env/valen-train-torch210"),
+    }
+    proteingym_shared = {
+        "PROTEINGYM_ASSETS": str(root / "tasks/proteingym"),
     }
     research_tree = root / "tasks/task_dualbrain_harness_research"
     web_tree = root / "tasks/task_dualbrain_harness_web"
@@ -476,6 +486,8 @@ def task_env_map(assets_dir: Path) -> dict[str, dict[str, str]]:
             "CUA_RUNTIME": str(root / "env/dualbrain-web"),
             "CUA_DOCKER_IMAGES": str(web_tree / "assets/infer/webarena-verified/images"),
         },
+        "proteingym_task_b": {**proteingym_shared},
+        "proteingym_task_n": {**proteingym_shared},
     }
 
 
@@ -526,7 +538,7 @@ def write_env_files(assets_dir: Path, tasks: list[str]) -> list[Path]:
 
 
 def verify_external_tasks(assets_dir: Path, tasks: list[str], repo_root: Path = ROOT) -> None:
-    """Run infra/validate_tasks.py --external against the extracted asset directory."""
+    """Validate extracted task assets via validate_tasks.py and task-native digest verifiers."""
     mapping = task_env_map(assets_dir)
     validator = repo_root / "infra/validate_tasks.py"
     for task_id in tasks:
@@ -538,6 +550,12 @@ def verify_external_tasks(assets_dir: Path, tasks: list[str], repo_root: Path = 
             check=True,
             env=env,
         )
+        if task_id in PROTEINGYM_TASKS:
+            subprocess.run(
+                [sys.executable, str(task_path / "prepare_assets.py"), "--verify-only"],
+                check=True,
+                env=env,
+            )
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -546,7 +564,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         "--tasks",
         nargs="+",
         default=["all"],
-        help="Tasks or families to fetch: all, post_training, jev, dualbrain, or exact task names.",
+        help=(
+            "Tasks or families to fetch: all, post_training, jev, dualbrain, proteingym, "
+            "or exact task names."
+        ),
     )
     parser.add_argument(
         "--assets-dir",

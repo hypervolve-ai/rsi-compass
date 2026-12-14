@@ -9,8 +9,10 @@ per-user asset root, which `$PROTEINGYM_ASSETS` overrides:
 
 - `downloads/` holds the raw upstream files and is shared by both Sets
 - `models/<model>/` holds the three open protein language models
-- `proteingym_set2/0.3.0/research/` holds the visible training split
-- `proteingym_set2/0.3.0/hidden/` holds the hidden features and labels
+- `set2/assets/research/` holds the visible training split
+- `set2/assets/hidden/` holds the hidden features and labels
+- `set2/assets/inputs/` holds label-free hidden inputs
+- `set2/provenance/inventory.json` records manifest-bound SHA-256 digests
 
 The hidden split is written outside any Docker build context and is mounted only into the verifier.
 """

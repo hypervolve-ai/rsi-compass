@@ -10,7 +10,7 @@ This page documents the module layout, implementation status, test plan, and **w
 
 - `manifest.json`, splits, models, metrics, and budgets are unchanged, and the task version remains 0.3.0. The generator updates only the research instruction title and corresponding provenance digest while documenting the rename in provenance records; it does not re-select assays or rebuild data.
 - `manage.py select` reads `set1` / `set2` from the frozen manifest rather than inferring the selection key from the directory name.
-- `paths.set_root` resolves the new task names to the original cache directories. Asset preparation, launching, and scoring continue to use the same cache and digest verification.
+- `paths.set_root` resolves both task names and legacy names to the unified `set1` / `set2` directories matching `/hypervolve/share/tasks/proteingym` and `scripts/fetch_assets.py`. Asset preparation, launching, and scoring all verify `provenance/inventory.json` and frozen `manifest_sha256`.
 - New experiments write to `jobs/proteingym_task_b/` or `jobs/proteingym_task_n/`; existing `jobs/proteingym_set1/`, `jobs/proteingym_set2/`, and trial names remain in place.
 - Legacy runs for the corresponding task can be recovered with the new `regrade.py --mode recover --trial <original-path>`; original records are untouched, and original submissions, GPUs, deadlines, and recovery eligibility checks remain unchanged. Optional auditing also uses the new entry point against legacy paths. Rename compatibility never allows regrading across different tasks or data versions.
 

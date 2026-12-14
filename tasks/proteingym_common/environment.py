@@ -106,7 +106,7 @@ class ProteinGymEnvironment(TaskDockerEnvironment):
         return self._task_manifest
 
     def _set_root(self) -> Path:
-        return asset_paths.set_root(self.task_name, self.task_manifest["scope"]["version"])
+        return asset_paths.set_root(self.task_name)
 
     def _asset_sources(self) -> dict[str, Path]:
         """Resolve only the asset roots this phase is allowed to see."""
@@ -115,8 +115,8 @@ class ProteinGymEnvironment(TaskDockerEnvironment):
         wanted = VERIFIER_SOURCES if self.phase == "test" else RESEARCH_SOURCES
         available = {
             "models": root / asset_paths.MODELS_DIR,
-            "research": task / "research",
-            "hidden": task / "hidden",
+            "research": asset_paths.research_dir(task),
+            "hidden": asset_paths.hidden_dir(task),
         }
         resolved = {}
         for name in wanted:

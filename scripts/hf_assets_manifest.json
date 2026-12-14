@@ -3,7 +3,7 @@
   "hf_repo_id": "hypervolve-ai/rsi-compass-assets",
   "hf_repo_type": "dataset",
   "base_image": "ghcr.io/hypervolve-ai/hypervolve-bench-base:v1@sha256:1175ea90a2502e9b930523761faf24b1e0591fb7e8289983570072b568149bf9",
-  "updated_at": "2026-12-13T07:48:00Z",
+  "updated_at": "2026-12-14T17:01:00Z",
   "bundles": {
     "ptb_eval_tools": {
       "hf_path": "ptb/eval_tools.tar.gz",
@@ -136,6 +136,51 @@
         "jev_rsi_task_n"
       ],
       "description": "JEV Valen Python 3.12 + PyTorch 2.10 training/evaluation runtime."
+    },
+    "proteingym_task_b_tree": {
+      "hf_path": "proteingym/task_b_tree.tar.gz",
+      "sha256": "29426ec9c49d959f575a4db5017efc461468c9006ee38042f271bf1155bc303d",
+      "bytes": 755655,
+      "extract_subdir": "tasks/proteingym/set1",
+      "tasks": [
+        "proteingym_task_b"
+      ],
+      "description": "ProteinGym Task B (Stability/Expression) published task tree (splits and manifest-bound provenance)."
+    },
+    "proteingym_task_n_tree": {
+      "hf_path": "proteingym/task_n_tree.tar.gz",
+      "sha256": "ef36bd189239302ed84a0cbc5a0e6936aff6549de643a30c5f97ba7f2b71f67f",
+      "bytes": 1413666,
+      "extract_subdir": "tasks/proteingym/set2",
+      "tasks": [
+        "proteingym_task_n"
+      ],
+      "description": "ProteinGym Task N (Binding/Activity) published task tree (splits and manifest-bound provenance)."
+    },
+    "proteingym_shared_models": {
+      "parts": [
+        {
+          "hf_path": "proteingym/models_esm2_35m.tar.gz",
+          "sha256": "bc3130faa8e346a7db9096745e4c2ddad4cc2167202dc0ff4764039269833c40",
+          "bytes": 85869465
+        },
+        {
+          "hf_path": "proteingym/models_esm2_150m.tar.gz",
+          "sha256": "988c3b57ad531f7afc82772feb2d539757e3112d6341dd7165a15ab878ff7cd7",
+          "bytes": 373891657
+        },
+        {
+          "hf_path": "proteingym/models_esm2_650m.tar.gz",
+          "sha256": "cf795d902891b9f67d37cb7d4eec6180ab89950a37463aa3fada6d8f17bf770b",
+          "bytes": 1638103335
+        }
+      ],
+      "extract_subdir": "tasks/proteingym/models",
+      "tasks": [
+        "proteingym_task_b",
+        "proteingym_task_n"
+      ],
+      "description": "Shared MIT-licensed ESM-2 protein language models (35M, 150M, 650M; split into 3 model archives)."
     }
   }
 }

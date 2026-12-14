@@ -22,7 +22,6 @@ from infra.task_launcher import (
     validate_output_path as validate_task_output_path,
 )
 
-from . import manifest as manifest_module
 from . import paths as asset_paths
 
 BUDGET_VARIABLE = "PROTEINGYM_EVAL_TIMEOUT_SECONDS"
@@ -116,19 +115,19 @@ def research(root: Path, argv, runner=run_harbor) -> int:
     args = parser.parse_args(argv)
     if version("harbor") != HARBOR_VERSION:
         raise SystemExit(f"This task requires Harbor {HARBOR_VERSION}")
-    scope = manifest_module.load(root / "manifest.json")["scope"]["version"]
-    set_assets = asset_paths.set_root(root.name, scope)
-    if not (set_assets / "research").is_dir():
+    resolution = resolve_agent(args)
+    agent = resolution.config
+    env = dict(current_environment())
+    set_assets = asset_paths.set_root(root.name, env.get(asset_paths.ASSET_ENV))
+    if not asset_paths.research_dir(set_assets).is_dir():
         # The environment adapter rejects a missing or changed asset tree when it starts; say so
         # here too, because the hint is more useful before Harbor begins building images.
         print(
             f"warning: prepared assets are missing under {set_assets}; "
-            f"run tasks/{root.name}/prepare_assets.py before a real trial",
+            f"run scripts/fetch_assets.py --tasks proteingym or tasks/{root.name}/prepare_assets.py "
+            "before a real trial",
             file=sys.stderr,
         )
-    resolution = resolve_agent(args)
-    agent = resolution.config
-    env = dict(current_environment())
     if args.dry_run and agent.get("model_api_key_name"):
         env.setdefault(agent["model_api_key_name"], "dry-run-placeholder")
     env = launch_environment(root, env)

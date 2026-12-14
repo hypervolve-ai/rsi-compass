@@ -30,12 +30,22 @@ binding and enzymatic-activity assays, with no protein and no homologous sequenc
 Previously named `proteingym_set1`. This rename keeps task version 0.3.0, the frozen manifest,
 assays, splits, budgets and scoring unchanged. Existing runs under `jobs/proteingym_set1/` stay
 in place; use this task's new `regrade.py` or `audit.py` entry point with the original trial path.
-Prepared assets continue to use `proteingym_set1/0.3.0/` so existing caches remain reusable.
+Prepared assets use the unified `set1/{assets,provenance}/` layout matching
+`/hypervolve/share/tasks/proteingym`.
 
 ## Prepare and run
 
-Everything is downloaded from public URLs at pinned revisions and checked against recorded digests.
-Nothing large is committed to Git.
+Option 1 (fastest, single Hugging Face repo): fetch the pre-built, SHA-256-locked ESM-2 models and
+0.3.0 splits from `hypervolve-ai/rsi-compass-assets`, then load `PROTEINGYM_ASSETS`:
+
+```bash
+uv sync --group dev
+uv run python scripts/fetch_assets.py --tasks proteingym --verify
+source ~/.cache/rsi-compass/assets/env/proteingym_task_b.sh
+```
+
+Option 2 (from scratch): everything is downloaded from public upstream URLs at pinned revisions and
+checked against recorded digests. Nothing large is committed to Git.
 
 ```bash
 uv sync --group dev
@@ -46,10 +56,12 @@ uv run python tasks/proteingym_task_b/run.py \
 ```
 
 `prepare_assets.py` needs roughly 5 GB: 1.2 GB of upstream archives, 3.3 GB of model weights and
-about 0.4 GB of prepared splits. It writes to `~/.cache/rsi-compass/proteingym/v1` unless
+about 0.4 GB of prepared splits. It writes to `~/.cache/rsi-compass/assets/tasks/proteingym` unless
 `$PROTEINGYM_ASSETS` says otherwise, re-uses anything already downloaded, and refuses any file whose
-digest does not match. Prepared splits live in `proteingym_set1/0.3.0/` under that root.
-`--verify-only` checks the file digests and the frozen manifest identity.
+digest does not match. Prepared splits live in `set1/assets/` with `set1/provenance/inventory.json`
+under that root (the same layout as `/hypervolve/share/tasks/proteingym`, which read/run paths
+auto-fallback to when present on a shared cluster). `--verify-only` checks the file digests and the
+frozen manifest identity.
 
 Formal runs go under `jobs/proteingym_task_b/`; temporary probes go under `.runs/`. `--gpu-devices`
 selects one GPU ID or UUID; Docker chooses when it is omitted. Research agent selection,

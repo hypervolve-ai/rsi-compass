@@ -189,10 +189,11 @@ def test_shared_adapter_still_refuses_allowlist_for_the_other_tasks(tmp_path):
 def test_each_phase_resolves_only_its_own_assets(task, tmp_path, monkeypatch):
     root = tmp_path / "assets"
     monkeypatch.setenv(asset_paths.ASSET_ENV, str(root))
+    set_dir = asset_paths.set_dir_name(task)
     for name in (
         "models",
-        f"{asset_paths.legacy_task_name(task)}/{scope_of(task)}/research",
-        f"{asset_paths.legacy_task_name(task)}/{scope_of(task)}/hidden",
+        f"{set_dir}/assets/research",
+        f"{set_dir}/assets/hidden",
     ):
         (root / name).mkdir(parents=True)
     research = environment_for(task, "environment", tmp_path=tmp_path / "research-trial")
@@ -202,6 +203,32 @@ def test_each_phase_resolves_only_its_own_assets(task, tmp_path, monkeypatch):
     assert research.phase == "research"
     assert verifier.phase == "test"
     assert research.task_name == verifier.task_name == task
+
+
+def test_asset_root_falls_back_to_shared_tree_for_reads_only(tmp_path, monkeypatch):
+    user_cache = tmp_path / "xdg-cache"
+    shared = tmp_path / "shared-proteingym"
+    (shared / "models").mkdir(parents=True)
+    monkeypatch.delenv(asset_paths.ASSET_ENV, raising=False)
+    monkeypatch.setenv("XDG_CACHE_HOME", str(user_cache))
+
+    # Read path auto-falls back to the shared cluster tree when user cache is empty.
+    assert asset_paths.asset_root(shared_root=shared) == shared.resolve()
+    assert (
+        asset_paths.set_root("proteingym_task_b", shared_root=shared) == (shared / "set1").resolve()
+    )
+    # Write path never targets the shared cluster tree.
+    expected_user = (user_cache / "rsi-compass/assets/tasks/proteingym").resolve()
+    assert asset_paths.asset_root(writable=True, shared_root=shared) == expected_user
+
+    # Once user cache is populated, read path prefers it over the shared tree.
+    (expected_user / "models").mkdir(parents=True)
+    assert asset_paths.asset_root(shared_root=shared) == expected_user
+
+    # Explicit env override wins over both.
+    explicit = tmp_path / "explicit"
+    monkeypatch.setenv(asset_paths.ASSET_ENV, str(explicit))
+    assert asset_paths.asset_root(shared_root=shared) == explicit.resolve()
 
 
 @pytest.mark.parametrize("task", TASKS)
@@ -338,10 +365,11 @@ def test_compose_sources_need_no_external_task_tree(task, tmp_path, monkeypatch)
 
     root = tmp_path / "assets"
     monkeypatch.setenv(asset_paths.ASSET_ENV, str(root))
+    set_dir = asset_paths.set_dir_name(task)
     for name in (
         "models",
-        f"{asset_paths.legacy_task_name(task)}/{scope_of(task)}/research",
-        f"{asset_paths.legacy_task_name(task)}/{scope_of(task)}/hidden",
+        f"{set_dir}/assets/research",
+        f"{set_dir}/assets/hidden",
     ):
         (root / name).mkdir(parents=True)
     checked = []
@@ -349,8 +377,7 @@ def test_compose_sources_need_no_external_task_tree(task, tmp_path, monkeypatch)
     monkeypatch.setattr(
         module.asset_tools,
         "verify_inventory",
-        # The scope version names the directory, so record the Set and the version it resolved to.
-        lambda path, digest: checked.append(f"{path.parent.name}/{path.name}:{digest[:8]}"),
+        lambda path, digest: checked.append(f"{path.name}:{digest[:8]}"),
     )
     research = environment_for(task, "environment", tmp_path=tmp_path / "r")
     research._prepare_compose_sources()
@@ -374,10 +401,7 @@ def test_compose_sources_need_no_external_task_tree(task, tmp_path, monkeypatch)
         "HB_TASK_INFERENCE_DIR",
     }
     assert set(verifier._artifact_inputs) == {"/app/work", "/app/output"}
-    expected = (
-        f"{asset_paths.legacy_task_name(task)}/{scope_of(task)}:"
-        f"{manifest_module.digest(manifest_of(task))[:8]}"
-    )
+    expected = f"{set_dir}:{manifest_module.digest(manifest_of(task))[:8]}"
     assert checked == ["models", expected, "models", expected]
 
 

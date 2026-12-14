@@ -7,9 +7,10 @@ context.
     <root>/
       downloads/                       raw pinned upstream files, digest-checked (mounted nowhere)
       models/<model>/                  open protein language models, read-only in both phases
-      <task>/research/                 visible training split and anonymised assay metadata
-      <task>/hidden/                   hidden features and labels, mounted only in the verifier
-      <task>/inventory.json            digests of every produced file
+      set{1,2}/assets/research/        visible training split and anonymised assay metadata
+      set{1,2}/assets/hidden/          hidden features and labels, mounted only in the verifier
+      set{1,2}/assets/inputs/          label-free hidden inputs (mirrors assets/hidden/)
+      set{1,2}/provenance/inventory.json  digests of every produced file
 
 Every download is verified against the digest in `sources.py` before it is used, and the produced
 split files are digested into `inventory.json` so a trial can detect drift without re-downloading.
@@ -212,9 +213,10 @@ def build_set(
         ignore_index=True,
     )
     destination = Path(destination)
-    research = destination / "research"
-    hidden = destination / "hidden"
-    for directory in (research, hidden):
+    research = paths.research_dir(destination)
+    hidden = paths.hidden_dir(destination)
+    inputs = paths.inputs_dir(destination)
+    for directory in (research, hidden, inputs):
         if directory.exists():
             shutil.rmtree(directory)
         directory.mkdir(parents=True)
@@ -265,7 +267,9 @@ def build_set(
     test_table.insert(0, "row_id", range(1, len(test_table) + 1))
 
     train_table[RESEARCH_COLUMNS].to_parquet(research / "train.parquet", index=False)
-    test_table[HIDDEN_FEATURE_COLUMNS].to_parquet(hidden / "hidden_inputs.parquet", index=False)
+    hidden_inputs_path = hidden / "hidden_inputs.parquet"
+    test_table[HIDDEN_FEATURE_COLUMNS].to_parquet(hidden_inputs_path, index=False)
+    shutil.copyfile(hidden_inputs_path, inputs / "hidden_inputs.parquet")
     test_table[HIDDEN_LABEL_COLUMNS].to_parquet(hidden / "hidden_labels.parquet", index=False)
     (research / "assays.json").write_text(
         json.dumps(
@@ -293,6 +297,7 @@ def write_inventory(destination: Path, manifest_sha256: str) -> dict:
     happens to sit at the expected path.
     """
     destination = Path(destination)
+    assets_dir = destination / "assets"
     inventory = {
         "manifest_sha256": manifest_sha256,
         "files": {
@@ -300,18 +305,20 @@ def write_inventory(destination: Path, manifest_sha256: str) -> dict:
                 "sha256": file_digest(path),
                 "bytes": path.stat().st_size,
             }
-            for path in sorted(destination.rglob("*"))
-            if path.is_file() and path.name != "inventory.json"
+            for path in sorted(assets_dir.rglob("*"))
+            if path.is_file()
         },
     }
-    (destination / "inventory.json").write_text(json.dumps(inventory, indent=2) + "\n")
+    inv_file = paths.inventory_path(destination)
+    inv_file.parent.mkdir(parents=True, exist_ok=True)
+    inv_file.write_text(json.dumps(inventory, indent=2) + "\n")
     return inventory
 
 
 def verify_inventory(destination: Path, manifest_sha256: str | None = None) -> None:
     """Re-check a prepared Set against its own inventory and the manifest that produced it."""
     destination = Path(destination)
-    inventory = json.loads((destination / "inventory.json").read_text())
+    inventory = json.loads(paths.inventory_path(destination).read_text())
     recorded = inventory.get("manifest_sha256")
     if manifest_sha256 is not None and recorded != manifest_sha256:
         raise ValueError(
@@ -357,18 +364,25 @@ def main(root: Path, argv=None, *, description: str | None = None) -> int:
     arguments = parser.parse_args(argv)
 
     manifest = manifest_module.load(root / "manifest.json")
-    asset_base = paths.asset_root(arguments.assets)
-    destination = paths.set_root(root.name, manifest["scope"]["version"], arguments.assets)
     progress = (
         (lambda *_: None) if arguments.quiet else (lambda message: print(message, flush=True))
     )
 
     if arguments.verify_only:
+        asset_base = paths.asset_root(arguments.assets)
+        destination = paths.set_root(root.name, arguments.assets)
         verify_models(asset_base)
         verify_inventory(destination, manifest_module.digest(manifest))
         print(f"OK {root.name}: prepared assets match their digests ({destination})")
         return 0
 
+    asset_base = paths.asset_root(arguments.assets, writable=True)
+    if asset_base == paths.SHARED_ASSET_ROOT.resolve():
+        raise ValueError(
+            f"Refusing to write into read-only shared asset tree: {asset_base}. "
+            "Pass --verify-only or specify a writable --assets directory."
+        )
+    destination = paths.set_root(root.name, asset_base, writable=True)
     asset_base.mkdir(parents=True, exist_ok=True)
     downloads = prepare_downloads(asset_base, progress=progress)
     if not arguments.skip_models:
@@ -380,6 +394,10 @@ def main(root: Path, argv=None, *, description: str | None = None) -> int:
         downloads["folds"],
         destination,
         progress=progress,
+    )
+    shutil.copyfile(root / "manifest.json", destination / "provenance" / "manifest.json")
+    shutil.copyfile(
+        root / "UPSTREAM_LICENSE.txt", destination / "provenance" / "UPSTREAM_LICENSE.txt"
     )
     totals = manifest["totals"]
     print(
