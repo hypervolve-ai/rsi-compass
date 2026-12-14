@@ -111,19 +111,11 @@
     },
     "instruction.md": {
       "sha256": "e33806ff7ec67aad499033f72d22f3f3e70851071c14bef33c9d93c210d86420",
-      "source": "Generated from locked task templates and budgets."
+      "source": "Published English research instruction for task version 0.2.0."
     },
     "task.toml": {
       "sha256": "68186236f01e1cf690a2d8553b8d4dbc18c3fb7602b6bddfe96a2c56ed8d24b3",
-      "source": "Generated from locked task templates and budgets."
-    },
-    "authoring/instruction.template.md": {
-      "sha256": "fbc70314ce9e6e6464f38fd0151fdcf950be2831c0f7247cf534fc6a10fb2f1f",
-      "source": "0.2.0: locked English instruction template."
-    },
-    "authoring/task.template.toml": {
-      "sha256": "716b69268569c37f1e4ecaa6b1990921f7925e1f753cb84fb318bc8cdc53ef9f",
-      "source": "Task-owned Harbor-native template."
+      "source": "Harbor task definition and resource budgets for version 0.2.0."
     }
   },
   "adaptation": "Published task tree valen_0p8b_v15_training_recipe starting from Valen-Decision-1.5-0.8B with randomly initialized mixer decision head and grounding head over a 40,000-record v15 mixed training pool, three public validation boards (including RefCOCO), five hidden boards, and two_block_mean reward. Scores are not comparable with hypervolve/jev-rsi-task-b. Original evaluator, checkpoint gate, and audit policy are preserved; local GPU execution, phase visibility, and Harbor artifact handoff are adapted. Budget cells are {1h, 6h} (default 6h) on 1 GPU with 3h/6h scoring."

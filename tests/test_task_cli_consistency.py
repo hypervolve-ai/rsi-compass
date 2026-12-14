@@ -90,7 +90,6 @@ def test_jev_new_regrade_keeps_its_budget_selection(hours, monkeypatch):
     [
         "post_training_task_b",
         "post_training_task_n",
-        "jev_rsi_task_b",
         "dualbrain_harness_task_n",
         "dualbrain_harness_task_b",
     ],
@@ -109,10 +108,6 @@ def test_generate_check_is_readonly_even_when_stale(task, generated_file, tmp_pa
     target = tmp_path / task
     shutil.copytree(source, target, ignore=shutil.ignore_patterns("__pycache__"))
     monkeypatch.setattr(module, "ROOT", target)
-    if task == "jev_rsi_task_b":
-        monkeypatch.setattr(
-            module, "verify_sources", lambda *a: pytest.fail("Local check read external inputs")
-        )
 
     def check():
         return module.main(["generate", "--check"])
@@ -164,18 +159,21 @@ def test_gpu_selection_rejects_ambiguous_devices(selection):
         gpu_devices(selection, {1, 2})
 
 
-def test_jev_instruction_preserves_published_objective_and_scoring_wording():
-    from tasks.jev_rsi_task_b.manage import instruction
+@pytest.mark.parametrize("task", ["jev_rsi_task_b", "jev_rsi_task_n"])
+@pytest.mark.parametrize("filename", ["instruction.md", "task.toml"])
+def test_jev_validation_detects_changes_to_published_files(task, filename, tmp_path):
+    from infra.validate_tasks import validate
 
-    text = instruction()
-    source = (ROOT / "tasks/jev_rsi_task_b/authoring/instruction.template.md").read_text()
-    for heading in ("Goal", "How Scoring Works"):
-        marker = f"## {heading}\n"
-        expected = source.split(marker, 1)[1].split("\n## ", 1)[0]
-        assert text.split(marker, 1)[1].split("\n## ", 1)[0] == expected
-    # The validation table must also retain the original reward framing.
-    start, end = "- **Public validation sets**", "- **Validation evaluator**"
-    assert text.split(start, 1)[1].split(end, 1)[0] == source.split(start, 1)[1].split(end, 1)[0]
+    target = tmp_path / task
+    shutil.copytree(ROOT / "tasks" / task, target)
+    validate(target)
+    file = target / filename
+    # A trailing newline keeps both file formats valid but changes the published bytes.
+    changed = file.read_bytes() + b"\n"
+    file.write_bytes(changed)
+    with pytest.raises(ValueError, match="Upstream asset changed"):
+        validate(target)
+    assert file.read_bytes() == changed
 
 
 @pytest.mark.parametrize(

@@ -15,7 +15,7 @@ The research agent's model, harness, and installation method are run-time choice
 
 ```mermaid
 flowchart LR
-    U["Operator config and arguments"] --> T["Per-task run / manage / regrade / audit"]
+    U["Operator config and arguments"] --> T["Per-task run / regrade / audit"]
     T --> I["infra shared execution mechanisms"]
     T --> P["Task definitions, provenance records, and policies"]
     I --> H["Harbor / Docker / judge processes"]
@@ -69,7 +69,7 @@ When a new task does not satisfy these conventions, extend the interface explici
 
 ## 3. Current Integration Status of the Six Asset-Backed Tasks
 
-All six tasks reuse the shared launcher, source management, and environment base class while maintaining their own `run.py`, `manage.py`, and `audit.py`.
+All six tasks reuse the shared launcher, source management, and environment base class while maintaining their own `run.py` and `audit.py`. Tasks with authoring templates also provide `manage.py`.
 All six tasks provide task-owned standalone regrade and failure-recovery entry points.
 
 | Task                                                                       | Standalone Regrade & Failure Recovery                            | Post-Research Audit Handoff                                         | Audit and Aggregation Rules                                                                                                                                                      |
@@ -87,7 +87,7 @@ Clean launcher exit, reward generation, audit completeness, and aggregation elig
 
 ### 3.1 Family-Shared Host Modules and Interface Ownership
 
-Each task pair keeps task-owned entry points (`run.py`, `environment.py`, `regrade.py`, `audit.py`, `manage.py`, and for PTB `configuration.py` / `instructions.py`) without importing its sibling task. Shared host implementations for paired tasks live under `tasks/post_training_common/` and `tasks/jev_rsi_common/` (matching `proteingym_common/` and `terminus2opt_common/`), with authoring generators isolated in `authoring.py` so runtime entry points never load authoring code.
+Each task owns its `run.py`, `environment.py`, `regrade.py` and `audit.py` entry points. The two tasks in a pair share host code through `tasks/<family>_common/` without importing each other. PTB keeps its generators separate from runtime imports. For JEV, the checked-in `instruction.md` and `task.toml` are the source of truth for the prompt and budgets. Both files are pinned in `provenance.json`.
 
 - The single-GPU `gpu_device` option is declared by each task's `PTBOptions`; the shared environment uses Harbor's `DockerOptions` directly.
 - JEV declares its own multi-GPU options and handles subsetting from 8-GPU research to 4-GPU scoring during recovery in the original Compose order rather than inferring devices from `nvidia-smi` ordering.
