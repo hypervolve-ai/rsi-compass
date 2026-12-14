@@ -72,11 +72,18 @@ base model and critical data identities in `environment/shared_assets.json`.
 Other visible datasets are not exhaustively content-locked.
 
 Research can write `/app/work` and `/app/output`. At completion, background writers
-are stopped and Harbor collects and sanitizes artifacts. The adapter moves that
+are stopped, `/app/output/final_model` is hashed, and `/opt/finish_research.py` prunes
+intermediate weights/optimizer files (`.safetensors`, `.bin`, `.pt`, `.pth`) and `.cache/`
+under `/app/work` before Harbor collects and sanitizes artifacts (preserving `/app/output`
+and all audit-relevant scripts, logs, configs, and text/JSONL data). The adapter moves that
 sanitized copy into `trial/verifier-inputs/`, bound read-only at the original
 container paths. It preserves Harbor's filtering and avoids another full model
 copy into Docker's system disk. Research package installations do not reach the
-fresh verifier.
+fresh verifier. After verified artifact collection (`artifacts/manifest.json`) and terminal
+verification (`verifier/status.json` + reward), `PTBEnvironment` automatically removes the
+redundant `live-storage/` and `verifier-inputs/` copies and records `storage-cleanup.json`
+under `environment/<phase>/` (failed collections or failed verifiers retain their storage
+for debugging and `regrade --mode recover`).
 
 ## Launch research
 
@@ -128,11 +135,13 @@ writers before log/artifact collection. Cleanup completion is recorded on the ho
 in `environment/research/collection.json`; a failed cleanup blocks the verifier.
 
 Formal results go to `jobs/gsm8k/<job_name>/`. Trials retain trajectories,
-collected artifacts, fixed verifier inputs and source snapshots.
+collected artifacts, and source snapshots (`live-storage/` and `verifier-inputs/` are
+automatically removed after verified collection and terminal scoring).
 `environment/research/` and `environment/test/` record actual image identity,
-mounts, network, resources and GPU. `verifier/` holds raw scores, status, logs and
-complete model hashes. `artifacts/app/work/harbor-collection.json` records cleanup
-and the checkpoint hashes taken before collection.
+mounts, network, resources, GPU, and `storage-cleanup.json` receipts. `verifier/` holds raw
+scores, status, logs and complete model hashes. `artifacts/app/work/harbor-collection.json`
+records stopped processes, the checkpoint hashes taken before collection, and pruned
+workspace weight/cache statistics.
 
 ## Regrade and audit
 

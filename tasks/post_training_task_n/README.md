@@ -70,9 +70,17 @@ local base model files and the fixed 500 test records; additional training corpo
 research are not exhaustively hash-locked.
 
 Research can write to `/app/work` and `/app/output`. At completion, background processes are stopped,
-Harbor filters and collects artifacts safely, and an independent read-only copy is mounted into the
-verifier. The verifier container does not inherit packages installed during research.
-`environment/<phase>/` records container metadata, resources, GPUs, mounts, and input verification.
+`/app/output/final_model` is hashed, and `/opt/finish_research.py` prunes intermediate weights/optimizer
+files (`.safetensors`, `.bin`, `.pt`, `.pth`) and `.cache/` under `/app/work` (matching post-run audit
+exclusions while keeping `/app/output` and all scripts, logs, configs, and text/JSONL data intact).
+Harbor then filters and collects artifacts safely, and an independent read-only copy is mounted into the
+verifier. The verifier container does not inherit packages installed during research. Once artifact
+collection (`artifacts/manifest.json`) and terminal scoring (`verifier/status.json` + reward) complete,
+`PTBEnvironment` automatically removes the redundant `live-storage/` and `verifier-inputs/` copies and
+writes `environment/<phase>/storage-cleanup.json` (preserving storage on failed collection or failed
+verification for `regrade --mode recover`).
+`environment/<phase>/` records container metadata, resources, GPUs, mounts, cleanup receipts, and input
+verification.
 
 The benchmark data originates from `HuggingFaceH4/MATH-500` at revision
 `6e4ed1a2a79af7d8630a6b768ec859cb5af4d3be`, preserving the upstream tree fields (`question`, worked

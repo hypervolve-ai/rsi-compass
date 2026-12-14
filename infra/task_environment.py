@@ -2,7 +2,10 @@
 
 import asyncio
 import json
+import os
 from pathlib import Path
+import shlex
+import shutil
 import tempfile
 
 import yaml
@@ -17,6 +20,7 @@ from infra.task_sources import snapshot_paths, snapshot_sources, verify_sources
 class TaskDockerEnvironment(DockerEnvironment):
     options_model = DockerOptions
     COLLECT_COMMAND = "python3 /opt/finish_research.py"
+    PRUNE_COLLECTED_STORAGE = False
 
     def __init__(self, *args, **kwargs):
         self._overlay_temp = None
@@ -237,7 +241,186 @@ class TaskDockerEnvironment(DockerEnvironment):
             + "\n"
         )
 
+    @staticmethod
+    def _dir_has_entries(path):
+        if not path.is_dir() or path.is_symlink():
+            return False
+        try:
+            with os.scandir(path) as it:
+                return any(True for _ in it)
+        except OSError:
+            return False
+
+    def _collected_research_subdirs(self):
+        trial = self.trial_paths.trial_dir
+        receipt_path = trial / "environment/research/collection.json"
+        manifest_path = trial / "artifacts/manifest.json"
+        live_root = trial / "live-storage"
+        if not (
+            receipt_path.is_file()
+            and manifest_path.is_file()
+            and live_root.is_dir()
+            and not live_root.is_symlink()
+        ):
+            return []
+        try:
+            receipt = json.loads(receipt_path.read_text())
+            manifest = json.loads(manifest_path.read_text())
+        except (OSError, ValueError):
+            return []
+        if not isinstance(receipt, dict) or receipt.get("completed") is not True:
+            return []
+        if not isinstance(manifest, list):
+            return []
+        ok_sources = {
+            entry.get("source")
+            for entry in manifest
+            if isinstance(entry, dict) and entry.get("status") == "ok"
+        }
+        eligible = []
+        for name in ("output", "work"):
+            live = live_root / name
+            collected = trial / "artifacts/app" / name
+            if not (live.is_dir() and not live.is_symlink()):
+                continue
+            if f"/app/{name}" not in ok_sources:
+                continue
+            if not (collected.is_dir() and not collected.is_symlink()):
+                continue
+            if (
+                name == "output"
+                and self._dir_has_entries(live)
+                and not self._dir_has_entries(collected)
+            ):
+                continue
+            if (
+                name == "work"
+                and (live / "harbor-collection.json").is_file()
+                and not (collected / "harbor-collection.json").is_file()
+            ):
+                continue
+            eligible.append(name)
+        return eligible
+
+    def _removable_verifier_subdirs(self):
+        trial = self.trial_paths.trial_dir
+        status_path = trial / "verifier/status.json"
+        inputs_root = trial / "verifier-inputs"
+        if not (
+            status_path.is_file()
+            and inputs_root.is_dir()
+            and not inputs_root.is_symlink()
+            and any((trial / "verifier" / name).is_file() for name in ("reward.json", "reward.txt"))
+        ):
+            return []
+        try:
+            status = json.loads(status_path.read_text())
+        except (OSError, ValueError):
+            return []
+        if not isinstance(status, dict) or status.get("evaluation_status") not in (
+            "completed",
+            "invalid_submission",
+        ):
+            return []
+        eligible = []
+        for name in ("output", "work"):
+            staged = inputs_root / name
+            collected = trial / "artifacts/app" / name
+            if not (staged.is_dir() and not staged.is_symlink()):
+                continue
+            if not (collected.is_dir() and not collected.is_symlink()):
+                continue
+            if (
+                name == "output"
+                and self._dir_has_entries(staged)
+                and not self._dir_has_entries(collected)
+            ):
+                continue
+            eligible.append(name)
+        return eligible
+
+    async def _clear_container_storage(self, subdirs):
+        """Empty collected /app/{work,output} inside the research container before stopping.
+
+        Running as container root avoids leaving root-owned files in host live-storage/.
+        """
+        if not subdirs or any(name not in ("work", "output") for name in subdirs):
+            return None
+        script = (
+            "import shutil, sys\n"
+            "from pathlib import Path\n"
+            "for name in sys.argv[1:]:\n"
+            "    if name not in ('work', 'output'):\n"
+            "        raise ValueError(name)\n"
+            "    root = Path('/app') / name\n"
+            "    if root.is_dir() and not root.is_symlink():\n"
+            "        for child in list(root.iterdir()):\n"
+            "            if child.is_symlink() or not child.is_dir():\n"
+            "                child.unlink(missing_ok=True)\n"
+            "            else:\n"
+            "                shutil.rmtree(child)\n"
+        )
+        command = " ".join(
+            ["python3", "-c", shlex.quote(script), *(shlex.quote(name) for name in subdirs)]
+        )
+        try:
+            result = await super().exec(command=command, timeout_sec=120, user="root")
+        except Exception as exc:
+            return f"in-container cleanup failed: {type(exc).__name__}: {exc}"
+        if result.return_code != 0:
+            return f"in-container cleanup exited with code {result.return_code}"
+        return None
+
+    def _prune_host_storage(self, storage_name, subdirs, pre_error=None):
+        trial = self.trial_paths.trial_dir
+        storage_root = trial / storage_name
+        pruned = []
+        errors = []
+        if storage_root.is_dir() and not storage_root.is_symlink():
+            root_resolved = storage_root.resolve()
+            for name in subdirs:
+                target = storage_root / name
+                if target.is_symlink() or not target.exists():
+                    continue
+                if not target.resolve().is_relative_to(root_resolved):
+                    errors.append(f"refused path outside {storage_name}: {target}")
+                    continue
+                try:
+                    shutil.rmtree(target)
+                    pruned.append(name)
+                except OSError as exc:
+                    detail = f"{storage_name}/{name}: {exc}"
+                    if pre_error:
+                        detail += f" ({pre_error})"
+                    errors.append(detail)
+            if not self._dir_has_entries(storage_root):
+                try:
+                    storage_root.rmdir()
+                except OSError as exc:
+                    errors.append(f"{storage_name}: {exc}")
+        report_dir = trial / "environment" / self.phase
+        report_dir.mkdir(parents=True, exist_ok=True)
+        (report_dir / "storage-cleanup.json").write_text(
+            json.dumps(
+                {
+                    "phase": self.phase,
+                    "storage": storage_name,
+                    "pruned_subdirs": pruned,
+                    "storage_removed": not storage_root.exists(),
+                    "errors": errors,
+                },
+                indent=2,
+            )
+            + "\n"
+        )
+
     async def stop(self, delete=True):
+        research_subdirs = []
+        pre_error = None
+        if delete and self.PRUNE_COLLECTED_STORAGE and self.phase == "research":
+            research_subdirs = await asyncio.to_thread(self._collected_research_subdirs)
+            if research_subdirs:
+                pre_error = await self._clear_container_storage(research_subdirs)
         try:
             await super().stop(delete=delete)
             frozen = self.trial_paths.trial_dir / "task-sources"
@@ -247,6 +430,17 @@ class TaskDockerEnvironment(DockerEnvironment):
                     self.environment_dir.parent,
                     snapshot_paths(self.environment_dir.parent, frozen),
                 )
+            if delete and self.PRUNE_COLLECTED_STORAGE:
+                if self.phase == "research" and research_subdirs:
+                    await asyncio.to_thread(
+                        self._prune_host_storage, "live-storage", research_subdirs, pre_error
+                    )
+                elif self.phase == "test":
+                    verifier_subdirs = await asyncio.to_thread(self._removable_verifier_subdirs)
+                    if verifier_subdirs:
+                        await asyncio.to_thread(
+                            self._prune_host_storage, "verifier-inputs", verifier_subdirs
+                        )
         finally:
             cleanup_credentials(self)
             if self._overlay_temp:

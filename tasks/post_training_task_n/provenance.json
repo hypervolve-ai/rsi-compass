@@ -512,8 +512,8 @@
     },
     "environment/finish_research.py": {
       "source": "RSI-Compass task-owned runtime configuration",
-      "sha256": "43933089aebe07caa63ec00088e776649059ca2c97b997442ac3c9b64caf122f",
-      "adaptations": "Task-owned collection hook shared by all agent choices. Stop and check background writers before hashing; host environment records completion and refuses scoring after failed cleanup."
+      "sha256": "6414e4325d6ea738500a07a1de29cc7b2a18de3b58484d4b55eb36b214900e7e",
+      "adaptations": "Task-owned collection hook shared by all agent choices. Stops and checks background writers, hashes /app/output/final_model, then prunes intermediate weights/optimizers (.safetensors/.bin/.pt/.pth) and .cache under /app/work before Harbor collects artifacts while recording pruned counts and bytes in harbor-collection.json."
     },
     "authoring/instruction.template.md": {
       "source": "Unmodified published root instruction.template.md; identity is also locked in external_sources.tree.inventory.",

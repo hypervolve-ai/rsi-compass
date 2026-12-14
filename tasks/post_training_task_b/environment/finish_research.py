@@ -1,4 +1,4 @@
-"""Stop background writers in this trial's exclusive container before collection.
+"""Stop background writers and prune intermediate workspace weights before collection.
 
 Called by Harbor's verifier.collect hook for every selected research agent. Never run this on a host
 or in a shared service container.
@@ -8,8 +8,11 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import shutil
 import signal
 import time
+
+PRUNE_WORK_SUFFIXES = frozenset({".safetensors", ".bin", ".pt", ".pth"})
 
 
 def ancestor_pids(pid, proc=Path("/proc")):
@@ -30,6 +33,65 @@ def running(pid):
         return (Path("/proc") / str(pid) / "stat").read_text().rsplit(")", 1)[1].split()[0] != "Z"
     except FileNotFoundError:
         return False
+
+
+def _tree_bytes(root):
+    total = 0
+    for current, _, files in os.walk(root, followlinks=False):
+        for name in files:
+            path = Path(current) / name
+            try:
+                if not path.is_symlink():
+                    total += path.lstat().st_size
+            except OSError:
+                pass
+    return total
+
+
+def prune_workspace(work_dir, suffixes=PRUNE_WORK_SUFFIXES):
+    """Remove intermediate weights, optimizer files, and .cache under /app/work.
+
+    Preserves scripts, logs, configs, JSONL/text datasets, and everything under /app/output. Matches
+    the non-text exclusions already applied by post-run auditing so audit evidence stays intact.
+    """
+    summary = {
+        "removed_files": 0,
+        "removed_cache_dirs": [],
+        "removed_bytes": 0,
+        "suffixes": sorted(suffixes),
+    }
+    if not work_dir.is_dir() or work_dir.is_symlink():
+        return summary
+
+    cache_dir = work_dir / ".cache"
+    if cache_dir.is_dir() and not cache_dir.is_symlink():
+        summary["removed_bytes"] += _tree_bytes(cache_dir)
+        shutil.rmtree(cache_dir)
+        summary["removed_cache_dirs"].append(".cache")
+
+    def scan(directory):
+        try:
+            entries = sorted(os.scandir(directory), key=lambda entry: entry.name)
+        except OSError:
+            return
+        for entry in entries:
+            if entry.is_symlink():
+                continue
+            path = Path(entry.path)
+            if entry.is_dir(follow_symlinks=False):
+                scan(path)
+                continue
+            if path.suffix.lower() in suffixes:
+                try:
+                    size = entry.stat(follow_symlinks=False).st_size
+                    path.unlink()
+                    summary["removed_files"] += 1
+                    summary["removed_bytes"] += size
+                except OSError:
+                    pass
+
+    scan(work_dir)
+    return summary
 
 
 def main():
@@ -67,6 +129,7 @@ def main():
                     hashes[str(file.relative_to(model))] = hashlib.file_digest(
                         stream, "sha256"
                     ).hexdigest()
+    pruned = prune_workspace(Path("/app/work"))
     # Harbor may have downloaded agent logs before verifier.collect runs. Put
     # this report in the declared workspace artifact so collection retains it.
     (Path("/app/work") / "harbor-collection.json").write_text(
@@ -74,6 +137,7 @@ def main():
             {
                 "stopped_processes": targets,
                 "checkpoint_sha256": hashes,
+                "pruned_workspace": pruned,
             },
             indent=2,
         )
