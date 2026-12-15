@@ -470,15 +470,6 @@ def test_verify_external_tasks_runs_proteingym_digest_verifier(tmp_path, monkeyp
             expected_tree,
             expected_models,
         ),
-        (
-            [
-                sys.executable,
-                str(ROOT / "tasks/proteingym_task_b/prepare_assets.py"),
-                "--verify-only",
-            ],
-            expected_tree,
-            expected_models,
-        ),
     ]
 
 

@@ -24,9 +24,11 @@ import sys
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT.parents[1]))
 
+from infra.env_config import configured_entry
 from tasks.proteingym_common.assets import main as prepare_main
 
 
+@configured_entry
 def main(argv=None) -> int:
     return prepare_main(ROOT, argv, description=__doc__)
 

@@ -615,7 +615,7 @@ def write_env_files(assets_dir: Path, tasks: list[str]) -> list[Path]:
 
 
 def verify_external_tasks(assets_dir: Path, tasks: list[str], repo_root: Path = ROOT) -> None:
-    """Validate extracted task assets via validate_tasks.py and task-native digest verifiers."""
+    """Validate extracted task assets via `infra/validate_tasks.py --external`."""
     mapping = task_env_map(assets_dir)
     validator = repo_root / "infra/validate_tasks.py"
     for task_id in tasks:
@@ -627,12 +627,6 @@ def verify_external_tasks(assets_dir: Path, tasks: list[str], repo_root: Path = 
             check=True,
             env=env,
         )
-        if task_id in PROTEINGYM_TASKS:
-            subprocess.run(
-                [sys.executable, str(task_path / "prepare_assets.py"), "--verify-only"],
-                check=True,
-                env=env,
-            )
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:

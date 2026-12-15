@@ -64,7 +64,7 @@
     "Objective reward is provisional until all three post-run judges return complete valid coverage; unlike source audit_incomplete, incomplete audits cannot pass.",
     "Audit context selects GLM from the task configuration instead of the shared prompt default Opus model; independent post-run audit budget runs separately from scoring.",
     "Runtime/authoring separation: source inventories live in source-manifests/; manage.py generate renders task.toml and instruction.md from task-owned templates. Runtime code reads native task.toml and source-manifests without authoring files.",
-    "Runtime host path resolution uses infra.asset_paths so fetched HF cache assets (~/.cache/rsi-compass/assets or $HYPERVOLVE_ASSETS) and /hypervolve/share/ are discovered automatically without manual shell sourcing; explicit env overrides keep precedence."
+    "Runtime host path resolution uses infra.asset_paths (including effective_environ for repository .env / --env-file support) so fetched HF cache assets (~/.cache/rsi-compass/assets or $HYPERVOLVE_ASSETS) and /hypervolve/share/ are discovered automatically without manual shell sourcing; explicit env overrides keep precedence."
   ],
   "files": {
     "authoring/instruction.template.md": {
@@ -112,7 +112,7 @@
       "source": "Render task.toml and instruction.md from locked templates, verify file digests, and check public/hidden split disjointness."
     },
     "environment.py": {
-      "sha256": "8583c7fc17ba60c3d29e36b72bc8b63c0a651e5e158f06516f35f6cb54029524",
+      "sha256": "b4a8bfc2684c2e5c30549d5a014d82dcfa23719ce76085ae3249a6ed83d812a1",
       "source": "Frozen source snapshots, separately mounted credentials/runtime with unified local/shared asset discovery, service identity checks, and safe read-only artifact handoff."
     },
     "environment/Dockerfile": {

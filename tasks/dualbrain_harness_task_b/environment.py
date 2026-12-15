@@ -2,13 +2,12 @@
 
 import asyncio
 import json
-import os
 from pathlib import Path
 import subprocess
 import tomllib
 
 from harbor.models.task.config import NetworkMode
-from infra.asset_paths import resolve_asset_path
+from infra.asset_paths import effective_environ, resolve_asset_path
 from infra.env_config import service_credentials
 from infra.task_environment import TaskDockerEnvironment
 
@@ -27,11 +26,12 @@ SERVICE_FIELDS = (
 
 def runtime_path(task=ROOT):
     record = json.loads((task / "provenance.json").read_text())["runtime"]
-    if os.environ.get("RESEARCH_RUNTIME"):
-        return Path(os.environ["RESEARCH_RUNTIME"]).expanduser().resolve()
-    if os.environ.get("RESEARCH_TASK_TREE"):
-        return (Path(os.environ["RESEARCH_TASK_TREE"]).expanduser() / "assets/infer/envs").resolve()
-    return resolve_asset_path(record["default_path"], env_keys=("RESEARCH_RUNTIME",))
+    env = effective_environ()
+    if env.get("RESEARCH_RUNTIME"):
+        return Path(env["RESEARCH_RUNTIME"]).expanduser().resolve()
+    if env.get("RESEARCH_TASK_TREE"):
+        return (Path(env["RESEARCH_TASK_TREE"]).expanduser() / "assets/infer/envs").resolve()
+    return resolve_asset_path(record["default_path"], env_keys=("RESEARCH_RUNTIME",), environ=env)
 
 
 def verify_runtime(task=ROOT, runtime=None):

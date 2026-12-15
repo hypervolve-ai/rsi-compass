@@ -25,7 +25,7 @@ from collections.abc import Mapping
 import os
 from pathlib import Path
 
-from infra.asset_paths import default_assets_dir
+from infra.asset_paths import default_assets_dir, effective_environ
 
 SHARED_MODELS_ENV = "PROTEINGYM_SHARED_MODELS"
 MODELS_DIR = "models"
@@ -82,7 +82,7 @@ def asset_root(
     """Resolve the ProteinGym family root, falling back to the shared cluster tree for reads."""
     if override:
         return Path(override).expanduser().resolve()
-    env = os.environ if environ is None else environ
+    env = effective_environ(environ)
     user_root = default_asset_root(env).resolve()
     if writable or _has_prepared_tree(user_root):
         return user_root
@@ -103,7 +103,7 @@ def models_root(
     """Resolve the shared ESM-2 models directory (`PROTEINGYM_SHARED_MODELS` or `<root>/models`)."""
     if override:
         return (Path(override).expanduser() / MODELS_DIR).resolve()
-    env = os.environ if environ is None else environ
+    env = effective_environ(environ)
     configured_models = env.get(SHARED_MODELS_ENV)
     if configured_models:
         return Path(configured_models).expanduser().resolve()
@@ -134,7 +134,7 @@ def set_root(
     set_dir = set_dir_name(task_name)
     if override:
         return (Path(override).expanduser() / set_dir).resolve()
-    env = os.environ if environ is None else environ
+    env = effective_environ(environ)
     tree_env = task_tree_env(task_name)
     if tree_env and env.get(tree_env):
         return Path(env[tree_env]).expanduser().resolve()
