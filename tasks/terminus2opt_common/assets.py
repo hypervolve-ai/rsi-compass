@@ -11,6 +11,8 @@ from pathlib import Path
 import shutil
 import subprocess
 from typing import Any
+from urllib.error import HTTPError
+from urllib.parse import quote
 from urllib.request import Request, urlopen
 
 from infra.env_config import add_env_argument, current_environment
@@ -31,9 +33,45 @@ HF_API_BASE = "https://huggingface.co/api/datasets"
 HF_RAW_BASE = "https://huggingface.co/datasets"
 
 
+def _hf_endpoints() -> tuple[str, str]:
+    env = current_environment()
+    custom = (env.get("HF_ENDPOINT") or "").strip().rstrip("/")
+    if custom:
+        return f"{custom}/api/datasets", f"{custom}/datasets"
+    return HF_API_BASE, HF_RAW_BASE
+
+
 def _hf_token() -> str:
     env = current_environment()
     return (env.get("HF_TOKEN") or env.get("HUGGING_FACE_HUB_TOKEN") or "").strip()
+
+
+def _gated_access_message(spec: Terminus2OptSpec, *, raw_base: str = HF_RAW_BASE) -> str:
+    repo_url = f"{raw_base}/{spec.upstream_dataset}"
+    return (
+        f"{spec.upstream_dataset} is a gated Hugging Face dataset; "
+        f"accept its terms at {repo_url} and export HF_TOKEN (or pass --from-local <dir> "
+        "or fetch via scripts/fetch_assets.py --tasks terminus2opt)."
+    )
+
+
+def _download_hf_file(
+    spec: Terminus2OptSpec,
+    rev: str,
+    rel_path: str,
+    destination: Path,
+    *,
+    token: str,
+    raw_base: str = HF_RAW_BASE,
+) -> None:
+    quoted_rel = quote(rel_path.lstrip("/"), safe="/")
+    url = f"{raw_base}/{spec.upstream_dataset}/resolve/{quote(rev, safe='')}/{quoted_rel}"
+    try:
+        _download_file(url, destination, token=token)
+    except HTTPError as exc:
+        if exc.code in (401, 403):
+            raise RuntimeError(_gated_access_message(spec, raw_base=raw_base)) from exc
+        raise
 
 
 def _download_file(url: str, destination: Path, *, token: str = "") -> None:
@@ -147,20 +185,16 @@ def _prepare_bmb_from_hf(
     spec: Terminus2OptSpec, manifest: dict[str, Any], dest_root: Path
 ) -> dict[str, str]:
     """Download only the 33 screened BMB-B1-Fast40 cases from the pinned HF revision."""
+    _, raw_base = _hf_endpoints()
     token = _hf_token()
     if spec.upstream_gated and not token:
-        raise ValueError(
-            f"{spec.upstream_dataset} is a gated Hugging Face dataset; "
-            "accept its terms and export HF_TOKEN (or pass --from-local <dir> "
-            "or fetch via scripts/fetch_assets.py --tasks terminus2opt)."
-        )
+        raise ValueError(_gated_access_message(spec, raw_base=raw_base))
     splits = manifest_splits(manifest)
     rev = spec.upstream_revision
     downloads = dest_root / "downloads"
     problems_path = downloads / "problems.csv"
     if not problems_path.is_file():
-        url = f"{HF_RAW_BASE}/{spec.upstream_dataset}/resolve/{rev}/problems.csv"
-        _download_file(url, problems_path, token=token)
+        _download_hf_file(spec, rev, "problems.csv", problems_path, token=token, raw_base=raw_base)
 
     all_cases = splits["development"] + splits["validation"]
 
@@ -168,8 +202,7 @@ def _prepare_bmb_from_hf(
         target = downloads / "data" / f"{cid}.zip"
         if target.is_file():
             return
-        url = f"{HF_RAW_BASE}/{spec.upstream_dataset}/resolve/{rev}/data/{cid}.zip"
-        _download_file(url, target, token=token)
+        _download_hf_file(spec, rev, f"data/{cid}.zip", target, token=token, raw_base=raw_base)
 
     with ThreadPoolExecutor(max_workers=4) as pool:
         futs = [pool.submit(_fetch_one, cid) for cid in all_cases]
@@ -232,8 +265,16 @@ def _prepare_da_from_local(
     return digests
 
 
-def _hf_list_tree(repo: str, rev: str, subpath: str, token: str) -> list[dict[str, Any]]:
-    url = f"{HF_API_BASE}/{repo}/tree/{rev}/{subpath}?recursive=true"
+def _hf_list_tree(
+    repo: str,
+    rev: str,
+    subpath: str,
+    token: str,
+    *,
+    api_base: str = HF_API_BASE,
+) -> list[dict[str, Any]]:
+    quoted_subpath = quote(subpath.lstrip("/"), safe="/")
+    url = f"{api_base}/{repo}/tree/{quote(rev, safe='')}/{quoted_subpath}?recursive=true"
     headers = {"User-Agent": "rsi-compass-terminus2opt/1.0"}
     if token:
         headers["Authorization"] = f"Bearer {token}"
@@ -245,13 +286,10 @@ def _prepare_da_from_hf(
     spec: Terminus2OptSpec, manifest: dict[str, Any], dest_root: Path
 ) -> dict[str, str]:
     """Download only the 32 BiomniBench-DA cases from the pinned Hugging Face revision."""
+    api_base, raw_base = _hf_endpoints()
     token = _hf_token()
     if spec.upstream_gated and not token:
-        raise ValueError(
-            f"{spec.upstream_dataset} is a gated Hugging Face dataset; "
-            "accept its terms and export HF_TOKEN (or pass --from-local <dir> "
-            "or fetch via scripts/fetch_assets.py --tasks terminus2opt)."
-        )
+        raise ValueError(_gated_access_message(spec, raw_base=raw_base))
     splits = manifest_splits(manifest)
     rev = spec.upstream_revision
     downloads = dest_root / "downloads" / "tasks"
@@ -259,13 +297,33 @@ def _prepare_da_from_hf(
 
     files_to_fetch: list[tuple[str, Path]] = []
     for cid in all_cases:
-        entries = _hf_list_tree(spec.upstream_dataset, rev, f"tasks/{cid}", token)
+        prefix = cid
+        try:
+            entries = _hf_list_tree(spec.upstream_dataset, rev, prefix, token, api_base=api_base)
+        except HTTPError as exc:
+            if exc.code in (401, 403):
+                raise RuntimeError(_gated_access_message(spec, raw_base=raw_base)) from exc
+            if exc.code == 404:
+                # Compatibility fallback if a mirror places case folders under tasks/<cid>.
+                prefix = f"tasks/{cid}"
+                try:
+                    entries = _hf_list_tree(
+                        spec.upstream_dataset, rev, prefix, token, api_base=api_base
+                    )
+                except HTTPError as fallback_exc:
+                    if fallback_exc.code in (401, 403):
+                        raise RuntimeError(
+                            _gated_access_message(spec, raw_base=raw_base)
+                        ) from fallback_exc
+                    raise
+            else:
+                raise
         for entry in entries:
             if entry.get("type") != "file":
                 continue
             rel = entry["path"]
             # Only fetch instruction.md, tests/rubric.txt, and environment/data/**.
-            sub = rel.removeprefix(f"tasks/{cid}/")
+            sub = rel.removeprefix(f"{prefix}/")
             if sub in ("instruction.md", "tests/rubric.txt") or sub.startswith("environment/data/"):
                 dst = downloads / cid / sub
                 if not dst.is_file():
@@ -273,8 +331,7 @@ def _prepare_da_from_hf(
 
     def _fetch(item: tuple[str, Path]) -> None:
         rel, dst = item
-        url = f"{HF_RAW_BASE}/{spec.upstream_dataset}/resolve/{rev}/{rel}"
-        _download_file(url, dst, token=token)
+        _download_hf_file(spec, rev, rel, dst, token=token, raw_base=raw_base)
 
     with ThreadPoolExecutor(max_workers=8) as pool:
         futs = [pool.submit(_fetch, item) for item in files_to_fetch]
