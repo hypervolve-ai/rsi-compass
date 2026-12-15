@@ -116,13 +116,11 @@ def test_all_eight_asset_backed_tasks_auto_discover_fetched_cache_without_source
     # Clear every task-specific override so discovery must be 100% automatic.
     for key in (
         "HYPERVOLVE_ASSETS",
-        "PTB_TASK_TREE",
         "PTB_TASK_B_TREE",
         "PTB_TASK_N_TREE",
         "PTB_EVAL_TOOLS",
         "PTB_SHARED_MODELS",
         "PTB_SHARED_DATASETS",
-        "JEV_TASK_TREE",
         "JEV_TASK_B_TREE",
         "JEV_TASK_N_TREE",
         "JEV_TRAIN_ENV",

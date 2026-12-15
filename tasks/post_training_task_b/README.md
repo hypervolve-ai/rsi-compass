@@ -57,7 +57,7 @@ placement, isolated testing, or recovery):
 
 | Host variable         | Default directory                                                    | Container view                                                                                       |
 | --------------------- | -------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `PTB_TASK_TREE`       | `/hypervolve/share/tasks/posttrainbench/gsm8k/Qwen__Qwen3-1.7B-Base` | Research: `/opt/task-tree/assets/infer`; verifier additionally gets `assets/eval` and `eval_scripts` |
+| `PTB_TASK_B_TREE`     | `/hypervolve/share/tasks/posttrainbench/gsm8k/Qwen__Qwen3-1.7B-Base` | Research: `/opt/task-tree/assets/infer`; verifier additionally gets `assets/eval` and `eval_scripts` |
 | `PTB_EVAL_TOOLS`      | `/hypervolve/share/tasks/_eval_tools`                                | Verifier only: `/opt/eval-tools`                                                                     |
 | `PTB_SHARED_MODELS`   | `/hypervolve/share/data-refactor/models`                             | Same container path, entire root read-only in both phases                                            |
 | `PTB_SHARED_DATASETS` | `/hypervolve/share/data-refactor/hf/datasets`                        | Same container path, entire root read-only in both phases                                            |
@@ -69,7 +69,9 @@ The adapter verifies sources and supplies per-trial `HB_TASK_SOURCE_*`, `HB_TASK
 by the caller. Missing prepared paths make Compose fail rather than use an unfrozen published tree.
 
 Task sources are checked file by file, including hidden files and directory
-layout. Missing or extra files, content drift and symlinks fail verification.
+layout (`__pycache__` bytecode directories are excluded because they depend on
+the importing interpreter). Missing or extra files, content drift and symlinks
+fail verification.
 Each trial keeps an independent `task-sources/` snapshot shared by both phases
 and audits. Large models and datasets are mounted directly; startup checks the
 base model and critical data identities in `environment/shared_assets.json`.

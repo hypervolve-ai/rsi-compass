@@ -26,8 +26,9 @@ results live in [Terminus2OPT overview & results](../terminus2opt_common/README.
 ## Prepare and run
 
 No benchmark instructions, rubrics, or tabular datasets are committed to Git. `prepare_assets.py`
-downloads only the 32 roster cases from `phylobio/BiomniBench-DA` on Hugging Face (or ingests an
-existing local mirror via `--from-local`) into
+downloads only the 32 roster cases from `phylobio/BiomniBench-DA` on Hugging Face (gated — requires
+accepting the upstream Hugging Face dataset terms and setting `HF_TOKEN`) or ingests an existing
+local mirror via `--from-local` into
 `~/.cache/rsi-compass/assets/tasks/Terminus2OPT/biomnibench_da_n1` (or `$HYPERVOLVE_ASSETS` /
 `$TERMINUS2OPT_TASK_N_ASSETS`), verifies every rubric SHA-256 against `manifest.json`, and builds
 the local public Ubuntu 24.04 + Python 3.12 + R 4.3 target Docker image. On shared clusters with
@@ -43,6 +44,7 @@ uv run python scripts/fetch_assets.py --tasks terminus2opt_task_n --verify
 docker build -t hypervolve-terminus2opt-task-n-target:v1 tasks/terminus2opt_task_n/target
 
 # 1b. Or prepare directly from upstream Hugging Face and build the target image:
+export HF_TOKEN=...
 uv run python tasks/terminus2opt_task_n/prepare_assets.py
 # Or ingest & verify from an existing local mirror / task tree:
 # uv run python tasks/terminus2opt_task_n/prepare_assets.py --from-local /path/to/local/biomnibench-da

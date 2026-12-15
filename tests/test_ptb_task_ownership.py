@@ -79,7 +79,13 @@ def test_task_environment_loads_its_own_sources_and_phase(task, phase, tmp_path,
         "_prepare_compose_sources",
         lambda self: self._compose_sources.update(frozen),
     )
-    for key in ("PTB_TASK_TREE", "PTB_EVAL_TOOLS", "PTB_SHARED_MODELS", "PTB_SHARED_DATASETS"):
+    for key in (
+        "PTB_TASK_B_TREE",
+        "PTB_TASK_N_TREE",
+        "PTB_EVAL_TOOLS",
+        "PTB_SHARED_MODELS",
+        "PTB_SHARED_DATASETS",
+    ):
         monkeypatch.delenv(key, raising=False)
     env = EnvironmentFactory.create_environment_from_import_path(
         current_path,
@@ -129,3 +135,25 @@ def test_ptb_preset_uses_common_agent_without_researcher_injection(task, tmp_pat
     env = SimpleNamespace(upload_dir=AsyncMock())
     asyncio.run(current.configure(env))
     env.upload_dir.assert_not_awaited()
+
+
+@pytest.mark.parametrize(
+    "task,expected_env",
+    [
+        ("post_training_task_b", "PTB_TASK_B_TREE"),
+        ("post_training_task_n", "PTB_TASK_N_TREE"),
+    ],
+)
+def test_ptb_provenance_uses_task_specific_tree_env_and_excludes_pycache(task, expected_env):
+    provenance = json.loads((ROOT / "tasks" / task / "provenance.json").read_text())
+    sources = provenance["external_sources"]
+    assert sources["tree"]["env"] == expected_env
+    assert "env_aliases" not in sources["tree"]
+    for name in ("tree", "eval_tools"):
+        record = sources[name]
+        assert "__pycache__" in record.get("exclude", [])
+        inventory = record["inventory"]
+        assert not any(
+            "__pycache__" in path.split("/") or path.endswith(".pyc") for path in inventory["files"]
+        )
+        assert not any("__pycache__" in path.split("/") for path in inventory["directories"])

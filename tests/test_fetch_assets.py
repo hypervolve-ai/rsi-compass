@@ -241,15 +241,14 @@ def test_write_env_files_and_stamp_idempotency(tmp_path):
     written = write_env_files(assets, list(ALL_TASKS))
     assert len(written) == len(ALL_TASKS) * 2 + 2
     mapping = task_env_map(assets)
-    assert (
-        mapping["post_training_task_b"]["PTB_TASK_TREE"]
-        != mapping["post_training_task_n"]["PTB_TASK_TREE"]
-    )
+    assert "PTB_TASK_TREE" not in mapping["post_training_task_b"]
+    assert "PTB_TASK_TREE" not in mapping["post_training_task_n"]
+    assert "JEV_TASK_TREE" not in mapping["jev_rsi_task_b"]
+    assert "JEV_TASK_TREE" not in mapping["jev_rsi_task_n"]
     assert (
         mapping["post_training_task_b"]["PTB_TASK_B_TREE"]
         != mapping["post_training_task_n"]["PTB_TASK_N_TREE"]
     )
-    assert mapping["jev_rsi_task_b"]["JEV_TASK_TREE"] != mapping["jev_rsi_task_n"]["JEV_TASK_TREE"]
     assert (
         mapping["jev_rsi_task_b"]["JEV_TASK_B_TREE"] != mapping["jev_rsi_task_n"]["JEV_TASK_N_TREE"]
     )
@@ -274,12 +273,18 @@ def test_write_env_files_and_stamp_idempotency(tmp_path):
         source_paths(ROOT / "tasks/jev_rsi_task_n", combined)["scorer"]
         == (Path(combined["JEV_TASK_N_TREE"]) / "evaluate").resolve()
     )
-    # Legacy single-task env vars continue to resolve when task-specific alias is unset.
+    # Legacy shared tree env vars are no longer honored after removal.
     assert (
         source_paths(ROOT / "tasks/post_training_task_b", {"PTB_TASK_TREE": str(tmp_path / "leg")})[
             "tree"
         ]
-        == (tmp_path / "leg").resolve()
+        != (tmp_path / "leg").resolve()
+    )
+    assert (
+        source_paths(ROOT / "tasks/jev_rsi_task_b", {"JEV_TASK_TREE": str(tmp_path / "leg")})[
+            "scorer"
+        ]
+        != (tmp_path / "leg" / "evaluate").resolve()
     )
     all_sh = (assets / "env/all.sh").read_text(encoding="utf-8")
     assert 'export PTB_TASK_B_TREE="' in all_sh

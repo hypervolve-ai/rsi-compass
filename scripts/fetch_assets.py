@@ -507,9 +507,6 @@ def pull_webarena_images(repo_root: Path = ROOT) -> None:
         print(f"[webarena:{site_name}] Verified {want_id[:19]}...", flush=True)
 
 
-LEGACY_SHARED_TREE_ENV_VARS = frozenset({"PTB_TASK_TREE", "JEV_TASK_TREE"})
-
-
 def task_env_map(assets_dir: Path) -> dict[str, dict[str, str]]:
     """Build exact host environment variables required by each of the 10 Harbor tasks."""
     root = assets_dir.resolve()
@@ -535,22 +532,18 @@ def task_env_map(assets_dir: Path) -> dict[str, dict[str, str]]:
     return {
         "post_training_task_b": {
             "PTB_TASK_B_TREE": ptb_b_tree,
-            "PTB_TASK_TREE": ptb_b_tree,
             **ptb_shared,
         },
         "post_training_task_n": {
             "PTB_TASK_N_TREE": ptb_n_tree,
-            "PTB_TASK_TREE": ptb_n_tree,
             **ptb_shared,
         },
         "jev_rsi_task_b": {
             "JEV_TASK_B_TREE": jev_b_tree,
-            "JEV_TASK_TREE": jev_b_tree,
             **jev_shared,
         },
         "jev_rsi_task_n": {
             "JEV_TASK_N_TREE": jev_n_tree,
-            "JEV_TASK_TREE": jev_n_tree,
             **jev_shared,
         },
         "dualbrain_harness_task_b": {
@@ -586,8 +579,6 @@ def combined_env_map(assets_dir: Path, tasks: list[str]) -> dict[str, str]:
     merged: dict[str, str] = {}
     for task_id in tasks:
         for key, value in mapping.get(task_id, {}).items():
-            if key in LEGACY_SHARED_TREE_ENV_VARS:
-                continue
             merged[key] = value
     return merged
 

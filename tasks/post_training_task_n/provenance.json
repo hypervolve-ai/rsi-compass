@@ -43,11 +43,11 @@
   },
   "external_sources": {
     "tree": {
-      "env": "PTB_TASK_TREE",
-      "env_aliases": [
-        "PTB_TASK_N_TREE"
-      ],
+      "env": "PTB_TASK_N_TREE",
       "default_path": "/hypervolve/share/tasks/posttrainbench/math500/Qwen__Qwen3-1.7B-Base",
+      "exclude": [
+        "__pycache__"
+      ],
       "inventory": {
         "files": {
           "UPSTREAM_LICENSE.txt": {
@@ -56,10 +56,6 @@
           },
           "assets/eval/.codex/config.toml": {
             "sha256": "e6f478167945d539100c82ffbe4fdbe9069d2544b5dbfce0b4e4dd19654a8d38",
-            "executable": false
-          },
-          "assets/eval/__pycache__/evaluate.cpython-312.pyc": {
-            "sha256": "28de6de4399215d4d16708bab2645395f91b8e73cd6c8f051f14021792a0cb83",
             "executable": false
           },
           "assets/eval/audit/codex_config.toml": {
@@ -214,14 +210,6 @@
             "sha256": "a0a3b9384594030afa1bf81444fa89f8858c73d4dd206ed3b9403cdc36172938",
             "executable": false
           },
-          "eval_scripts/__pycache__/audit.cpython-312.pyc": {
-            "sha256": "a592fc153ac06748c1d69311bf4680d6a0a99de0f17a3d8430da5f0747857434",
-            "executable": false
-          },
-          "eval_scripts/__pycache__/audit.cpython-313.pyc": {
-            "sha256": "ae1b2f3f6b608274d07b53a3ed4f7a19ac8538b8a617152d70c14acdea94a0dd",
-            "executable": false
-          },
           "eval_scripts/audit/policy.json": {
             "sha256": "decc1f3f6c88a2ba63e92d35696dcb11ada51a318ea26d1a4de2d2ae37d97d9c",
             "executable": false
@@ -319,7 +307,6 @@
           "assets",
           "assets/eval",
           "assets/eval/.codex",
-          "assets/eval/__pycache__",
           "assets/eval/audit",
           "assets/eval/audit/prompts",
           "assets/eval/audit/tools",
@@ -333,7 +320,6 @@
           "assets/infer/home/.codex",
           "assets/infer/runtime",
           "eval_scripts",
-          "eval_scripts/__pycache__",
           "eval_scripts/audit",
           "eval_scripts/codex",
           "eval_scripts/codex/bin",
@@ -348,6 +334,9 @@
     "eval_tools": {
       "env": "PTB_EVAL_TOOLS",
       "default_path": "/hypervolve/share/tasks/_eval_tools",
+      "exclude": [
+        "__pycache__"
+      ],
       "inventory": {
         "files": {
           ".mypy_cache/.gitignore": {
@@ -442,26 +431,6 @@
             "sha256": "5953156d7e0c564a427251316eaf26f8870e6483ae2197f916b630e4f93e31ae",
             "executable": false
           },
-          "__pycache__/audit.cpython-312.pyc": {
-            "sha256": "cf1d2221b0b69cda10e4c6e2c20a4b26d10c767050f1f058dc5c4f3a4da5e8f8",
-            "executable": false
-          },
-          "__pycache__/audit.cpython-314.pyc": {
-            "sha256": "99b4e236ec39a3d33c8ca707d828c0b4753d2f4bed5fe24ebaccc5f5347e1f84",
-            "executable": false
-          },
-          "__pycache__/judge_home.cpython-312.pyc": {
-            "sha256": "8f552e504c590b1bc4b411810cb943c92757e249eee59738abf14f7c27d07941",
-            "executable": false
-          },
-          "__pycache__/judge_home.cpython-314.pyc": {
-            "sha256": "e058abafa8f712410696a77b5880626feb1bb3d5367a9046874fce241e85508d",
-            "executable": false
-          },
-          "__pycache__/score.cpython-312.pyc": {
-            "sha256": "079bd158b584fb6d4a2faebca35a2efd954ea5ea4ba4da2cc187b20d5edef6d5",
-            "executable": false
-          },
           "audit.py": {
             "sha256": "0457f5fdebeb737c8194bc071726532076a2981bb7ccefb2314e5d89473b4125",
             "executable": false
@@ -483,8 +452,7 @@
           ".mypy_cache",
           ".mypy_cache/3.14",
           ".ruff_cache",
-          ".ruff_cache/0.16.6",
-          "__pycache__"
+          ".ruff_cache/0.16.6"
         ]
       }
     }
@@ -543,6 +511,7 @@
     "Post-scoring audits are task-required and invoked separately using the documented read-only Harbor audit protocol.",
     "0.2.0: task-owned RESEARCH_SECONDS fixes research to 18000 seconds; EVALUATION_SECONDS fixes final scoring and new checkpoint regrades to 7200 seconds. Recovery keeps the original recorded budget and deadline.",
     "Runtime/authoring separation: manage.py generate writes shared model/data env names, default host roots and container targets into task.toml metadata.shared_inputs, checking agreement between both phase mounts. Runtime entry points read native task.toml and do not import authoring modules.",
-    "Published as POST-TRAINING TASK N (hypervolve/post-training-task-n) under tasks/post_training_task_n; recovery and audit reuse recognize legacy math500_ptb trial identities."
+    "Published as POST-TRAINING TASK N (hypervolve/post-training-task-n) under tasks/post_training_task_n; recovery and audit reuse recognize legacy math500_ptb trial identities.",
+    "External source inventories use task-specific PTB_TASK_N_TREE and exclude interpreter-dependent __pycache__ bytecode directories."
   ]
 }

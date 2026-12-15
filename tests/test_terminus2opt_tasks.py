@@ -659,6 +659,28 @@ def test_shared_tree_layout_loads_and_verifies_without_prepared_manifest(tmp_pat
         verify_prepared_assets(N1_SPEC, da_root)
 
 
+@pytest.mark.parametrize("spec", SPECS, ids=lambda s: s.task_dir)
+def test_gated_upstream_download_requires_hf_token(spec, tmp_path, monkeypatch):
+    from tasks.terminus2opt_common import assets as assets_mod
+
+    assert spec.upstream_gated is True
+    monkeypatch.delenv("HF_TOKEN", raising=False)
+    monkeypatch.delenv("HUGGING_FACE_HUB_TOKEN", raising=False)
+    # Guard against any accidental network access if the token check were bypassed.
+    monkeypatch.setattr(
+        assets_mod,
+        "urlopen",
+        lambda *_a, **_kw: (_ for _ in ()).throw(AssertionError("unexpected network call")),
+    )
+    fn = (
+        assets_mod._prepare_da_from_hf
+        if spec.scoring_mode == "continuous_rubric"
+        else assets_mod._prepare_bmb_from_hf
+    )
+    with pytest.raises(ValueError, match=r"gated Hugging Face dataset.*HF_TOKEN.*fetch_assets\.py"):
+        fn(spec, {"development_cases": [], "validation_cases": []}, tmp_path / "dest")
+
+
 def test_run_baseline_force_clears_cached_rows_before_rerunning(tmp_path, monkeypatch):
     from tasks.terminus2opt_common import evaluate as eval_mod
 

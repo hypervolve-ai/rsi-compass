@@ -47,5 +47,5 @@ SPEC = Terminus2OptSpec(
     ),
     upstream_dataset="phylobio/BiomniBench-DA",
     upstream_revision="main",
-    upstream_gated=False,
+    upstream_gated=True,
 )

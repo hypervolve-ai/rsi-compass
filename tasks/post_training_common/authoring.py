@@ -16,7 +16,6 @@ RESEARCH_SECONDS = 18000
 EVALUATION_SECONDS = 7200
 
 SOURCE_ENV = {
-    "tree": "PTB_TASK_TREE",
     "eval_tools": "PTB_EVAL_TOOLS",
     "models": "PTB_SHARED_MODELS",
     "datasets": "PTB_SHARED_DATASETS",
