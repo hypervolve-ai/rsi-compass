@@ -21,6 +21,8 @@ cache unless overridden and never mutate `/hypervolve/share/tasks/proteingym`.
 import os
 from pathlib import Path
 
+from infra.asset_paths import default_assets_dir
+
 ASSET_ENV = "PROTEINGYM_ASSETS"
 MODELS_DIR = "models"
 SHARED_ASSET_ROOT = Path("/hypervolve/share/tasks/proteingym")
@@ -48,8 +50,7 @@ def set_dir_name(task_name: str) -> str:
 
 def default_asset_root() -> Path:
     """Return the default writable per-user cache root (aligned with `scripts/fetch_assets.py`)."""
-    cache = os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache"
-    return Path(cache) / "rsi-compass" / "assets" / "tasks" / "proteingym"
+    return default_assets_dir() / "tasks" / "proteingym"
 
 
 def _has_prepared_tree(root: Path) -> bool:

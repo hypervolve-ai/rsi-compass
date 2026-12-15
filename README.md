@@ -142,12 +142,16 @@ PyTorch CUDA base image:
 # Accept the gated dataset terms on Hugging Face, then authenticate once:
 export HF_TOKEN=hf_...  # or run: hf auth login
 
-# Download, verify SHA-256, extract to ~/.cache/rsi-compass/assets, and write env files
+# Download, verify SHA-256, and extract to ~/.cache/rsi-compass/assets
 uv run python scripts/fetch_assets.py --tasks all --verify
 
 # Or fetch a single family (post_training | jev | dualbrain | proteingym)
 uv run python scripts/fetch_assets.py --tasks proteingym --verify
 ```
+
+All eight asset-backed tasks automatically discover fetched assets under
+`~/.cache/rsi-compass/assets` (or `$HYPERVOLVE_ASSETS`), falling back to `/hypervolve/share/` when
+present on a shared cluster — no manual `source` is required.
 
 To rebuild ProteinGym assets from original public upstream URLs instead of fetching the pre-built
 bundle, follow [Protein-Stability](tasks/proteingym_task_b/README.md#prepare-and-run) or
@@ -158,9 +162,7 @@ Optimization**, follow [BioHarness-Omics](tasks/terminus2opt_task_b/README.md#pr
 ### 3. Dry-run and launch a task
 
 ```bash
-# Load one task's asset paths into the shell, then dry-run or launch
-source ~/.cache/rsi-compass/assets/env/post_training_task_b.sh
-
+# Dry-run or launch directly (assets are discovered automatically; for a custom --assets-dir, set HYPERVOLVE_ASSETS)
 uv run python tasks/post_training_task_b/run.py \
   --agent claude-code --model <your-model> --dry-run
 

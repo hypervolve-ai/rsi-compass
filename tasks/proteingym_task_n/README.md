@@ -38,12 +38,13 @@ Prepared assets use the unified `set2/{assets,provenance}/` layout matching
 ## Prepare and run
 
 Option 1 (fastest, single Hugging Face repo): fetch the pre-built, SHA-256-locked ESM-2 models and
-0.3.0 splits from `hypervolve-ai/rsi-compass-assets`, then load `PROTEINGYM_ASSETS`:
+0.3.0 splits from `hypervolve-ai/rsi-compass-assets` (auto-discovered under
+`~/.cache/rsi-compass/assets`, or `/hypervolve/share/tasks/proteingym` on shared clusters — no
+manual `source` required):
 
 ```bash
 uv sync --group dev
 uv run python scripts/fetch_assets.py --tasks proteingym --verify
-source ~/.cache/rsi-compass/assets/env/proteingym_task_n.sh
 ```
 
 Option 2 (from scratch): everything is downloaded from public upstream URLs at pinned revisions and

@@ -8,6 +8,7 @@ import subprocess
 import tomllib
 
 from harbor.models.task.config import NetworkMode
+from infra.asset_paths import resolve_asset_path
 from infra.env_config import service_credentials
 from infra.task_environment import TaskDockerEnvironment
 
@@ -26,12 +27,11 @@ SERVICE_FIELDS = (
 
 def runtime_path(task=ROOT):
     record = json.loads((task / "provenance.json").read_text())["runtime"]
-    default = (
-        Path(os.environ["RESEARCH_TASK_TREE"]) / "assets/infer/envs"
-        if os.environ.get("RESEARCH_TASK_TREE")
-        else Path(record["default_path"])
-    )
-    return Path(os.environ.get("RESEARCH_RUNTIME", default)).resolve()
+    if os.environ.get("RESEARCH_RUNTIME"):
+        return Path(os.environ["RESEARCH_RUNTIME"]).expanduser().resolve()
+    if os.environ.get("RESEARCH_TASK_TREE"):
+        return (Path(os.environ["RESEARCH_TASK_TREE"]).expanduser() / "assets/infer/envs").resolve()
+    return resolve_asset_path(record["default_path"], env_keys=("RESEARCH_RUNTIME",))
 
 
 def verify_runtime(task=ROOT, runtime=None):

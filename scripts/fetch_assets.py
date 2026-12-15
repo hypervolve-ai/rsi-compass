@@ -24,8 +24,12 @@ import tempfile
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from infra.asset_paths import ASSETS_ENV_VAR, default_assets_dir  # noqa: E402
+
 DEFAULT_MANIFEST = Path(__file__).resolve().with_name("hf_assets_manifest.json")
-ASSETS_ENV_VAR = "HYPERVOLVE_ASSETS"
 
 QWEN_BASE_REPO = "Qwen/Qwen3-1.7B-Base"
 QWEN_BASE_REVISION = "ea980cb0a6c2ae4b936e82123acc929f1cec04c1"
@@ -59,15 +63,6 @@ TASK_ALIASES: dict[str, tuple[str, ...]] = {
 }
 
 ALL_TASKS: tuple[str, ...] = TASK_ALIASES["all"]
-
-
-def default_assets_dir() -> Path:
-    """Return the default host cache directory for downloaded task assets."""
-    configured = os.environ.get(ASSETS_ENV_VAR)
-    if configured:
-        return Path(configured).expanduser().resolve()
-    cache = os.environ.get("XDG_CACHE_HOME") or str(Path.home() / ".cache")
-    return (Path(cache) / "rsi-compass" / "assets").resolve()
 
 
 def bundle_parts(bundle: dict[str, Any]) -> list[dict[str, Any]]:
@@ -739,13 +734,14 @@ def main(argv: list[str] | None = None) -> int:
     if args.verify:
         verify_external_tasks(assets_dir, tasks)
 
-    print("\nAsset environment files generated:")
+    print("\nOptional asset environment files generated (no `source` needed for default cache):")
     for path in written:
         if path.suffix == ".sh":
             print(f"  source {path}")
     print("\nExample usage:")
     first = tasks[0]
-    print(f"  source {assets_dir / 'env' / (first + '.sh')}")
+    if assets_dir != default_assets_dir():
+        print(f'  export {ASSETS_ENV_VAR}="{assets_dir}"')
     print(f"  uv run python tasks/{first}/run.py --help")
     return 0
 

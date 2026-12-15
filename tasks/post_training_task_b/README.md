@@ -95,7 +95,6 @@ backend lacks its source and artifact handling.
 
 ```bash
 uv run python scripts/fetch_assets.py --tasks post_training_task_b --verify
-source ~/.cache/rsi-compass/assets/env/post_training_task_b.sh
 uv run python infra/validate_tasks.py tasks/post_training_task_b --external
 uv run python tasks/post_training_task_b/run.py --agent "$AGENT" --model "$AGENT_MODEL" --dry-run
 uv run python tasks/post_training_task_b/run.py \

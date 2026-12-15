@@ -1,10 +1,9 @@
 """Shared PTB mounts and runtime checks on the Harbor artifact lifecycle."""
 
-import os
-from pathlib import Path
 import tomllib
 
 from harbor.environments.docker.docker import DockerOptions
+from infra.asset_paths import resolve_asset_path
 from infra.task_environment import TaskDockerEnvironment
 
 
@@ -33,7 +32,7 @@ class PTBEnvironment(TaskDockerEnvironment):
             variable = "HB_TASK_SOURCE_" + name.upper()
             if variable not in self._compose_sources:
                 self._compose_sources[variable] = str(
-                    Path(os.environ.get(record["env"], record["default_path"])).resolve()
+                    resolve_asset_path(record["default_path"], env_keys=(record["env"],))
                 )
 
     def _runtime_overlay(self):

@@ -99,7 +99,6 @@ mount) before launching:
 ```bash
 uv sync --group dev
 uv run python scripts/fetch_assets.py --tasks jev_rsi_task_b --verify
-source ~/.cache/rsi-compass/assets/env/jev_rsi_task_b.sh
 uv run python infra/validate_tasks.py tasks/jev_rsi_task_b --external
 uv run python tasks/jev_rsi_task_b/run.py --agent "$AGENT" --model "$AGENT_MODEL" --hours 3 --dry-run
 uv run python tasks/jev_rsi_task_b/run.py --agent "$AGENT" --model "$AGENT_MODEL" \
