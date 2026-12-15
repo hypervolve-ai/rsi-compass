@@ -51,7 +51,7 @@ placement, isolated testing, or recovery):
 
 | Host Env Var          | Default Path                                                           | Container Visibility                                                                               |
 | --------------------- | ---------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| `PTB_TASK_TREE`       | `/hypervolve/share/tasks/posttrainbench/math500/Qwen__Qwen3-1.7B-Base` | Research mounts `/opt/task-tree/assets/infer`; verifier also mounts `assets/eval` & `eval_scripts` |
+| `PTB_TASK_N_TREE`     | `/hypervolve/share/tasks/posttrainbench/math500/Qwen__Qwen3-1.7B-Base` | Research mounts `/opt/task-tree/assets/infer`; verifier also mounts `assets/eval` & `eval_scripts` |
 | `PTB_EVAL_TOOLS`      | `/hypervolve/share/tasks/_eval_tools`                                  | Verifier only (`/opt/eval-tools`)                                                                  |
 | `PTB_SHARED_MODELS`   | `/hypervolve/share/data-refactor/models`                               | Mounted read-only at the same path in both phases                                                  |
 | `PTB_SHARED_DATASETS` | `/hypervolve/share/data-refactor/hf/datasets`                          | Mounted read-only at the same path in both phases                                                  |
@@ -67,7 +67,9 @@ explicitly. The adapter validates sources first and then supplies per-trial `HB_
 source locations via `PTB_*`; internal `HB_TASK_*` variables cannot be overridden. Missing prepared
 paths fail Compose explicitly rather than falling back to unfrozen published trees.
 
-Paths are relocatable as long as contents satisfy the `provenance.json` lock. Every trial verifies
+Paths are relocatable as long as contents satisfy the `provenance.json` lock
+(`__pycache__` bytecode directories are excluded because they depend on the
+importing interpreter). Every trial verifies
 full materials and freezes them into `trial/task-sources/` so research, scoring, and post-run
 auditing share the same snapshot. No custom forked evaluator is maintained. Startup verifies the
 local base model files and the fixed 500 test records; additional training corpora accessible during

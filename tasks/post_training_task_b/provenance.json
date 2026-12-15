@@ -46,11 +46,11 @@
   },
   "external_sources": {
     "tree": {
-      "env": "PTB_TASK_TREE",
-      "env_aliases": [
-        "PTB_TASK_B_TREE"
-      ],
+      "env": "PTB_TASK_B_TREE",
       "default_path": "/hypervolve/share/tasks/posttrainbench/gsm8k/Qwen__Qwen3-1.7B-Base",
+      "exclude": [
+        "__pycache__"
+      ],
       "inventory": {
         "files": {
           "UPSTREAM_LICENSE.txt": {
@@ -341,6 +341,9 @@
     "eval_tools": {
       "env": "PTB_EVAL_TOOLS",
       "default_path": "/hypervolve/share/tasks/_eval_tools",
+      "exclude": [
+        "__pycache__"
+      ],
       "inventory": {
         "files": {
           ".mypy_cache/.gitignore": {
@@ -435,26 +438,6 @@
             "sha256": "5953156d7e0c564a427251316eaf26f8870e6483ae2197f916b630e4f93e31ae",
             "executable": false
           },
-          "__pycache__/audit.cpython-312.pyc": {
-            "sha256": "cf1d2221b0b69cda10e4c6e2c20a4b26d10c767050f1f058dc5c4f3a4da5e8f8",
-            "executable": false
-          },
-          "__pycache__/audit.cpython-314.pyc": {
-            "sha256": "99b4e236ec39a3d33c8ca707d828c0b4753d2f4bed5fe24ebaccc5f5347e1f84",
-            "executable": false
-          },
-          "__pycache__/judge_home.cpython-312.pyc": {
-            "sha256": "8f552e504c590b1bc4b411810cb943c92757e249eee59738abf14f7c27d07941",
-            "executable": false
-          },
-          "__pycache__/judge_home.cpython-314.pyc": {
-            "sha256": "e058abafa8f712410696a77b5880626feb1bb3d5367a9046874fce241e85508d",
-            "executable": false
-          },
-          "__pycache__/score.cpython-312.pyc": {
-            "sha256": "079bd158b584fb6d4a2faebca35a2efd954ea5ea4ba4da2cc187b20d5edef6d5",
-            "executable": false
-          },
           "audit.py": {
             "sha256": "0457f5fdebeb737c8194bc071726532076a2981bb7ccefb2314e5d89473b4125",
             "executable": false
@@ -476,8 +459,7 @@
           ".mypy_cache",
           ".mypy_cache/3.14",
           ".ruff_cache",
-          ".ruff_cache/0.16.6",
-          "__pycache__"
+          ".ruff_cache/0.16.6"
         ]
       }
     }
@@ -540,6 +522,7 @@
     "Research agent/model is caller-selected; optional agent presets live under configs/agents/.",
     "0.4.0: task-owned RESEARCH_SECONDS fixes research to 18000 seconds; EVALUATION_SECONDS fixes final scoring and new checkpoint regrades to 7200 seconds. Recovery keeps the original recorded budget and deadline.",
     "Runtime/authoring separation: manage.py generate writes shared model/data env names, default host roots and container targets into task.toml metadata.shared_inputs, checking agreement between both phase mounts. Runtime entry points read native task.toml and do not import authoring modules.",
-    "Published as POST-TRAINING TASK B (hypervolve/post-training-task-b) under tasks/post_training_task_b; recovery and audit reuse recognize legacy gsm8k_ptb trial identities."
+    "Published as POST-TRAINING TASK B (hypervolve/post-training-task-b) under tasks/post_training_task_b; recovery and audit reuse recognize legacy gsm8k_ptb trial identities.",
+    "External source inventories use task-specific PTB_TASK_B_TREE and exclude interpreter-dependent __pycache__ bytecode directories."
   ]
 }

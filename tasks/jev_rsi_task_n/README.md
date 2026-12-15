@@ -126,10 +126,10 @@ Assets are discovered automatically under `~/.cache/rsi-compass/assets` (or `$HY
 `/hypervolve/share/`. The per-path variables below are advanced optional overrides (for split-disk
 placement, isolated testing, or recovery):
 
-| Host Variable   | Default Path                                             | Content Constraint                                            |
-| --------------- | -------------------------------------------------------- | ------------------------------------------------------------- |
-| `JEV_TASK_TREE` | `/hypervolve/share/tasks/valen_0p8b_v15_training_recipe` | Complete inventory and hashes of all six subtrees must match  |
-| `JEV_TRAIN_ENV` | `/hypervolve/share/env/valen-train-torch210`             | Mounted at the same absolute path; checks binary + 5 packages |
+| Host Variable     | Default Path                                             | Content Constraint                                            |
+| ----------------- | -------------------------------------------------------- | ------------------------------------------------------------- |
+| `JEV_TASK_N_TREE` | `/hypervolve/share/tasks/valen_0p8b_v15_training_recipe` | Complete inventory and hashes of all six subtrees must match  |
+| `JEV_TRAIN_ENV`   | `/hypervolve/share/env/valen-train-torch210`             | Mounted at the same absolute path; checks binary + 5 packages |
 
 Every trial freezes scorer, validation evaluator, and audit subtrees into `trial/task-sources/`.
 Large models and datasets are hash-verified per file and bind-mounted read-only directly;
