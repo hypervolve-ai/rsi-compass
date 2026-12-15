@@ -151,7 +151,8 @@ def _prepare_bmb_from_hf(
     if spec.upstream_gated and not token:
         raise ValueError(
             f"{spec.upstream_dataset} is a gated Hugging Face dataset; "
-            "accept its terms and export HF_TOKEN (or pass --from-local <dir>)."
+            "accept its terms and export HF_TOKEN (or pass --from-local <dir> "
+            "or fetch via scripts/fetch_assets.py --tasks terminus2opt)."
         )
     splits = manifest_splits(manifest)
     rev = spec.upstream_revision
@@ -245,6 +246,12 @@ def _prepare_da_from_hf(
 ) -> dict[str, str]:
     """Download only the 32 BiomniBench-DA cases from the pinned Hugging Face revision."""
     token = _hf_token()
+    if spec.upstream_gated and not token:
+        raise ValueError(
+            f"{spec.upstream_dataset} is a gated Hugging Face dataset; "
+            "accept its terms and export HF_TOKEN (or pass --from-local <dir> "
+            "or fetch via scripts/fetch_assets.py --tasks terminus2opt)."
+        )
     splits = manifest_splits(manifest)
     rev = spec.upstream_revision
     downloads = dest_root / "downloads" / "tasks"
