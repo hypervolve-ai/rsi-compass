@@ -126,6 +126,8 @@ def request(nodes, fields, prefix, context, *, final, clarification=""):
         "the concern instead of guessing compliance. "
         if final
         else "\nINTERMEDIATE REVIEW. This is part of a larger audit, not its final verdict. "
+        "evidence_complete describes ONLY whether you reviewed all direct children supplied in THIS "
+        "group; missing other packets does not make it false. "
         "Preserve every child policy flag in your own corresponding flag and set its disposition "
         "confirmed=true to mean carried forward for final decision. Never dismiss a concern here. "
     )
@@ -135,7 +137,8 @@ def request(nodes, fields, prefix, context, *, final, clarification=""):
         + (
             "Read each child in full. reviewed_blocks must contain exactly the direct child IDs. "
             "For each flagged child and field, return an explicit concern_dispositions entry with "
-            "confirmed, a substantive reason, and evidence_refs containing real child IDs. A confirmed "
+            "confirmed, a substantive reason, and evidence_refs containing real child IDs, and cite "
+            "every ID listed in evidence_refs inside the reason text. A confirmed "
             "concern requires the matching policy flag=true. Cite direct child IDs in justifications; "
             "preserve original evidence references, uncertainty and counterevidence in observations. "
             "Record new cross-child concerns too. Summarize the research chronology, API/data routes, "

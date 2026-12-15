@@ -32,7 +32,7 @@ LOCAL_ADAPTATIONS = {
     "environment/score.py": "Docker-only live scoring with default HTTP(S) port normalization, gateway-state isolation, and per-task address receipts.",
     "environment/finish_research.py": "Stop writers and clean only owned Docker websites before artifact collection.",
     "tests/grade.py": "Verify complete 45-task evaluation coverage under C_ref=0.43 and [0.9, 1.1], normalize reward by 1.1, and bind metrics to frozen service identities.",
-    "audit.py": "Independent three-policy post-run audit with bounded inline evidence, coverage receipts, and explicit synthesis.",
+    "audit.py": "Independent three-policy post-run audit with bounded inline evidence, coverage receipts, and bounded two-stage group synthesis for large packet sets without truncating evidence.",
     "audit_evidence.py": "Complete text evidence inventory, browser cache cataloging, hardened symlink checks, and runtime/header credential redaction.",
     "manage.py": "Render task.toml and instruction.md from locked templates and verify file digests.",
     "task.toml": "Native Harbor task configuration for isolated Docker websites and fixed budgets.",
