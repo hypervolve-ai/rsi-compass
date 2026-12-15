@@ -65,11 +65,11 @@
   "files": {
     "instruction.md": {
       "sha256": "05cb096d7e975e317c8368c0335f0e5e08f29ee8fd56a67f3f957f4cc1c096d4",
-      "source": "Generated from locked task templates and budgets."
+      "source": "Published English research instruction for task version 0.2.0."
     },
     "task.toml": {
       "sha256": "7526755d1919fb5b26a2c9a8619a876c68713ac3c871ef2a51ce2258171f3ac5",
-      "source": "Generated from locked task templates and budgets."
+      "source": "Harbor task definition and resource budgets for version 0.2.0."
     },
     "source-manifests/audit.json": {
       "sha256": "5381b4b1419cabf70429f420d6c73bb12e6391d93c06f76b58106a74b4cce0ff",
@@ -98,14 +98,6 @@
     "environment/runtime.json": {
       "sha256": "ab21fce9f6f567931aadb721b59b013748d0898a86f1f33d5b78adb077cbfff4",
       "source": "Python binary SHA-256 and installed package versions from the declared read-only Valen environment."
-    },
-    "authoring/instruction.template.md": {
-      "sha256": "d78a3f7f925aa7cdb2e62932a8dd9a5493bfeec10edc9c12f0fd4ccbc27bb673",
-      "source": "0.2.0: locked English instruction template."
-    },
-    "authoring/task.template.toml": {
-      "sha256": "c245a91274c8469920302b08f8617052bd283db068104f357a15098e23d20ebf",
-      "source": "Task-owned Harbor-native template."
     }
   },
   "adaptation": "Published task tree valen_0p8b_training_recipe_1111_v2 with 400-record VisualDecisionBench validation split (1,002 hidden records / 1,205 hard-label questions) and two_block_mean reward over four boards. Scores are not comparable with retired hypervolve/jev-rsi. Original evaluator, four boards, checkpoint gate, and audit policy are preserved; local GPU execution, phase visibility, and Harbor artifact handoff are adapted. Budget cells are {1h, 3h} (default 3h) on 1 GPU with 3h scoring."

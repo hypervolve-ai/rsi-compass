@@ -229,11 +229,6 @@ changed_checks() {
             tasks/jev_rsi_*/*)
                 need_validate_tasks=1
                 need_english=1
-                if [[ "$f" == tasks/jev_rsi_common/* ]]; then
-                    add_family_manage_checks "tasks/jev_rsi_*/manage.py"
-                else
-                    add_task_manage_check "tasks/$(printf '%s' "$f" | cut -d/ -f2)"
-                fi
                 append_glob_tests "tests/test_jev_rsi_*.py"
                 append_glob_tests "tests/test_task_runtime_materials.py"
                 append_glob_tests "tests/test_compose_mounts.py"
