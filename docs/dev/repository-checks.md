@@ -47,7 +47,7 @@ You can also set `UV_PROJECT_ENVIRONMENT=.runs/check-python312` to preserve your
 
 Pre-commit auto-fixes cause the current run to fail; review the edits and re-run until every check passes.
 `--all-files` and the shell check enumerate Git-tracked files. New files not yet added to Git must be passed explicitly to `pre-commit run --files <files...>`, and new shell scripts should also be verified with `bash -n <file>`.
-Generated-file checks and task provenance checks are read-only; when they fail, inspect and update them through the task maintenance entry point—CI never refreshes hashes automatically.
+Generated-file and provenance checks are read-only. For tasks with templates, use the task maintenance entry point to regenerate files. JEV tasks maintain `instruction.md` and `task.toml` directly. Review any changes to these files and update the corresponding SHA-256 entries in `provenance.json` before running `uv run python infra/validate_tasks.py` (add `--external` and a task path to check installed assets).
 
 ## Repository Structural Contracts
 
@@ -62,7 +62,7 @@ Covers conventions that are easily broken when moving or renaming files:
 - Repository script paths explicitly written in `infra/`, `campaigns/`, `evolution/`, and task-local Python/Shell files still exist (excluding upstream `authoring/`).
 - Build directories, Dockerfiles, local bind sources, and explicit `COPY` files for both phases still exist.
 - Local Python/Shell script references directly under `/opt/` and `/tests/` are provided by `COPY` or phase mounts. `HB_TASK_TESTS_DIR` points to the frozen copy of task-local tests, whose copy identity is verified separately by existing adapter tests.
-- All tasks' `run`/`manage`, existing `audit`, and shared validation/audit CLIs return `--help` in a subprocess invoked from outside the repository without `PYTHONPATH` or model credentials.
+- All tasks' `run`, any `manage` and `audit`, and shared validation/audit CLIs return `--help` in a subprocess invoked from outside the repository without `PYTHONPATH` or model credentials.
 - Negative test cases for renamed `COPY` inputs must be rejected by the check, covering both shell-form and JSON-form `COPY` syntax.
 
 The `COPY` check covers currently used explicit local files and absolute target paths. When introducing new syntax such as directories, wildcards, build args, or `--from`, extend the check accordingly; it neither replaces full Docker parsing and building nor interprets `.dockerignore`. External material mounts verify only declared targets and do not access shared trees in CPU CI.

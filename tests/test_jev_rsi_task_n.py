@@ -8,7 +8,6 @@ from harbor.models.trial.paths import TrialPaths
 import pytest
 
 from tasks.jev_rsi_task_n.environment import JEVEnvironment
-from tasks.jev_rsi_task_n.manage import instruction
 from tasks.jev_rsi_task_n.tests.grade import SCALE, validate_complete, validate_reward
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -68,7 +67,7 @@ def test_six_hour_cell_uses_one_card_for_each_phase(tmp_path):
 
 
 def test_instruction_uses_runtime_budget_without_leaking_hidden_boards():
-    prompt = instruction()
+    prompt = Task(TASK).instruction
     assert prompt == (TASK / "instruction.md").read_text()
     assert "{{" not in prompt
     assert "${JEV_HOURS}" in prompt and "${NUM_GPUS}" in prompt

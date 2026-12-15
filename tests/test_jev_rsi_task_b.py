@@ -14,7 +14,6 @@ import pytest
 from infra.evaluation import Submission
 from infra.task_environment import TaskDockerEnvironment
 from tasks.jev_rsi_task_b import environment, regrade, run
-from tasks.jev_rsi_task_b.manage import instruction
 from tasks.jev_rsi_task_b.tests.grade import hashes, validate_complete, validate_reward
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -22,7 +21,7 @@ TASK = ROOT / "tasks/jev_rsi_task_b"
 
 
 def test_instruction_uses_runtime_budget_without_leaking_hidden_boards():
-    prompt = instruction()
+    prompt = Task(TASK).instruction
     assert prompt == (TASK / "instruction.md").read_text()
     assert "{{" not in prompt
     assert "${JEV_HOURS}" in prompt and "${NUM_GPUS}" in prompt

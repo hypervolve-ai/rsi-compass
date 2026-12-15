@@ -197,8 +197,9 @@ def test_changed_ptb_and_jev_common_check_sibling_tasks():
     jev = _run_dry("changed", changed_files=["tasks/jev_rsi_common/launcher.py"])
     assert jev.returncode == 0, jev.stderr
     jev_lines = jev.stdout.splitlines()
-    assert any("tasks/jev_rsi_task_b/manage.py generate --check" in line for line in jev_lines)
-    assert any("tasks/jev_rsi_task_n/manage.py generate --check" in line for line in jev_lines)
+    assert any("infra/validate_tasks.py" in line for line in jev_lines)
+    for task in ("jev_rsi_task_b", "jev_rsi_task_n"):
+        assert any(f"tests/test_{task}.py" in line for line in jev_lines)
 
 
 def test_changed_task_toml_also_triggers_leaderboard_validation():
