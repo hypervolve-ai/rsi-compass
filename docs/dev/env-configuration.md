@@ -70,6 +70,14 @@ Temporary credentials owned by an environment are removed when the environment s
 
 Published task-tree `.env` files, `CUA_CREDENTIALS_FILE`, `RESEARCH_CREDENTIALS_FILE`, and `SERVICE_CREDENTIALS_FILE` are no longer connection entry points and are neither automatically read nor modified. The former `--audit-env-file` and `--auth-env-file` flags have been unified into `--env-file`.
 
+## External Asset Discovery
+
+All eight asset-backed Harbor tasks (`post_training_task_{b,n}`, `jev_rsi_task_{b,n}`, `dualbrain_harness_task_{b,n}`, and `proteingym_task_{b,n}`) share one host path resolver ([`infra/asset_paths.py`](../../infra/asset_paths.py)) that mirrors `/hypervolve/share/` 1:1:
+
+- **Default (zero configuration)**: assets downloaded by `scripts/fetch_assets.py` into `~/.cache/rsi-compass/assets` are discovered automatically without sourcing per-task shell scripts; on shared clusters without a populated user cache, read paths automatically fall back to `/hypervolve/share/`.
+- **Custom disk (single variable)**: set `HYPERVOLVE_ASSETS=/path/to/assets` (in the shell or `.env`) to redirect all eight tasks together.
+- **Advanced per-path overrides**: individual variables (`PTB_*`, `JEV_*`, `RESEARCH_*`, `CUA_*`, `PROTEINGYM_ASSETS`) remain highest-precedence optional overrides for split-disk placement, private scorer copies, isolated testing, and internal `regrade --mode recover` mount restoration. Standalone Terminus2OPT tasks continue to use `TERMINUS2OPT_TASK_{B,N}_ASSETS`.
+
 ## Verification
 
 CPU tests cover configuration overrides across all six tasks, explicit audit defaults, Codex arguments and key isolation, multi-threaded context propagation, temporary file field scoping and permissions, key rotation, model/endpoint drift detection, and preservation of the host environment. URL tests cover research entry points across all six tasks, config precedence, known harness import paths, both audit types, presence/absence of `/v1`, trailing slashes, reverse-proxy prefixes, and URL parameters; tests use synthetic URLs and make no real model calls. `tests/conftest.py` supplies an isolated empty env file and clears connection variables for every CPU test, and disables dependency `load_dotenv()` calls before test collection so importing the Harbor registry or LiteLLM cannot leak local secrets into the test process. Explicit `dotenv_values()` calls and test-constructed `.env` files continue to be exercised with real parsing logic. Task generation and provenance checks must still pass. Container probes use synthetic keys and network-isolated containers only, without requesting real models or starting training.

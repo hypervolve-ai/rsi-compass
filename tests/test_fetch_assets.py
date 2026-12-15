@@ -374,6 +374,28 @@ def test_fetch_assets_cli_help_and_print_env_only(tmp_path):
     assert out.returncode == 0, out.stdout + out.stderr
     assert (tmp_path / "assets/env/post_training_task_b.sh").is_file()
     assert (tmp_path / "assets/env/post_training_task_n.sh").is_file()
+    assert "source " in out.stdout
+
+
+def test_fetch_assets_default_output_omits_source_spam(tmp_path, monkeypatch, capsys):
+    from scripts import fetch_assets as fa
+
+    xdg = tmp_path / "xdg"
+    default_dir = (xdg / "rsi-compass/assets").resolve()
+    monkeypatch.delenv("HYPERVOLVE_ASSETS", raising=False)
+    monkeypatch.setenv("XDG_CACHE_HOME", str(xdg))
+    monkeypatch.setattr(fa, "download_and_extract_bundle", lambda *args, **kwargs: default_dir)
+
+    assert fa.main(["--tasks", "proteingym"]) == 0
+    captured = capsys.readouterr().out
+    assert "auto-discovered" in captured
+    assert "source " not in captured
+
+    custom_dir = (tmp_path / "custom-disk").resolve()
+    assert fa.main(["--tasks", "proteingym", "--assets-dir", str(custom_dir)]) == 0
+    captured_custom = capsys.readouterr().out
+    assert f'export HYPERVOLVE_ASSETS="{custom_dir}"' in captured_custom
+    assert "source " not in captured_custom
 
 
 def test_download_and_extract_bundle_reports_actionable_gated_repo_hint(tmp_path, monkeypatch):

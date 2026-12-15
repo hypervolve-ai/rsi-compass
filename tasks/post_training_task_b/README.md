@@ -51,6 +51,10 @@ On another host, provide the same locked content rather than selecting new sourc
 and audits do not read it or import the task's authoring modules. Source generation and full
 repository validation still require the authoring inputs and verify their provenance.
 
+Assets are discovered automatically under `~/.cache/rsi-compass/assets` (or `$HYPERVOLVE_ASSETS`) and
+`/hypervolve/share/`. The per-path variables below are advanced optional overrides (for split-disk
+placement, isolated testing, or recovery):
+
 | Host variable         | Default directory                                                    | Container view                                                                                       |
 | --------------------- | -------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
 | `PTB_TASK_TREE`       | `/hypervolve/share/tasks/posttrainbench/gsm8k/Qwen__Qwen3-1.7B-Base` | Research: `/opt/task-tree/assets/infer`; verifier additionally gets `assets/eval` and `eval_scripts` |

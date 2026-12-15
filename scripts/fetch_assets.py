@@ -734,13 +734,25 @@ def main(argv: list[str] | None = None) -> int:
     if args.verify:
         verify_external_tasks(assets_dir, tasks)
 
-    print("\nOptional asset environment files generated (no `source` needed for default cache):")
-    for path in written:
-        if path.suffix == ".sh":
-            print(f"  source {path}")
-    print("\nExample usage:")
     first = tasks[0]
-    if assets_dir != default_assets_dir():
+    if args.print_env_only:
+        print("\nAsset environment files generated (advanced per-path overrides):")
+        for path in written:
+            if path.suffix == ".sh":
+                print(f"  source {path}")
+    elif assets_dir == default_assets_dir():
+        print(
+            f"\nAssets ready at {assets_dir} "
+            "(auto-discovered by all 8 asset-backed tasks; no `source` required)."
+        )
+    else:
+        print(f"\nAssets ready at {assets_dir}.")
+        print(
+            "Point all 8 asset-backed tasks to this directory with a single variable:\n"
+            f'  export {ASSETS_ENV_VAR}="{assets_dir}"'
+        )
+    print("\nExample usage:")
+    if not args.print_env_only and assets_dir != default_assets_dir():
         print(f'  export {ASSETS_ENV_VAR}="{assets_dir}"')
     print(f"  uv run python tasks/{first}/run.py --help")
     return 0

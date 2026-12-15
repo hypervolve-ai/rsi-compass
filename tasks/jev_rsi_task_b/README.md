@@ -124,6 +124,10 @@ Mount targets and read/write permissions are declared explicitly in
 prepares sources first and passes `HB_TASK_SOURCE_*`, `HB_TASK_TRAIN_ENV`, `HB_TASK_WORK_DIR`, and
 `HB_TASK_OUTPUT_DIR` to Compose; callers cannot override those internal variables.
 
+Assets are discovered automatically under `~/.cache/rsi-compass/assets` (or `$HYPERVOLVE_ASSETS`) and
+`/hypervolve/share/`. The per-path variables below are advanced optional overrides (for split-disk
+placement, isolated testing, or recovery):
+
 | Host Variable   | Default Path                                                 | Content Constraint                                            |
 | --------------- | ------------------------------------------------------------ | ------------------------------------------------------------- |
 | `JEV_TASK_TREE` | `/hypervolve/share/tasks/valen_0p8b_training_recipe_1111_v2` | Complete inventory and hashes of all six subtrees must match  |
