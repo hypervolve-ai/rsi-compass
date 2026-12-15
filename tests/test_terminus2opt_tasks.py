@@ -850,3 +850,89 @@ def test_da_grader_uses_max_completion_tokens_for_openai_and_fallback(tmp_path, 
     assert "max_completion_tokens" in json.loads(
         (tmp_path / "grading" / "judge_request.json").read_text(encoding="utf-8")
     )
+
+
+@pytest.mark.parametrize("spec", SPECS, ids=lambda s: s.task_dir)
+def test_wait_sec_normalizes_harbor_float_timeouts(spec, tmp_path, monkeypatch):
+    import importlib.util
+    import sys
+    import types
+    from harbor.models.task.task import Task
+    from harbor.models.trial.paths import TrialPaths
+    from tasks.terminus2opt_common.launcher import build_config
+    from tasks.terminus2opt_task_b.environment import TaskEnvironment as TaskBEnv
+    from tasks.terminus2opt_task_n.environment import TaskEnvironment as TaskNEnv
+
+    cfg = build_config(spec, {"name": "claude-code"}, {})
+    env_kwargs = cfg["environment"]["kwargs"]
+    assert type(env_kwargs["research_seconds"]) is int
+    assert type(env_kwargs["final_seconds"]) is int
+
+    env_cls = TaskBEnv if spec.task_dir == "terminus2opt_task_b" else TaskNEnv
+    task_config = Task(spec.root).config
+    trial_dir = tmp_path / "trial"
+
+    research_env = env_cls(
+        environment_dir=spec.root / "environment",
+        environment_name=f"{spec.task_dir}-research",
+        session_id="test-wait-research",
+        trial_paths=TrialPaths(trial_dir),
+        task_env_config=task_config.environment,
+        research_seconds=14400.0,
+        final_seconds=28800.0,
+    )
+    assert research_env._runtime_overlay()["services"]["main"]["environment"] == {
+        "HB_T2OPT_WAIT_SEC": "14400"
+    }
+
+    verifier_env = env_cls(
+        environment_dir=spec.root / "tests",
+        environment_name=f"{spec.task_dir}-test",
+        session_id="test-wait-verifier",
+        trial_paths=TrialPaths(trial_dir),
+        task_env_config=task_config.verifier.environment,
+        research_seconds=14400.0,
+        final_seconds=28800.0,
+    )
+    assert verifier_env._runtime_overlay()["services"]["main"]["environment"] == {
+        "HB_T2OPT_WAIT_SEC": "28800"
+    }
+
+    # Verify container bench.py and grade.py both tolerate float strings like "28800.0".
+    seen_timeouts: list[int] = []
+    fake_exchange = types.ModuleType("exchange")
+
+    def fake_request(_root, message, timeout_sec):
+        seen_timeouts.append(timeout_sec)
+        if message.get("action") == "finalize":
+            return {"status": "completed", spec.metric: 0.05}
+        return {"status": "ready"}
+
+    fake_exchange.request = fake_request
+    monkeypatch.setitem(sys.modules, "exchange", fake_exchange)
+    monkeypatch.setenv("HB_T2OPT_WAIT_SEC", "28800.0")
+
+    def load_script(path: Path, mod_name: str):
+        mod_spec = importlib.util.spec_from_file_location(mod_name, path)
+        assert mod_spec is not None and mod_spec.loader is not None
+        module = importlib.util.module_from_spec(mod_spec)
+        mod_spec.loader.exec_module(module)
+        return module
+
+    bench_mod = load_script(spec.root / "environment" / "bench.py", f"_test_bench_{spec.task_dir}")
+    monkeypatch.setattr(sys, "argv", ["bench", "status"])
+    assert bench_mod.main() == 0
+
+    grade_mod = load_script(spec.root / "tests" / "grade.py", f"_test_grade_{spec.task_dir}")
+    fake_verifier_dir = tmp_path / "verifier-logs"
+    monkeypatch.setattr(
+        grade_mod,
+        "Path",
+        lambda p: fake_verifier_dir if p == "/logs/verifier" else Path(p),
+    )
+    assert grade_mod.main() == 0
+    assert json.loads((fake_verifier_dir / "reward.json").read_text(encoding="utf-8")) == {
+        spec.metric: 0.05
+    }
+    assert seen_timeouts == [28800, 28800]
+    assert all(type(t) is int for t in seen_timeouts)

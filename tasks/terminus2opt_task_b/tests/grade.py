@@ -20,7 +20,7 @@ def main() -> int:
     result = request(
         Path("/run/hb-t2opt"),
         {"action": "finalize"},
-        int(os.environ["HB_T2OPT_WAIT_SEC"]),
+        int(float(os.environ["HB_T2OPT_WAIT_SEC"])),
     )
     (report_dir / "evaluation.json").write_text(
         json.dumps(result, indent=2, allow_nan=False) + "\n", encoding="utf-8"
