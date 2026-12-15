@@ -16,6 +16,7 @@ import json
 import os
 from pathlib import Path, PurePosixPath
 import shutil
+import stat
 import subprocess
 import sys
 import tarfile
@@ -195,17 +196,55 @@ def _rmtree_readonly(path: Path) -> None:
     shutil.rmtree(path)
 
 
-def safe_extract_tar_gz(archive_paths: Path | Sequence[Path], dest_dir: Path) -> None:
+def nested_bundle_subdirs(manifest: dict[str, Any], bundle: dict[str, Any]) -> tuple[str, ...]:
+    """Return relative subdirs of other manifest bundles nested inside `bundle`."""
+    parent = PurePosixPath(bundle["extract_subdir"])
+    nested: list[str] = []
+    for bid, entry in manifest["bundles"].items():
+        if bid == bundle["id"]:
+            continue
+        child = PurePosixPath(entry["extract_subdir"])
+        if child != parent and child.is_relative_to(parent):
+            nested.append(child.relative_to(parent).as_posix())
+    return tuple(sorted(nested))
+
+
+def _ensure_ancestors_writable(path: Path, stop_at: Path) -> None:
+    """Grant owner rwx on existing parent directories between `stop_at` and `path`."""
+    stop = stop_at.resolve()
+    ancestors: list[Path] = []
+    current = path.parent
+    while True:
+        if current.exists() and not current.is_symlink():
+            ancestors.append(current)
+        if current.resolve() == stop or current == current.parent:
+            break
+        current = current.parent
+    for directory in reversed(ancestors):
+        os.chmod(directory, directory.stat().st_mode | 0o700)
+
+
+def safe_extract_tar_gz(
+    archive_paths: Path | Sequence[Path],
+    dest_dir: Path,
+    *,
+    preserve_subdirs: Sequence[str] = (),
+) -> None:
     """Extract one or more .tar.gz archives into a staging dir and atomically swap into dest_dir."""
     archives = [archive_paths] if isinstance(archive_paths, Path) else list(archive_paths)
     if not archives:
         raise ValueError("safe_extract_tar_gz requires at least one archive path")
+    for rel in preserve_subdirs:
+        posix = PurePosixPath(rel)
+        if not rel or posix.is_absolute() or ".." in posix.parts:
+            raise ValueError(f"Unsafe preserve_subdir path: {rel!r}")
     dest_dir.parent.mkdir(parents=True, exist_ok=True)
     for archive_path in archives:
         with tarfile.open(archive_path, mode="r:gz") as tar:
             verify_safe_tar_members(tar, dest_dir)
 
     staging = Path(tempfile.mkdtemp(prefix=f".extract-{dest_dir.name}-", dir=dest_dir.parent))
+    moved: list[tuple[Path, Path, int | None]] = []
     try:
         use_tar = bool(shutil.which("tar"))
         for idx, archive_path in enumerate(archives):
@@ -222,10 +261,45 @@ def safe_extract_tar_gz(archive_paths: Path | Sequence[Path], dest_dir: Path) ->
             else:
                 with tarfile.open(archive_path, mode="r:gz") as tar:
                     tar.extractall(path=staging)
+        if dest_dir.exists() and preserve_subdirs:
+            for rel in preserve_subdirs:
+                src_child = dest_dir / rel
+                if not src_child.exists() and not src_child.is_symlink():
+                    continue
+                _ensure_ancestors_writable(src_child, dest_dir)
+                dst_child = staging / rel
+                _ensure_ancestors_writable(dst_child, staging)
+                dst_child.parent.mkdir(parents=True, exist_ok=True)
+                if dst_child.exists() or dst_child.is_symlink():
+                    _rmtree_readonly(dst_child)
+                # Moving a 0555 directory to another parent updates its `..` entry, which
+                # requires temporary owner write access on the directory itself.
+                orig_mode: int | None = None
+                if src_child.is_dir() and not src_child.is_symlink():
+                    mode = stat.S_IMODE(src_child.stat().st_mode)
+                    if not (mode & 0o200):
+                        orig_mode = mode
+                        os.chmod(src_child, mode | 0o700)
+                src_child.rename(dst_child)
+                if orig_mode is not None:
+                    os.chmod(dst_child, orig_mode)
+                moved.append((src_child, dst_child, orig_mode))
         if dest_dir.exists():
             _rmtree_readonly(dest_dir)
         staging.rename(dest_dir)
+        moved.clear()
     except Exception:
+        for src_child, dst_child, orig_mode in reversed(moved):
+            try:
+                if (dst_child.exists() or dst_child.is_symlink()) and not src_child.exists():
+                    src_child.parent.mkdir(parents=True, exist_ok=True)
+                    if orig_mode is not None and dst_child.is_dir() and not dst_child.is_symlink():
+                        os.chmod(dst_child, orig_mode | 0o700)
+                    dst_child.rename(src_child)
+                    if orig_mode is not None:
+                        os.chmod(src_child, orig_mode)
+            except OSError:
+                pass
         try:
             _rmtree_readonly(staging)
         except OSError:
@@ -262,6 +336,7 @@ def download_and_extract_bundle(
     hf_endpoint: str | None,
     keep_archives: bool,
     force: bool,
+    preserve_subdirs: Sequence[str] = (),
 ) -> Path:
     """Download one or more tarballs for a bundle from Hugging Face, verify SHA-256, and extract."""
     dest = assets_dir / bundle["extract_subdir"]
@@ -329,7 +404,7 @@ def download_and_extract_bundle(
         )
 
     print(f"[{bundle['id']}] SHA-256 verified. Extracting to {dest} ...", flush=True)
-    safe_extract_tar_gz(local_files, dest)
+    safe_extract_tar_gz(local_files, dest, preserve_subdirs=preserve_subdirs)
     stamp = stamp_path(assets_dir, bundle["id"])
     stamp.parent.mkdir(parents=True, exist_ok=True)
     stamp_payload: dict[str, Any] = {
@@ -483,7 +558,7 @@ def task_env_map(assets_dir: Path) -> dict[str, dict[str, str]]:
         },
         "dualbrain_harness_task_n": {
             "CUA_TASK_TREE": str(web_tree),
-            "CUA_RUNTIME": str(root / "env/dualbrain-web"),
+            "CUA_RUNTIME": str(web_tree / "assets/infer/envs"),
             "CUA_DOCKER_IMAGES": str(web_tree / "assets/infer/webarena-verified/images"),
         },
         "proteingym_task_b": {**proteingym_shared},
@@ -643,6 +718,7 @@ def main(argv: list[str] | None = None) -> int:
                 hf_endpoint=args.hf_endpoint,
                 keep_archives=args.keep_archives,
                 force=args.force,
+                preserve_subdirs=nested_bundle_subdirs(manifest, bundle),
             )
 
         if (

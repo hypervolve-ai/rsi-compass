@@ -23,6 +23,7 @@ from scripts.fetch_assets import (
     download_and_extract_bundle,
     is_bundle_ready,
     load_manifest,
+    nested_bundle_subdirs,
     resolve_requested_tasks,
     safe_extract_tar_gz,
     task_env_map,
@@ -286,7 +287,10 @@ def test_write_env_files_and_stamp_idempotency(tmp_path):
 
     web_sh = (assets / "env/dualbrain_harness_task_n.sh").read_text(encoding="utf-8")
     assert 'export CUA_TASK_TREE="' in web_sh
-    assert f'export CUA_RUNTIME="{(assets / "env/dualbrain-web").resolve()}"' in web_sh
+    assert (
+        f'export CUA_RUNTIME="{(assets / "tasks/task_dualbrain_harness_web/assets/infer/envs").resolve()}"'
+        in web_sh
+    )
 
     expected_pg_root = (assets / "tasks/proteingym").resolve()
     assert combined["PROTEINGYM_ASSETS"] == str(expected_pg_root)
@@ -438,3 +442,41 @@ def test_verify_external_tasks_runs_proteingym_digest_verifier(tmp_path, monkeyp
             expected_root,
         ),
     ]
+
+
+def test_safe_extract_preserves_nested_bundle_subdirs_on_parent_reextract(tmp_path):
+    manifest = load_manifest(DEFAULT_MANIFEST)
+    web_tree_bundle = {"id": "dualbrain_web_tree", **manifest["bundles"]["dualbrain_web_tree"]}
+    assert nested_bundle_subdirs(manifest, web_tree_bundle) == (
+        "assets/infer/envs/cua",
+        "assets/infer/envs/ms-playwright",
+    )
+
+    parent_tar_v1 = tmp_path / "web_v1.tar.gz"
+    parent_tar_v2 = tmp_path / "web_v2.tar.gz"
+    child_tar = tmp_path / "cua.tar.gz"
+    for archive, member_name, payload in (
+        (parent_tar_v1, "README.txt", b"v1"),
+        (parent_tar_v2, "README.txt", b"v2"),
+        (child_tar, "bin/python", b"#!/bin/sh\n"),
+    ):
+        with tarfile.open(archive, "w:gz") as tar:
+            info = tarfile.TarInfo(member_name)
+            info.size = len(payload)
+            tar.addfile(info, io.BytesIO(payload))
+
+    dest = tmp_path / "assets/tasks/task_dualbrain_harness_web"
+    nested_rel = ("assets/infer/envs/cua", "assets/infer/envs/ms-playwright")
+    safe_extract_tar_gz(parent_tar_v1, dest, preserve_subdirs=nested_rel)
+    cua_dir = dest / "assets/infer/envs/cua"
+    safe_extract_tar_gz(child_tar, cua_dir)
+    # Mirror published 0555 read-only permissions on the nested runtime dir.
+    os.chmod(cua_dir, 0o555)
+    try:
+        safe_extract_tar_gz(parent_tar_v2, dest, preserve_subdirs=nested_rel)
+        assert (dest / "README.txt").read_bytes() == b"v2"
+        assert (cua_dir / "bin/python").read_bytes() == b"#!/bin/sh\n"
+        assert (cua_dir.stat().st_mode & 0o777) == 0o555
+    finally:
+        if cua_dir.exists():
+            os.chmod(cua_dir, 0o755)

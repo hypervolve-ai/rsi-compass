@@ -3,7 +3,7 @@
   "hf_repo_id": "hypervolve-ai/rsi-compass-assets",
   "hf_repo_type": "dataset",
   "base_image": "ghcr.io/hypervolve-ai/hypervolve-bench-base:v1@sha256:1175ea90a2502e9b930523761faf24b1e0591fb7e8289983570072b568149bf9",
-  "updated_at": "2026-12-14T17:01:00Z",
+  "updated_at": "2026-12-15T03:26:00Z",
   "bundles": {
     "ptb_eval_tools": {
       "hf_path": "ptb/eval_tools.tar.gz",
@@ -71,7 +71,7 @@
       "hf_path": "dualbrain/web_playwright.tar.gz",
       "sha256": "d9162fa916800038418f0be03ba5bdef6e6e06bad4dc52a79e4725b75a39d34e",
       "bytes": 167227712,
-      "extract_subdir": "env/dualbrain-web/ms-playwright",
+      "extract_subdir": "tasks/task_dualbrain_harness_web/assets/infer/envs/ms-playwright",
       "tasks": [
         "dualbrain_harness_task_n"
       ],
@@ -100,7 +100,7 @@
           "bytes": 80769062
         }
       ],
-      "extract_subdir": "env/dualbrain-web/cua",
+      "extract_subdir": "tasks/task_dualbrain_harness_web/assets/infer/envs/cua",
       "tasks": [
         "dualbrain_harness_task_n"
       ],
