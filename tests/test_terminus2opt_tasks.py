@@ -73,6 +73,9 @@ def test_manifests_are_disjoint_and_match_spec_counts(spec):
     prov = json.loads((spec.root / "provenance.json").read_text(encoding="utf-8"))
     assert prov["upstream"]["seed_sha256"]
     assert prov["reference_baseline"]
+    assert spec.upstream_gated is True
+    assert manifest["upstream"]["gated"] is True
+    assert prov["upstream"]["gated"] is True
 
 
 @pytest.mark.parametrize("spec", SPECS, ids=lambda s: s.task_dir)
@@ -1071,3 +1074,88 @@ def test_wait_sec_normalizes_harbor_float_timeouts(spec, tmp_path, monkeypatch):
     }
     assert seen_timeouts == [28800, 28800]
     assert all(type(t) is int for t in seen_timeouts)
+
+
+def test_prepare_da_from_hf_uses_repo_root_escapes_filenames_and_handles_http_errors(
+    tmp_path, monkeypatch
+):
+    import io
+    import urllib.error
+    from tasks.terminus2opt_common import assets as assets_mod
+
+    mini_manifest = {
+        "schema_version": 1,
+        "task": "terminus2opt_task_n",
+        "benchmark": "BiomniBench-DA",
+        "roster_version": "test",
+        "development_cases": ["da-20-3"],
+        "validation_cases": ["da-13-3"],
+        "smoke_cases": ["da-20-3"],
+        "case_digests": {},
+    }
+
+    # 1. Primary repo-root listing (<cid>/...) + URL encoding of spaces/parentheses + 404 fallback.
+    monkeypatch.setattr(assets_mod, "_hf_token", lambda: "tok_test")
+    listed_subpaths: list[str] = []
+    downloaded_urls: list[str] = []
+
+    def fake_list_tree(repo, rev, subpath, token, *, api_base=assets_mod.HF_API_BASE):
+        assert repo == "phylobio/BiomniBench-DA"
+        assert rev == "main"
+        assert token == "tok_test"
+        listed_subpaths.append(subpath)
+        if subpath == "da-20-3":
+            return [
+                {"type": "file", "path": "da-20-3/instruction.md"},
+                {"type": "file", "path": "da-20-3/tests/rubric.txt"},
+                {"type": "file", "path": "da-20-3/tests/llm_judge.py"},
+                {
+                    "type": "file",
+                    "path": "da-20-3/environment/data/DE_results_Trichostatin A_95.csv",
+                },
+            ]
+        if subpath == "da-13-3":
+            raise urllib.error.HTTPError("https://hf.invalid", 404, "Not Found", {}, io.BytesIO())
+        if subpath == "tasks/da-13-3":
+            return [
+                {"type": "file", "path": "tasks/da-13-3/instruction.md"},
+                {"type": "file", "path": "tasks/da-13-3/tests/rubric.txt"},
+                {
+                    "type": "file",
+                    "path": "tasks/da-13-3/environment/data/table(Supplementary Table 4).csv",
+                },
+            ]
+        raise AssertionError(f"Unexpected subpath: {subpath}")
+
+    def fake_download(url, destination, *, token=""):
+        assert token == "tok_test"
+        downloaded_urls.append(url)
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.write_text(f"payload:{destination.name}\n", encoding="utf-8")
+
+    monkeypatch.setattr(assets_mod, "_hf_list_tree", fake_list_tree)
+    monkeypatch.setattr(assets_mod, "_download_file", fake_download)
+
+    dest = tmp_path / "da-out"
+    digests = assets_mod._prepare_da_from_hf(N1_SPEC, mini_manifest, dest)
+    assert listed_subpaths == ["da-20-3", "da-13-3", "tasks/da-13-3"]
+    assert set(digests) == {"da-20-3", "da-13-3"}
+    assert any("Trichostatin%20A_95.csv" in u for u in downloaded_urls)
+    assert any("table%28Supplementary%20Table%204%29.csv" in u for u in downloaded_urls)
+    assert all("llm_judge.py" not in u for u in downloaded_urls)
+    assert (
+        dest / "assets/infer/data_by_case/da-20-3/data/DE_results_Trichostatin A_95.csv"
+    ).is_file()
+    assert (dest / "assets/infer/dev_rubrics/da-20-3.txt").is_file()
+    assert (dest / "evaluate/data_by_case/da-13-3/data/table(Supplementary Table 4).csv").is_file()
+    assert (dest / "evaluate/data_by_case/da-13-3/rubric.txt").is_file()
+
+    # 2. HTTP 403 from HF tree API surfaces actionable gated-terms RuntimeError.
+    def fail_403(*_args, **_kwargs):
+        raise urllib.error.HTTPError("https://hf.invalid", 403, "Forbidden", {}, io.BytesIO())
+
+    monkeypatch.setattr(assets_mod, "_hf_list_tree", fail_403)
+    with pytest.raises(
+        RuntimeError, match="https://huggingface.co/datasets/phylobio/BiomniBench-DA"
+    ):
+        assets_mod._prepare_da_from_hf(N1_SPEC, mini_manifest, tmp_path / "da-403")
