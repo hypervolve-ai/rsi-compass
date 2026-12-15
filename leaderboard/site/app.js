@@ -255,9 +255,12 @@
   function setupModals() {
     const bibtex = `@misc{rsicompass2026,
   title  = {RSI-Compass: An Extensible Framework for Evaluating Autonomous Research, Self-Improvement, and Recursive Self-Improvement},
-  author = {Hypervolve Team},
+  author = {Lucian Gu and Hugo Liu and Phoenix Yang and Qianjun Pan and Harold Liu and Daniel Zhao and Tong Li and Bob Ye and Cyrus Lin and Gilfoyle Xu and Yan Qiao and Orleans Ou and Kai Chen},
   year   = {2026},
-  url    = {https://github.com/hypervolve-ai/rsi-compass}
+  eprint = {2612.18769},
+  archivePrefix = {arXiv},
+  primaryClass = {cs.AI},
+  url    = {https://arxiv.org/abs/2612.18769}
 }`;
 
     const submitCmd = `# 1. Ingest a completed Harbor trial (verifier/ + audits/)
