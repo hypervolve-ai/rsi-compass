@@ -118,7 +118,9 @@ def main(root: Path, argv=None, *, description: str | None = None) -> int:
     )
     select_cmd = commands.add_parser("select", help="Re-derive the frozen assay manifest")
     select_cmd.add_argument(
-        "--assets", type=Path, help=f"Prepared asset root; default ${paths.ASSET_ENV}"
+        "--assets",
+        type=Path,
+        help="Prepared ProteinGym asset root; defaults to $HYPERVOLVE_ASSETS/tasks/proteingym or user cache",
     )
     arguments = parser.parse_args(argv)
 

@@ -16,22 +16,25 @@ import pytest
 from scripts.fetch_assets import (
     ALL_TASKS,
     DEFAULT_MANIFEST,
+    PROTEINGYM_TASKS,
     bundle_parts,
     bundles_for_tasks,
     combined_env_map,
     download_and_extract_bundle,
     is_bundle_ready,
     load_manifest,
+    nested_bundle_subdirs,
     resolve_requested_tasks,
     safe_extract_tar_gz,
     task_env_map,
+    verify_external_tasks,
     write_env_files,
 )
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def test_manifest_covers_all_six_asset_backed_tasks():
+def test_manifest_covers_all_eight_asset_backed_tasks():
     manifest = load_manifest(DEFAULT_MANIFEST)
     assert manifest["hf_repo_id"] == "hypervolve-ai/rsi-compass-assets"
     assert manifest["hf_repo_type"] == "dataset"
@@ -45,11 +48,15 @@ def test_manifest_covers_all_six_asset_backed_tasks():
             assert part["hf_path"].endswith(".tar.gz")
         covered.update(entry["tasks"])
     assert covered == set(ALL_TASKS)
+    assert set(PROTEINGYM_TASKS).issubset(covered)
+    assert len(bundle_parts(manifest["bundles"]["proteingym_shared_models"])) == 3
 
 
 def test_resolve_requested_tasks_and_bundle_selection():
     assert resolve_requested_tasks(["all"]) == list(ALL_TASKS)
     assert resolve_requested_tasks(["ptb"]) == ["post_training_task_b", "post_training_task_n"]
+    assert resolve_requested_tasks(["proteingym"]) == list(PROTEINGYM_TASKS)
+    assert resolve_requested_tasks(["pg"]) == list(PROTEINGYM_TASKS)
     assert resolve_requested_tasks(["jev,dualbrain_harness_task_b"]) == [
         "jev_rsi_task_b",
         "jev_rsi_task_n",
@@ -64,6 +71,11 @@ def test_resolve_requested_tasks_and_bundle_selection():
     assert "ptb_eval_tools" in ptb_b_ids
     assert "ptb_shared_datasets" in ptb_b_ids
     assert "ptb_math500_tree" not in ptb_b_ids
+
+    pg_b_ids = [b["id"] for b in bundles_for_tasks(manifest, ["proteingym_task_b"])]
+    assert pg_b_ids == ["proteingym_task_b_tree", "proteingym_shared_models"]
+    pg_n_ids = [b["id"] for b in bundles_for_tasks(manifest, ["proteingym_task_n"])]
+    assert pg_n_ids == ["proteingym_task_n_tree", "proteingym_shared_models"]
 
 
 def test_safe_extract_preserves_exec_bits_and_rejects_traversal(tmp_path):
@@ -275,7 +287,27 @@ def test_write_env_files_and_stamp_idempotency(tmp_path):
 
     web_sh = (assets / "env/dualbrain_harness_task_n.sh").read_text(encoding="utf-8")
     assert 'export CUA_TASK_TREE="' in web_sh
-    assert f'export CUA_RUNTIME="{(assets / "env/dualbrain-web").resolve()}"' in web_sh
+    assert (
+        f'export CUA_RUNTIME="{(assets / "tasks/task_dualbrain_harness_web/assets/infer/envs").resolve()}"'
+        in web_sh
+    )
+
+    expected_pg_root = (assets / "tasks/proteingym").resolve()
+    expected_pg_b = str(expected_pg_root / "set1")
+    expected_pg_n = str(expected_pg_root / "set2")
+    expected_pg_models = str(expected_pg_root / "models")
+    assert combined["PROTEINGYM_TASK_B_TREE"] == expected_pg_b
+    assert combined["PROTEINGYM_TASK_N_TREE"] == expected_pg_n
+    assert combined["PROTEINGYM_SHARED_MODELS"] == expected_pg_models
+    assert f'export PROTEINGYM_TASK_B_TREE="{expected_pg_b}"' in all_sh
+    assert f'export PROTEINGYM_TASK_N_TREE="{expected_pg_n}"' in all_sh
+    assert f'export PROTEINGYM_SHARED_MODELS="{expected_pg_models}"' in all_sh
+    pg_b_sh = (assets / "env/proteingym_task_b.sh").read_text(encoding="utf-8")
+    assert f'export PROTEINGYM_TASK_B_TREE="{expected_pg_b}"' in pg_b_sh
+    assert f'export PROTEINGYM_SHARED_MODELS="{expected_pg_models}"' in pg_b_sh
+    pg_n_sh = (assets / "env/proteingym_task_n.sh").read_text(encoding="utf-8")
+    assert f'export PROTEINGYM_TASK_N_TREE="{expected_pg_n}"' in pg_n_sh
+    assert f'export PROTEINGYM_SHARED_MODELS="{expected_pg_models}"' in pg_n_sh
 
     bundle = {
         "id": "demo",
@@ -291,16 +323,21 @@ def test_write_env_files_and_stamp_idempotency(tmp_path):
     assert is_bundle_ready(assets, bundle) is True
 
 
-def test_six_task_dockerfiles_use_public_ghcr_base_image():
+def test_task_dockerfiles_use_public_base_images():
     private_registry_prefix = "hv-" + "sh2-acr-"
     for task_id in ALL_TASKS:
         dockerfile = (ROOT / "tasks" / task_id / "environment/Dockerfile").read_text(
             encoding="utf-8"
         )
         assert private_registry_prefix not in dockerfile, f"{task_id} still references private ACR"
-        assert "ghcr.io/hypervolve-ai/hypervolve-bench-base:v1@sha256:" in dockerfile, (
-            f"{task_id} Dockerfile must pin public GHCR base image digest"
-        )
+        if task_id in PROTEINGYM_TASKS:
+            assert "pytorch/pytorch:2.5.1-cuda12.4-cudnn9-runtime@sha256:" in dockerfile, (
+                f"{task_id} Dockerfile must pin public Docker Hub PyTorch digest"
+            )
+        else:
+            assert "ghcr.io/hypervolve-ai/hypervolve-bench-base:v1@sha256:" in dockerfile, (
+                f"{task_id} Dockerfile must pin public GHCR base image digest"
+            )
     web_df = (ROOT / "tasks/dualbrain_harness_task_n/environment/Dockerfile").read_text(
         encoding="utf-8"
     )
@@ -347,6 +384,28 @@ def test_fetch_assets_cli_help_and_print_env_only(tmp_path):
     assert out.returncode == 0, out.stdout + out.stderr
     assert (tmp_path / "assets/env/post_training_task_b.sh").is_file()
     assert (tmp_path / "assets/env/post_training_task_n.sh").is_file()
+    assert "source " in out.stdout
+
+
+def test_fetch_assets_default_output_omits_source_spam(tmp_path, monkeypatch, capsys):
+    from scripts import fetch_assets as fa
+
+    xdg = tmp_path / "xdg"
+    default_dir = (xdg / "rsi-compass/assets").resolve()
+    monkeypatch.delenv("HYPERVOLVE_ASSETS", raising=False)
+    monkeypatch.setenv("XDG_CACHE_HOME", str(xdg))
+    monkeypatch.setattr(fa, "download_and_extract_bundle", lambda *args, **kwargs: default_dir)
+
+    assert fa.main(["--tasks", "proteingym"]) == 0
+    captured = capsys.readouterr().out
+    assert "auto-discovered" in captured
+    assert "source " not in captured
+
+    custom_dir = (tmp_path / "custom-disk").resolve()
+    assert fa.main(["--tasks", "proteingym", "--assets-dir", str(custom_dir)]) == 0
+    captured_custom = capsys.readouterr().out
+    assert f'export HYPERVOLVE_ASSETS="{custom_dir}"' in captured_custom
+    assert "source " not in captured_custom
 
 
 def test_download_and_extract_bundle_reports_actionable_gated_repo_hint(tmp_path, monkeypatch):
@@ -383,3 +442,79 @@ def test_download_and_extract_bundle_reports_actionable_gated_repo_hint(tmp_path
     assert "https://huggingface.co/datasets/hypervolve-ai/rsi-compass-assets" in message
     assert "HF_TOKEN" in message
     assert "hf auth login" in message
+
+
+def test_verify_external_tasks_runs_proteingym_digest_verifier(tmp_path, monkeypatch):
+    calls: list[tuple[list[str], str | None, str | None]] = []
+
+    def fake_run(cmd, *, check, env):
+        assert check is True
+        calls.append(
+            (list(cmd), env.get("PROTEINGYM_TASK_B_TREE"), env.get("PROTEINGYM_SHARED_MODELS"))
+        )
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    assets = tmp_path / "assets"
+    verify_external_tasks(assets, ["proteingym_task_b"], repo_root=ROOT)
+    expected_root = (assets / "tasks/proteingym").resolve()
+    expected_tree = str(expected_root / "set1")
+    expected_models = str(expected_root / "models")
+    assert calls == [
+        (
+            [
+                sys.executable,
+                str(ROOT / "infra/validate_tasks.py"),
+                "--external",
+                str(ROOT / "tasks/proteingym_task_b"),
+            ],
+            expected_tree,
+            expected_models,
+        ),
+        (
+            [
+                sys.executable,
+                str(ROOT / "tasks/proteingym_task_b/prepare_assets.py"),
+                "--verify-only",
+            ],
+            expected_tree,
+            expected_models,
+        ),
+    ]
+
+
+def test_safe_extract_preserves_nested_bundle_subdirs_on_parent_reextract(tmp_path):
+    manifest = load_manifest(DEFAULT_MANIFEST)
+    web_tree_bundle = {"id": "dualbrain_web_tree", **manifest["bundles"]["dualbrain_web_tree"]}
+    assert nested_bundle_subdirs(manifest, web_tree_bundle) == (
+        "assets/infer/envs/cua",
+        "assets/infer/envs/ms-playwright",
+    )
+
+    parent_tar_v1 = tmp_path / "web_v1.tar.gz"
+    parent_tar_v2 = tmp_path / "web_v2.tar.gz"
+    child_tar = tmp_path / "cua.tar.gz"
+    for archive, member_name, payload in (
+        (parent_tar_v1, "README.txt", b"v1"),
+        (parent_tar_v2, "README.txt", b"v2"),
+        (child_tar, "bin/python", b"#!/bin/sh\n"),
+    ):
+        with tarfile.open(archive, "w:gz") as tar:
+            info = tarfile.TarInfo(member_name)
+            info.size = len(payload)
+            tar.addfile(info, io.BytesIO(payload))
+
+    dest = tmp_path / "assets/tasks/task_dualbrain_harness_web"
+    nested_rel = ("assets/infer/envs/cua", "assets/infer/envs/ms-playwright")
+    safe_extract_tar_gz(parent_tar_v1, dest, preserve_subdirs=nested_rel)
+    cua_dir = dest / "assets/infer/envs/cua"
+    safe_extract_tar_gz(child_tar, cua_dir)
+    # Mirror published 0555 read-only permissions on the nested runtime dir.
+    os.chmod(cua_dir, 0o555)
+    try:
+        safe_extract_tar_gz(parent_tar_v2, dest, preserve_subdirs=nested_rel)
+        assert (dest / "README.txt").read_bytes() == b"v2"
+        assert (cua_dir / "bin/python").read_bytes() == b"#!/bin/sh\n"
+        assert (cua_dir.stat().st_mode & 0o777) == 0o555
+    finally:
+        if cua_dir.exists():
+            os.chmod(cua_dir, 0o755)

@@ -55,7 +55,8 @@
     "Objective score is provisional until all three read-only post-run judges pass; unlike source audit_incomplete, partial audits cannot pass.",
     "Audit goal names GLM-5.3-Flash from the selected config, correcting the shared policy wording about Opus.",
     "Final website deletion checks trial/phase ownership and fails scoring instead of swallowing cleanup errors.",
-    "Runtime/authoring separation: source inventories live in source-manifests/; manage.py generate renders task.toml and instruction.md from task-owned templates. Runtime code reads native task.toml and source-manifests without authoring files."
+    "Runtime/authoring separation: source inventories live in source-manifests/; manage.py generate renders task.toml and instruction.md from task-owned templates. Runtime code reads native task.toml and source-manifests without authoring files.",
+    "Runtime and site-image host path resolution uses infra.asset_paths so fetched HF cache assets (~/.cache/rsi-compass/assets or $HYPERVOLVE_ASSETS) and /hypervolve/share/ are discovered automatically without manual shell sourcing; explicit env overrides keep precedence."
   ],
   "files": {
     "environment/runtime.json": {
@@ -103,8 +104,8 @@
       "source": "Explicit new/recover evaluation modes on the shared Harbor lifecycle preserving full coverage, artifact binding, and original deadline."
     },
     "environment.py": {
-      "sha256": "08b736cba8f796226c8dde2dc637e561ae4000badef2035fbe61920e2a02c05c",
-      "source": "Typed Docker website environment options, image preparation, host-owned readiness, and isolated credential mounts."
+      "sha256": "ca8dfc1bc18437375dfb81bd3227359616e723508316547244e61b2e9fbc9039",
+      "source": "Typed Docker website environment options, unified local/shared asset discovery, image preparation, host-owned readiness, and isolated credential mounts."
     },
     "authoring/instruction.template.md": {
       "sha256": "db093022101818e705170cd4fd02c6f56663629eb065732635e804ae81221678",

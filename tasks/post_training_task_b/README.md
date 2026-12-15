@@ -51,6 +51,10 @@ On another host, provide the same locked content rather than selecting new sourc
 and audits do not read it or import the task's authoring modules. Source generation and full
 repository validation still require the authoring inputs and verify their provenance.
 
+Assets are discovered automatically under `~/.cache/rsi-compass/assets` (or `$HYPERVOLVE_ASSETS`) and
+`/hypervolve/share/`. The per-path variables below are advanced optional overrides (for split-disk
+placement, isolated testing, or recovery):
+
 | Host variable         | Default directory                                                    | Container view                                                                                       |
 | --------------------- | -------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
 | `PTB_TASK_TREE`       | `/hypervolve/share/tasks/posttrainbench/gsm8k/Qwen__Qwen3-1.7B-Base` | Research: `/opt/task-tree/assets/infer`; verifier additionally gets `assets/eval` and `eval_scripts` |
@@ -95,7 +99,6 @@ backend lacks its source and artifact handling.
 
 ```bash
 uv run python scripts/fetch_assets.py --tasks post_training_task_b --verify
-source ~/.cache/rsi-compass/assets/env/post_training_task_b.sh
 uv run python infra/validate_tasks.py tasks/post_training_task_b --external
 uv run python tasks/post_training_task_b/run.py --agent "$AGENT" --model "$AGENT_MODEL" --dry-run
 uv run python tasks/post_training_task_b/run.py \

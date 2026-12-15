@@ -1,12 +1,12 @@
 """Shared JEV phase visibility and GPU cells on Harbor's isolated artifact lifecycle."""
 
-import os
 from pathlib import Path
 import tomllib
 from typing import Literal
 
 from harbor.environments.docker.docker import DockerOptions
 from harbor.models.task.config import NetworkMode
+from infra.asset_paths import resolve_asset_path
 from infra.gpu_selection import gpu_devices as normalize_gpu_devices
 from infra.task_environment import TaskDockerEnvironment
 from pydantic import BaseModel, Field
@@ -96,7 +96,7 @@ class JEVEnvironment(TaskDockerEnvironment):
         super()._prepare_compose_sources()
         record = runtime_config(self.environment_dir.parent)["metadata"]["train_runtime"]
         self._compose_sources["HB_TASK_TRAIN_ENV"] = str(
-            Path(os.environ.get(record["env"], record["default_path"])).resolve()
+            resolve_asset_path(record["default_path"], env_keys=(record["env"],))
         )
 
     def _runtime_overlay(self):

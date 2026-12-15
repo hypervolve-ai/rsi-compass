@@ -13,6 +13,7 @@ import tempfile
 
 from harbor.models.task.config import NetworkMode
 from pydantic import Field
+from infra.asset_paths import resolve_asset_path
 from infra.env_config import service_credentials
 from infra.evaluation import write_report as write
 from harbor.environments.docker.docker import DockerOptions
@@ -33,12 +34,11 @@ SERVICE_FIELDS = (
 
 def runtime_path(task=ROOT):
     record = json.loads((task / "provenance.json").read_text())["runtime"]
-    default = (
-        Path(os.environ["CUA_TASK_TREE"]) / "assets/infer/envs"
-        if os.environ.get("CUA_TASK_TREE")
-        else Path(record["default_path"])
-    )
-    return Path(os.environ.get("CUA_RUNTIME", default)).resolve()
+    if os.environ.get("CUA_RUNTIME"):
+        return Path(os.environ["CUA_RUNTIME"]).expanduser().resolve()
+    if os.environ.get("CUA_TASK_TREE"):
+        return (Path(os.environ["CUA_TASK_TREE"]).expanduser() / "assets/infer/envs").resolve()
+    return resolve_asset_path(record["default_path"], env_keys=("CUA_RUNTIME",))
 
 
 def verify_runtime(task=ROOT, runtime=None):
@@ -152,19 +152,17 @@ class CUAEnvironment(TaskDockerEnvironment):
             paths = json.loads(receipt.read_text())
         else:
             provenance = json.loads((task / "provenance.json").read_text())
-            tree = Path(
-                os.environ.get(
-                    "CUA_TASK_TREE", provenance["external_sources"]["evaluator"]["default_path"]
-                )
+            tree = resolve_asset_path(
+                provenance["external_sources"]["evaluator"]["default_path"],
+                env_keys=("CUA_TASK_TREE",),
             )
             paths = {
                 "site_backend": "docker",
                 "images": str(
-                    Path(
-                        os.environ.get(
-                            "CUA_DOCKER_IMAGES", tree / "assets/infer/webarena-verified/images"
-                        )
-                    ).resolve()
+                    resolve_asset_path(
+                        tree / "assets/infer/webarena-verified/images",
+                        env_keys=("CUA_DOCKER_IMAGES",),
+                    )
                 ),
                 "runtime": str(runtime_path(task)),
             }

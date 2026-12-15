@@ -17,17 +17,14 @@ TASKS = (
 
 
 @pytest.mark.parametrize("task,legacy,set_id,other", TASKS)
-def test_new_name_keeps_the_original_prepared_asset_namespace(
-    task, legacy, set_id, other, tmp_path
-):
-    original = tmp_path / legacy / "0.3.0"
-    (original / "research").mkdir(parents=True)
-    (original / "research/train.parquet").write_bytes(b"existing cached data")
-    current = paths.set_root(task, "0.3.0", tmp_path)
-    assert current == original == paths.set_root(legacy, "0.3.0", tmp_path)
-    assert (current / "research/train.parquet").read_bytes() == b"existing cached data"
+def test_new_name_uses_the_unified_set_asset_namespace(task, legacy, set_id, other, tmp_path):
+    unified = tmp_path / set_id
+    (unified / "assets/research").mkdir(parents=True)
+    (unified / "assets/research/train.parquet").write_bytes(b"existing cached data")
+    current = paths.set_root(task, tmp_path)
+    assert current == unified == paths.set_root(legacy, tmp_path)
+    assert (paths.research_dir(current) / "train.parquet").read_bytes() == b"existing cached data"
     assert not (tmp_path / task).exists()
-    assert paths.set_root(task, "0.2.0", tmp_path) != current
     frozen = manifest.load(ROOT / "tasks" / task / "manifest.json")
     assert frozen["set"] == set_id
 

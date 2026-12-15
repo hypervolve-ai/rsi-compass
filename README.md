@@ -129,37 +129,40 @@ uv run pytest -q
 
 ### 2. Fetch external task assets
 
-For the six asset-backed tasks (**LLM Post-Training**, **JEV Model Training**, and **Dualbrain
-Harness**), tasks pin the
-sanitized base image (`ghcr.io/hypervolve-ai/hypervolve-bench-base:v1`) and fetch their external
-task trees, minimal locked Arrow datasets, and runtimes from the gated Hugging Face dataset
+For **LLM Post-Training**, **JEV Model Training**, **Dualbrain Harness**, and **Protein Modeling
+(ProteinGym)**, external task trees, locked datasets/splits, runtimes, and ProteinGym ESM-2 weights
+are hosted in the gated Hugging Face dataset
 ([`hypervolve-ai/rsi-compass-assets`](https://huggingface.co/datasets/hypervolve-ai/rsi-compass-assets),
-auto-approved upon accepting the evaluation/anti-contamination terms), plus official
-`Qwen/Qwen3-1.7B-Base` and public WebArena-Verified Docker Hub images:
+auto-approved upon accepting the evaluation/anti-contamination terms). The first three families pin
+the sanitized base image (`ghcr.io/hypervolve-ai/hypervolve-bench-base:v1`), plus official
+`Qwen/Qwen3-1.7B-Base` and public WebArena-Verified Docker Hub images; ProteinGym pins the public
+PyTorch CUDA base image:
 
 ```bash
 # Accept the gated dataset terms on Hugging Face, then authenticate once:
 export HF_TOKEN=hf_...  # or run: hf auth login
 
-# Download, verify SHA-256, extract to ~/.cache/rsi-compass/assets, and write env files
+# Download, verify SHA-256, and extract to ~/.cache/rsi-compass/assets
 uv run python scripts/fetch_assets.py --tasks all --verify
 
-# Or fetch a single family (post_training | jev | dualbrain)
-uv run python scripts/fetch_assets.py --tasks post_training --verify
+# Or fetch a single family (post_training | jev | dualbrain | proteingym)
+uv run python scripts/fetch_assets.py --tasks proteingym --verify
 ```
 
-For **standalone public tasks**, follow the self-contained preparation steps in
-[Protein-Stability](tasks/proteingym_task_b/README.md#prepare-and-run),
-[Protein-Binding](tasks/proteingym_task_n/README.md#prepare-and-run),
-[BioHarness-Omics](tasks/terminus2opt_task_b/README.md#prepare-and-run), or
+All eight asset-backed tasks automatically discover fetched assets under
+`~/.cache/rsi-compass/assets` (or `$HYPERVOLVE_ASSETS`), falling back to `/hypervolve/share/` when
+present on a shared cluster — no manual `source` is required.
+
+To rebuild ProteinGym assets from original public upstream URLs instead of fetching the pre-built
+bundle, follow [Protein-Stability](tasks/proteingym_task_b/README.md#prepare-and-run) or
+[Protein-Binding](tasks/proteingym_task_n/README.md#prepare-and-run). For **BioAnalysis Harness
+Optimization**, follow [BioHarness-Omics](tasks/terminus2opt_task_b/README.md#prepare-and-run) or
 [BioHarness-DA](tasks/terminus2opt_task_n/README.md#prepare-and-run).
 
 ### 3. Dry-run and launch a task
 
 ```bash
-# Load one task's asset paths into the shell, then dry-run or launch
-source ~/.cache/rsi-compass/assets/env/post_training_task_b.sh
-
+# Dry-run or launch directly (assets are discovered automatically; for a custom --assets-dir, set HYPERVOLVE_ASSETS)
 uv run python tasks/post_training_task_b/run.py \
   --agent claude-code --model <your-model> --dry-run
 
