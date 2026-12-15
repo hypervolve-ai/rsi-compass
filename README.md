@@ -13,7 +13,7 @@
   <a href="#tasks"><img src="https://img.shields.io/badge/Tasks-10-4f46e5" alt="Tasks: 10"></a>
   <a href="#leaderboard"><img src="https://img.shields.io/badge/Tiers-Research%20%C2%B7%20SI%20%C2%B7%20RSI-0e6f5c" alt="Tiers: Research, SI, RSI"></a>
   <a href="leaderboard/README.md"><img src="https://img.shields.io/badge/Systems-6-0284c7" alt="Evaluated Systems: 6"></a>
-  <a href="docs/paper/rsi-compass.pdf"><img src="https://img.shields.io/badge/📄_Technical_Report-PDF-b91c1c" alt="Technical Report (PDF)"></a>
+  <a href="https://arxiv.org/abs/2612.18769"><img src="https://img.shields.io/badge/📄_Technical_Report-arXiv-b91c1c" alt="Technical Report (arXiv)"></a>
   <a href="https://hypervolve-ai.github.io/rsi-compass/"><img src="https://img.shields.io/badge/🏆_Leaderboard-RSI--Compass-d97706" alt="Live Leaderboard"></a>
   <br>
   <a href="https://huggingface.co/datasets/hypervolve-ai/rsi-compass-assets"><img src="https://img.shields.io/badge/🤗_HuggingFace-rsi--compass--assets-ffd21e" alt="Hugging Face Assets"></a>
@@ -24,7 +24,7 @@
 </p>
 
 <p align="center">
-  <a href="docs/paper/rsi-compass.pdf">Technical Report (PDF)</a> ·
+  <a href="https://arxiv.org/abs/2612.18769">Technical Report (arXiv)</a> ·
   <a href="#tasks">Tasks</a> ·
   <a href="leaderboard/README.md">Markdown Leaderboard</a> ·
   <a href="#quick-start">Quick Start</a> ·
@@ -267,8 +267,11 @@ If you use RSI-Compass or its leaderboard in your research, please cite:
 ```bibtex
 @misc{rsicompass2026,
   title  = {RSI-Compass: An Extensible Framework for Evaluating Autonomous Research, Self-Improvement, and Recursive Self-Improvement},
-  author = {Hypervolve Team},
+  author = {Lucian Gu and Hugo Liu and Phoenix Yang and Qianjun Pan and Harold Liu and Daniel Zhao and Tong Li and Bob Ye and Cyrus Lin and Gilfoyle Xu and Yan Qiao and Orleans Ou and Kai Chen},
   year   = {2026},
-  url    = {https://github.com/hypervolve-ai/rsi-compass}
+  eprint = {2612.18769},
+  archivePrefix = {arXiv},
+  primaryClass = {cs.AI},
+  url    = {https://arxiv.org/abs/2612.18769}
 }
 ```
