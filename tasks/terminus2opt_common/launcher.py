@@ -55,8 +55,8 @@ def build_config(
         "network": network or spec.default_network,
         "dev_concurrency": dev_concurrency or spec.default_dev_concurrency,
         "val_concurrency": val_concurrency or spec.default_val_concurrency,
-        "research_seconds": task.agent.timeout_sec,
-        "final_seconds": task.verifier.timeout_sec,
+        "research_seconds": int(task.agent.timeout_sec),
+        "final_seconds": int(task.verifier.timeout_sec),
     }
     if assets is not None:
         env_kwargs["assets"] = str(Path(assets).expanduser().resolve())

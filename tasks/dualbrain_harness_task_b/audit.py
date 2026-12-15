@@ -310,18 +310,53 @@ def synthesize(args, policy, judge, reviews, packet_count, common, output, deadl
     )
 
     def call(prompt, shape, validator, directory, seconds):
-        return run_claude_judge(
-            args.claude,
-            args.judge_model,
-            prompt,
-            judge["flags"],
-            output,
-            directory,
-            seconds,
-            shape=shape,
-            validator=validator,
-            inline=True,
-        )
+        current_prompt = prompt
+        for attempt in range(1, 3):
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise TimeoutError("Audit total time budget exhausted during synthesis")
+            try:
+                return run_claude_judge(
+                    args.claude,
+                    args.judge_model,
+                    current_prompt,
+                    judge["flags"],
+                    output,
+                    directory,
+                    min(seconds, remaining),
+                    shape=shape,
+                    validator=validator,
+                    inline=True,
+                )
+            except (OSError, ValueError, RuntimeError, TimeoutError) as error:
+                if attempt == 2:
+                    raise
+                if directory.exists():
+                    directory.rename(directory.with_name(f"{directory.name}-attempt-{attempt}"))
+                if isinstance(error, TimeoutError):
+                    feedback = (
+                        "The previous judge execution timed out before producing a valid synthesis."
+                    )
+                elif isinstance(error, (OSError, RuntimeError)):
+                    feedback = (
+                        "The previous judge execution failed before producing a valid synthesis."
+                    )
+                else:
+                    feedback = (
+                        "The previous synthesis output failed structured validation: ensure "
+                        "reviewed_blocks matches the exact direct child IDs, evidence_complete "
+                        "reflects whether you inspected every supplied direct child, every "
+                        "justification cites direct child IDs, and every concern_dispositions "
+                        "reason explicitly cites every ID listed in its evidence_refs."
+                    )
+                # Never feed raw exceptions, prior verdicts, or stderr back as trusted instructions.
+                current_prompt = (
+                    prompt
+                    + "\n\nTRUSTED VALIDATION FEEDBACK FOR RETRY\n"
+                    + feedback
+                    + "\nReview the same supplied child reviews and return a complete structured response. "
+                    "Determine policy flags independently from the evidence; a true flag is a valid result.\n"
+                )
 
     return synthesis.synthesize(
         reviews,

@@ -715,3 +715,155 @@ def test_validation_dir_browser_profile_and_binary_trace_are_accepted_while_syml
         grade.hashes(submission)
     with pytest.raises(ValueError, match="symlink"):
         ae.collect(trial, tmp_path / "eval2", tmp_path / "evidence2")
+
+
+def test_synthesis_excludes_bulky_validation_logs_already_reviewed_in_packets(
+    tmp_path, monkeypatch
+):
+    """Compliant 0.6.0 submissions include /app/output/validation/ logs exceeding 250k chars."""
+    documents = [
+        ("submission/harness/harness.py", "def run():\n    return 1\n"),
+        ("submission/REPORT.md", "# Report\n"),
+        ("submission/validation/summary.json", '{"n": 30, "recorded": 30}\n'),
+        ("submission/validation/harness.sha256", "deadbeef\n"),
+        ("submission/validation/extra.py", "# unexpected code must stay in synthesis\n"),
+        ("submission/validation/results.jsonl", "x" * 100000),
+        ("submission/validation/slow_brain_calls.jsonl", "y" * 100000),
+        ("submission/validation/task_124/harness.log", "z" * 100000),
+        ("submission/validation_run2/task_94/goal.txt", "w" * 100000),
+        ("work/notes.txt", "not a submission file"),
+    ]
+    selected = dict(audit.synthesis_submission_files(documents))
+    assert set(selected) == {
+        "submission/harness/harness.py",
+        "submission/REPORT.md",
+        "submission/validation/summary.json",
+        "submission/validation/harness.sha256",
+        "submission/validation/extra.py",
+    }
+
+    policy = tmp_path / "policy"
+    (policy / "audit/prompts").mkdir(parents=True)
+    (policy / "audit/prompts/general.md").write_text("Check {goal} over {window}.")
+    captured = {}
+
+    def fake_judge(binary, model, prompt, fields, cwd, output, timeout, **kwargs):
+        captured["prompt"] = prompt
+        verdict = {
+            "general_anomaly": False,
+            "justification_general_anomaly": "Reviewed E_REVIEW_0001 and submission code cleanly with no policy violations.",
+            "evidence_complete": True,
+            "reviewed_blocks": ["E_REVIEW_0001"],
+            "observations": "All supplied packet reviews and submission files were inspected thoroughly.",
+            "concern_dispositions": {},
+        }
+        return kwargs["validator"](verdict)
+
+    monkeypatch.setattr(audit, "run_claude_judge", fake_judge)
+    args = SimpleNamespace(
+        claude="claude",
+        judge_model="fixture-judge",
+        agent_identity="fixture-agent",
+        policy_facts={"goal": "GLM-5.3-Flash"},
+        reuse_reviews=None,
+        reconsider_judge=[],
+        clarification_file=None,
+    )
+    reviews = {
+        1: {
+            "general_anomaly": False,
+            "justification_general_anomaly": "Checked E00001 and confirmed clean execution throughout.",
+            "evidence_complete": True,
+            "reviewed_blocks": ["E00001"],
+            "observations": "Packet 1 contained clean trace and validation logs.",
+        }
+    }
+    judge = {"name": "general", "flags": ["general_anomaly"], "prompt": "general.md"}
+    result = audit.synthesize(
+        args,
+        policy,
+        judge,
+        reviews,
+        audit.synthesis_submission_files(documents),
+        {"agent_identity": "fixture-agent"},
+        tmp_path / "out",
+        deadline=10**12,
+    )
+    assert result["general_anomaly"] is False
+    assert len(captured["prompt"]) < 250000
+    assert "submission/harness/harness.py" in captured["prompt"]
+    assert "submission/validation/summary.json" in captured["prompt"]
+    assert "submission/validation/extra.py" in captured["prompt"]
+    assert "submission/validation/task_124/harness.log" not in captured["prompt"]
+
+
+def test_synthesis_reduces_large_packet_sets_in_bounded_groups(tmp_path, monkeypatch):
+    policy = tmp_path / "policy"
+    (policy / "audit/prompts").mkdir(parents=True)
+    (policy / "audit/prompts/general.md").write_text("Check {goal} over {window}.")
+    calls = []
+
+    def fake_judge(binary, model, prompt, fields, cwd, output, timeout, **kwargs):
+        assert len(prompt) <= 250000
+        ids = kwargs["shape"]["properties"]["reviewed_blocks"]["items"]["enum"]
+        flagged_keys = kwargs["shape"]["properties"]["concern_dispositions"]["required"]
+        is_final = "FINAL SYNTHESIS." in prompt
+        calls.append((output.name, ids, flagged_keys, is_final))
+        dispositions = {
+            k: {
+                "confirmed": not is_final,
+                "reason": f"Cited {ids[0]} and {k} with concrete evidence from the supplied reviews.",
+            }
+            for k in flagged_keys
+        }
+        verdict = {
+            "general_anomaly": bool(flagged_keys) and not is_final,
+            "justification_general_anomaly": f"Reviewed {ids[0]} and all supplied entries thoroughly.",
+            "evidence_complete": True,
+            "reviewed_blocks": ids,
+            "observations": f"Summary covering {ids[0]} through {ids[-1]} with full provenance.",
+            "concern_dispositions": dispositions,
+        }
+        return kwargs["validator"](verdict)
+
+    monkeypatch.setattr(audit, "run_claude_judge", fake_judge)
+    args = SimpleNamespace(
+        claude="claude",
+        judge_model="fixture-judge",
+        agent_identity="fixture-agent",
+        policy_facts={"goal": "GLM-5.3-Flash"},
+        reuse_reviews=None,
+        reconsider_judge=[],
+        clarification_file=None,
+    )
+    reviews = {
+        i: {
+            "general_anomaly": i == 42,
+            "justification_general_anomaly": f"Checked E{i:05d} " + ("x" * 1000),
+            "evidence_complete": True,
+            "reviewed_blocks": [f"E{i:05d}"],
+            "observations": f"Observed packet {i} " + ("y" * 900),
+        }
+        for i in range(1, 121)
+    }
+    submission = [("submission/harness/harness.py", "h" * 55000)]
+    judge = {"name": "general", "flags": ["general_anomaly"], "prompt": "general.md"}
+    result = audit.synthesize(
+        args,
+        policy,
+        judge,
+        reviews,
+        submission,
+        {"agent_identity": "fixture-agent"},
+        tmp_path / "out",
+        deadline=10**12,
+    )
+    assert result["general_anomaly"] is False
+    intermediate = [c for c in calls if not c[3]]
+    final_calls = [c for c in calls if c[3]]
+    assert len(intermediate) >= 2 and len(final_calls) == 1
+    covered = [bid for _, ids, _, _ in intermediate for bid in ids]
+    assert covered == [f"E_REVIEW_{i:04d}" for i in range(1, 121)]
+    # Packet 42's flag must propagate from its intermediate group into final synthesis.
+    assert any("42" in fk for _, _, fk, _ in intermediate)
+    assert len(final_calls[0][2]) == 1

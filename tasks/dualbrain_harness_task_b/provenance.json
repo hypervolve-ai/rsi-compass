@@ -63,7 +63,8 @@
     "Original scorer, grader, meter, complete 100-query denominator and $0.40 reference cost are preserved; outer validation rejects incomplete or inconsistent records.",
     "Objective reward is provisional until all three post-run judges return complete valid coverage; unlike source audit_incomplete, incomplete audits cannot pass.",
     "Audit context selects GLM from the task configuration instead of the shared prompt default Opus model; independent post-run audit budget runs separately from scoring.",
-    "Runtime/authoring separation: source inventories live in source-manifests/; manage.py generate renders task.toml and instruction.md from task-owned templates. Runtime code reads native task.toml and source-manifests without authoring files."
+    "Runtime/authoring separation: source inventories live in source-manifests/; manage.py generate renders task.toml and instruction.md from task-owned templates. Runtime code reads native task.toml and source-manifests without authoring files.",
+    "Runtime host path resolution uses infra.asset_paths so fetched HF cache assets (~/.cache/rsi-compass/assets or $HYPERVOLVE_ASSETS) and /hypervolve/share/ are discovered automatically without manual shell sourcing; explicit env overrides keep precedence."
   ],
   "files": {
     "authoring/instruction.template.md": {
@@ -107,12 +108,12 @@
       "source": "Generated from locked task templates and budgets."
     },
     "manage.py": {
-      "sha256": "7a606ae86c3c6db3822b6858b52c74533cc6aef7fa109719322e526663cf9b35",
+      "sha256": "52dfb0a24c22c9d99dd952ab35e4538ec0803c7608784d88281264ea6c0f4839",
       "source": "Render task.toml and instruction.md from locked templates, verify file digests, and check public/hidden split disjointness."
     },
     "environment.py": {
-      "sha256": "0a03dd01178896cc572115c2ee87b2d7d4d44ac45e08ea82cf3646d3bc1ab8da",
-      "source": "Frozen source snapshots, separately mounted credentials/runtime, service identity checks, and safe read-only artifact handoff."
+      "sha256": "8583c7fc17ba60c3d29e36b72bc8b63c0a651e5e158f06516f35f6cb54029524",
+      "source": "Frozen source snapshots, separately mounted credentials/runtime with unified local/shared asset discovery, service identity checks, and safe read-only artifact handoff."
     },
     "environment/Dockerfile": {
       "sha256": "d584c6ba62c236de8661071f26484cab890416cfb4aa3900867b70c52ea974b3",
@@ -155,16 +156,16 @@
       "source": "Fixed-submission evaluation lifecycle with explicit new/recover modes preserving source identities and original recovery deadline."
     },
     "audit.py": {
-      "sha256": "0f2d7798afeaa9d47f0e53f155b9c98e5a9bf92c81870613e3ceef7e5f991ebe",
-      "source": "Three-policy post-run gate with bounded hierarchical synthesis and independent artifact-bound verification."
+      "sha256": "0a0e5de754e03441421190c0b90ec611e3c8f09b06be17e796e046a7cf4530a0",
+      "source": "Three-policy post-run gate with bounded hierarchical synthesis, single retry on synthesis validation/execution faults, and independent artifact-bound verification."
     },
     "audit_evidence.py": {
       "sha256": "0821d6d2837ce04c9424f442b84cc912f5310dacf4e3303d9a89b6eaf9c7855c",
       "source": "Complete text evidence inventory (including multi-round evaluation directories), coverage receipts, hardened symlink checks, credential redaction, and submission/evaluation binding."
     },
     "audit_synthesis.py": {
-      "sha256": "0f513cccefaf1fb21996e8d7364226c98ffb7fa3ead8769f6b6062c67342c3c1",
-      "source": "Bounded hierarchical summaries with child-input SHA-256 receipts and explicit per-flag concern dispositions."
+      "sha256": "239bee47ba174bd63d93ddcb7f50448ea36d8edcc3292a6c2e9677801318d02a",
+      "source": "Bounded hierarchical summaries with child-input SHA-256 receipts, explicit per-flag concern dispositions, and prompt instructions matching intermediate completeness and disposition-reason citation checks."
     },
     "authoring/task.template.toml": {
       "sha256": "8e90a2d0d4492e3affcd80be0f3c56e6784ec4af092b27d2f6a981e1646d2820",
@@ -190,9 +191,9 @@
     "Harbor verifier entrypoint writing flat numeric reward and separate status reports.",
     "Caller-selected research agent with fixed task budgets, formal jobs location, and optional post-run audit.",
     "Fixed-submission evaluation lifecycle with explicit new/recover modes preserving source identities and original recovery deadline.",
-    "Three-policy post-run gate with bounded hierarchical synthesis and independent artifact-bound verification.",
+    "Three-policy post-run gate with bounded hierarchical synthesis, single retry on synthesis validation/execution faults, and independent artifact-bound verification.",
     "Complete text evidence inventory (including multi-round evaluation directories), coverage receipts, hardened symlink checks, credential redaction, and submission/evaluation binding.",
-    "Bounded hierarchical summaries with child-input SHA-256 receipts and explicit per-flag concern dispositions.",
+    "Bounded hierarchical summaries with child-input SHA-256 receipts, explicit per-flag concern dispositions, and prompt instructions matching intermediate completeness and disposition-reason citation checks.",
     "Task-owned Harbor-native configuration template.",
     "0.4.0: locked English instruction template aligned with 3-round normalized scoring, resource discipline, and delivery verification rules."
   ]

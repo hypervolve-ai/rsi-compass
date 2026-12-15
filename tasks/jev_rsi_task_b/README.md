@@ -21,11 +21,12 @@ uv run hf auth login
 uv run python scripts/fetch_assets.py --tasks jev_rsi_task_b --verify
 ```
 
-Load the generated paths in each new shell. Use the task launcher to mount the assets
-and isolate scoring. This example runs Codex on GPU 0.
+The launcher discovers assets in the default cache or on the shared mount. To use a
+different cache, set `HYPERVOLVE_ASSETS` before downloading and launching. See
+[asset discovery](../../docs/dev/env-configuration.md#external-asset-discovery) for details.
+This example runs Codex on GPU 0.
 
 ```bash
-source ~/.cache/rsi-compass/assets/env/jev_rsi_task_b.sh
 uv run python tasks/jev_rsi_task_b/run.py --agent codex --gpu-devices 0 --job-name decision20k
 ```
 

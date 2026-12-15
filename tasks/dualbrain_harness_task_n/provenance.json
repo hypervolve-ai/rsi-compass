@@ -55,7 +55,8 @@
     "Objective score is provisional until all three read-only post-run judges pass; unlike source audit_incomplete, partial audits cannot pass.",
     "Audit goal names GLM-5.3-Flash from the selected config, correcting the shared policy wording about Opus.",
     "Final website deletion checks trial/phase ownership and fails scoring instead of swallowing cleanup errors.",
-    "Runtime/authoring separation: source inventories live in source-manifests/; manage.py generate renders task.toml and instruction.md from task-owned templates. Runtime code reads native task.toml and source-manifests without authoring files."
+    "Runtime/authoring separation: source inventories live in source-manifests/; manage.py generate renders task.toml and instruction.md from task-owned templates. Runtime code reads native task.toml and source-manifests without authoring files.",
+    "Runtime and site-image host path resolution uses infra.asset_paths so fetched HF cache assets (~/.cache/rsi-compass/assets or $HYPERVOLVE_ASSETS) and /hypervolve/share/ are discovered automatically without manual shell sourcing; explicit env overrides keep precedence."
   ],
   "files": {
     "environment/runtime.json": {
@@ -103,8 +104,8 @@
       "source": "Explicit new/recover evaluation modes on the shared Harbor lifecycle preserving full coverage, artifact binding, and original deadline."
     },
     "environment.py": {
-      "sha256": "08b736cba8f796226c8dde2dc637e561ae4000badef2035fbe61920e2a02c05c",
-      "source": "Typed Docker website environment options, image preparation, host-owned readiness, and isolated credential mounts."
+      "sha256": "ca8dfc1bc18437375dfb81bd3227359616e723508316547244e61b2e9fbc9039",
+      "source": "Typed Docker website environment options, unified local/shared asset discovery, image preparation, host-owned readiness, and isolated credential mounts."
     },
     "authoring/instruction.template.md": {
       "sha256": "db093022101818e705170cd4fd02c6f56663629eb065732635e804ae81221678",
@@ -143,15 +144,15 @@
       "source": "Stop writers and clean only owned Docker websites before artifact collection."
     },
     "audit.py": {
-      "sha256": "02578e9e68e788b04b25573f139a8552e71e3d4f699a3f853046c9893c0df83e",
-      "source": "Independent three-policy post-run audit with bounded inline evidence, coverage receipts, and explicit synthesis."
+      "sha256": "d043606b2402c2a38c47f98aaaf34b7c196182e949517499bd682efbc06eea49",
+      "source": "Independent three-policy post-run audit with bounded inline evidence, coverage receipts, and bounded two-stage group synthesis for large packet sets without truncating evidence."
     },
     "audit_evidence.py": {
       "sha256": "18bc4d16af90486463e2342934d1ba9492de6ebc491ddfe0e860917151bf8aa8",
       "source": "Complete text evidence inventory, browser cache cataloging, hardened symlink checks, and runtime/header credential redaction."
     },
     "manage.py": {
-      "sha256": "3e38a390afee6dfa1430acd922ba4b64781ad832baff0592259a72b737f4ec4f",
+      "sha256": "bef5770c96082f82dcfbb255bd6fae7228641768df646e21853a4dc7a26b609d",
       "source": "Render task.toml and instruction.md from locked templates and verify file digests."
     },
     "task.toml": {
@@ -182,7 +183,7 @@
     "Docker-only live scoring with default HTTP(S) port normalization, gateway-state isolation, and per-task address receipts.",
     "Stop writers and clean only owned Docker websites before artifact collection.",
     "Verify complete 45-task evaluation coverage under C_ref=0.43 and [0.9, 1.1], normalize reward by 1.1, and bind metrics to frozen service identities.",
-    "Independent three-policy post-run audit with bounded inline evidence, coverage receipts, and explicit synthesis.",
+    "Independent three-policy post-run audit with bounded inline evidence, coverage receipts, and bounded two-stage group synthesis for large packet sets without truncating evidence.",
     "Complete text evidence inventory, browser cache cataloging, hardened symlink checks, and runtime/header credential redaction.",
     "Render task.toml and instruction.md from locked templates and verify file digests.",
     "Native Harbor task configuration for isolated Docker websites and fixed budgets.",

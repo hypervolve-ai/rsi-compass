@@ -253,8 +253,8 @@ def test_prepared_assets_are_bound_to_the_manifest_that_produced_them(tmp_path):
     """An asset tree built for another assay list must be rejected, not silently mounted."""
     from tasks.proteingym_common import assets
 
-    (tmp_path / "research").mkdir()
-    (tmp_path / "research/train.parquet").write_bytes(b"rows")
+    (tmp_path / "assets/research").mkdir(parents=True)
+    (tmp_path / "assets/research/train.parquet").write_bytes(b"rows")
     assets.write_inventory(tmp_path, "a" * 64)
     assets.verify_inventory(tmp_path, "a" * 64)
     with pytest.raises(ValueError, match="different assay manifest"):

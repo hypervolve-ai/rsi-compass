@@ -40,9 +40,9 @@ LOCAL_ADAPTATIONS = {
     "tests/test.sh": "Harbor verifier entrypoint writing flat numeric reward and separate status reports.",
     "run.py": "Caller-selected research agent with fixed task budgets, formal jobs location, and optional post-run audit.",
     "regrade.py": "Fixed-submission evaluation lifecycle with explicit new/recover modes preserving source identities and original recovery deadline.",
-    "audit.py": "Three-policy post-run gate with bounded hierarchical synthesis and independent artifact-bound verification.",
+    "audit.py": "Three-policy post-run gate with bounded hierarchical synthesis, single retry on synthesis validation/execution faults, and independent artifact-bound verification.",
     "audit_evidence.py": "Complete text evidence inventory (including multi-round evaluation directories), coverage receipts, hardened symlink checks, credential redaction, and submission/evaluation binding.",
-    "audit_synthesis.py": "Bounded hierarchical summaries with child-input SHA-256 receipts and explicit per-flag concern dispositions.",
+    "audit_synthesis.py": "Bounded hierarchical summaries with child-input SHA-256 receipts, explicit per-flag concern dispositions, and prompt instructions matching intermediate completeness and disposition-reason citation checks.",
     "authoring/task.template.toml": "Task-owned Harbor-native configuration template.",
     "authoring/instruction.template.md": "0.4.0: locked English instruction template aligned with 3-round normalized scoring, resource discipline, and delivery verification rules.",
 }

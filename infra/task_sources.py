@@ -4,10 +4,11 @@ from collections.abc import Mapping
 import gzip
 import hashlib
 import json
-import os
 from pathlib import Path
 import shutil
 import tempfile
+
+from infra.asset_paths import resolve_asset_path
 
 
 def inventory(root: Path, exclude=()) -> dict:
@@ -55,17 +56,13 @@ def source_records(task: Path) -> dict:
 
 
 def resolve_source_path(record: dict, environ: Mapping[str, str] | None = None) -> Path:
-    """Resolve an external source root, checking task-specific env_aliases before legacy env."""
-    env = os.environ if environ is None else environ
-    base: str | None = None
-    for key in (*record.get("env_aliases", ()), record["env"]):
-        value = env.get(key)
-        if value:
-            base = value
-            break
-    if base is None:
-        base = record["default_path"]
-    return (Path(base) / record.get("subpath", ".")).resolve()
+    """Resolve an external source root, honoring env overrides before local/shared discovery."""
+    return resolve_asset_path(
+        record["default_path"],
+        env_keys=(*record.get("env_aliases", ()), record["env"]),
+        subpath=record.get("subpath", "."),
+        environ=environ,
+    )
 
 
 def source_paths(task: Path, environ: Mapping[str, str] | None = None) -> dict[str, Path]:

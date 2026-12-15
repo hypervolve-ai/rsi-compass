@@ -146,17 +146,18 @@ The baseline (`solution/solve.sh`) is fixed to frozen `esm2_t12_35M_UR50D` mean 
 
 ## Asset Distribution: Read-Only Asset Tree Outside the Repository
 
-Raw measurements, fold splits, and model weights are excluded from Git. `prepare_assets.py` downloads them at pinned revisions, verifies per-file sha256 digests, and constructs:
+Raw measurements, fold splits, and model weights are excluded from Git. `scripts/fetch_assets.py --tasks proteingym` (from `hypervolve-ai/rsi-compass-assets`), `prepare_assets.py` (from pinned upstream URLs), and the shared cluster tree `/hypervolve/share/tasks/proteingym` all share one unified layout:
 
 ```
-<root>/downloads/            Upstream raw files shared by both sets; not mounted into any container
-<root>/models/<model>/       Three protein language models; read-only in both phases
-<root>/<task>/<version>/research/      Visible training split + anonymized assay metadata
-<root>/<task>/<version>/hidden/        Hidden features and labels; mounted only in the verifier
-<root>/<task>/<version>/inventory.json Frozen manifest and sha256 digests of generated files
+<root>/downloads/                       Upstream raw files (prepare_assets.py only; never mounted)
+<root>/models/<model>/                  Three protein language models; read-only in both phases
+<root>/set{1,2}/assets/research/        Visible training split + anonymized assay metadata
+<root>/set{1,2}/assets/hidden/          Hidden features and labels; mounted only in the verifier
+<root>/set{1,2}/assets/inputs/          Label-free hidden inputs (mirrors assets/hidden/)
+<root>/set{1,2}/provenance/inventory.json  Frozen manifest and sha256 digests of generated files
 ```
 
-By default this lives at `~/.cache/rsi-compass/proteingym/v1` (overridable via `$PROTEINGYM_ASSETS`). Choosing a user cache directory instead of a repository directory physically guarantees hidden labels cannot enter any Docker build context and avoids adding another gitignore convention to the repository. Before starting a trial, the environment adapter verifies `inventory.json`, the manifest used by the task, and the model digests. Both version number and manifest digest bind the data scope mounted into the environment.
+Read paths honor per-target overrides (`$PROTEINGYM_TASK_B_TREE`, `$PROTEINGYM_TASK_N_TREE`, `$PROTEINGYM_SHARED_MODELS`), then a populated per-user cache at `~/.cache/rsi-compass/assets/tasks/proteingym` (or `$HYPERVOLVE_ASSETS/tasks/proteingym`), then `/hypervolve/share/tasks/proteingym` when present on a shared cluster. Write paths (`prepare_assets.py`) always default to the writable per-user cache and refuse to mutate the shared tree. Keeping assets outside the checkout physically guarantees hidden labels cannot enter any Docker build context. Before starting a trial, the environment adapter verifies `provenance/inventory.json`, the frozen `manifest_sha256` used by the task, and every model digest.
 
 Inside the container, `prepare.py` also asserts the inverse: the research container must not see `hidden/`, the verifier must not see `research/`, and real write probes confirm both asset mounts are read-only (under root, `os.access(W_OK)` falsely reports read-only bind mounts as writable).
 
