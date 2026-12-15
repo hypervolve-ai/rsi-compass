@@ -32,7 +32,7 @@ for name in ('run', 'environment', 'regrade', 'audit'):
     if (Path('tasks') / task / (name + '.py')).is_file():
         importlib.import_module(f'tasks.{task}.{name}')
 assert f'tasks.{task}.manage' not in sys.modules
-assert 'tasks.proteingym_common.authoring' not in sys.modules
+assert 'tasks.proteingym_common.selection' not in sys.modules
 """
     result = subprocess.run(
         [sys.executable, "-B", "-c", code, task], cwd=ROOT, capture_output=True, text=True

@@ -85,63 +85,6 @@ def test_jev_new_regrade_keeps_its_budget_selection(hours, monkeypatch):
     evaluate.assert_awaited_once_with(Path("/checkpoint"), "new-eval", hours, None, None)
 
 
-@pytest.mark.parametrize(
-    "task",
-    [
-        "post_training_task_b",
-        "post_training_task_n",
-        "dualbrain_harness_task_n",
-        "dualbrain_harness_task_b",
-    ],
-)
-@pytest.mark.parametrize("generated_file", ["instruction.md", "task.toml"])
-def test_generate_check_is_readonly_even_when_stale(task, generated_file, tmp_path, monkeypatch):
-    from infra import task_sources
-
-    monkeypatch.setattr(
-        task_sources,
-        "source_paths",
-        lambda *a: pytest.fail("Local generation must not resolve external task inputs"),
-    )
-    module = importlib.import_module(f"tasks.{task}.manage")
-    source = ROOT / "tasks" / task
-    target = tmp_path / task
-    shutil.copytree(source, target, ignore=shutil.ignore_patterns("__pycache__"))
-    monkeypatch.setattr(module, "ROOT", target)
-
-    def check():
-        return module.main(["generate", "--check"])
-
-    def state():
-        return {
-            p.relative_to(target): (p.read_bytes(), p.stat().st_mtime_ns)
-            for p in target.rglob("*")
-            if p.is_file()
-        }
-
-    before = state()
-    check()
-    assert state() == before
-    (target / generated_file).write_text("deliberately stale")
-    before = state()
-    with pytest.raises(ValueError, match="stale"):
-        check()
-    assert state() == before
-
-
-@pytest.mark.parametrize("task", ["post_training_task_b", "post_training_task_n"])
-def test_ptb_generation_rejects_template_drift_against_published_lock(task, tmp_path):
-    render_instruction = importlib.import_module(f"tasks.{task}.instructions").render_instruction
-
-    source = ROOT / "tasks" / task
-    target = tmp_path / task
-    shutil.copytree(source, target, ignore=shutil.ignore_patterns("__pycache__"))
-    template = target / "authoring/instruction.template.md"
-    template.write_text(template.read_text() + "\nUnexpected instruction change.\n")
-    with pytest.raises(ValueError, match="template drift"):
-        render_instruction(target)
-
-
 @pytest.mark.parametrize("task", ["post_training_task_b", "post_training_task_n"])
 def test_ptb_research_selects_gpu_only_from_explicit_option(task):
     build_config = importlib.import_module(f"tasks.{task}.run").build_config
@@ -159,13 +102,27 @@ def test_gpu_selection_rejects_ambiguous_devices(selection):
         gpu_devices(selection, {1, 2})
 
 
-@pytest.mark.parametrize("task", ["jev_rsi_task_b", "jev_rsi_task_n"])
+@pytest.mark.parametrize(
+    "task",
+    [
+        "post_training_task_b",
+        "post_training_task_n",
+        "jev_rsi_task_b",
+        "jev_rsi_task_n",
+        "dualbrain_harness_task_b",
+        "dualbrain_harness_task_n",
+        "proteingym_task_b",
+        "proteingym_task_n",
+        "terminus2opt_task_b",
+        "terminus2opt_task_n",
+    ],
+)
 @pytest.mark.parametrize("filename", ["instruction.md", "task.toml"])
-def test_jev_validation_detects_changes_to_published_files(task, filename, tmp_path):
+def test_validation_detects_changes_to_published_files(task, filename, tmp_path):
     from infra.validate_tasks import validate
 
     target = tmp_path / task
-    shutil.copytree(ROOT / "tasks" / task, target)
+    shutil.copytree(ROOT / "tasks" / task, target, ignore=shutil.ignore_patterns("__pycache__"))
     validate(target)
     file = target / filename
     # A trailing newline keeps both file formats valid but changes the published bytes.

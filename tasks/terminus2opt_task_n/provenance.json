@@ -27,8 +27,8 @@
     "instruction.md": {
       "sha256": "5e5354444d93475732426c0fe57fec01fcb5062315f3468edcbd45c82e676593"
     },
-    "authoring/instruction.template.md": {
-      "sha256": "d1bb10601ae8e0273c373998d29d7f2334c594e823b60561d2056768c325e38a"
+    "task.toml": {
+      "sha256": "9f46e62e89319cfe99f1d9dd831033c645754b053dd8d2db55a25c17a7355724"
     },
     "UPSTREAM_LICENSE.txt": {
       "sha256": "6174849ee90cd48467876bad89d8e58794bbf25b7e3da415769c262cf47e356e"

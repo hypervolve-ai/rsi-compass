@@ -50,14 +50,6 @@ shell_syntax_files() {
     done
 }
 
-generated_tasks_all() {
-    local manage
-    for manage in tasks/*/manage.py; do
-        [[ -f "$manage" ]] || continue
-        run_cmd uv run --frozen python "$manage" generate --check
-    done
-}
-
 leaderboard_checks() {
     run_cmd uv run --frozen python leaderboard/cli.py validate
     run_cmd uv run --frozen python leaderboard/cli.py render --check
@@ -77,7 +69,6 @@ docs_checks() {
 
 tasks_checks() {
     run_cmd uv run --frozen python infra/validate_tasks.py
-    generated_tasks_all
     run_cmd uv run --frozen pytest -q \
         tests/test_tasks.py \
         tests/test_repository_contracts.py \
@@ -99,7 +90,6 @@ all_checks() {
         run_cmd uv run --frozen pre-commit run --show-diff-on-failure --files "${untracked[@]}"
     fi
     run_cmd uv run --frozen python infra/validate_tasks.py
-    generated_tasks_all
     run_cmd uv run --frozen python leaderboard/cli.py validate
     run_cmd uv run --frozen python leaderboard/cli.py render --check
     run_cmd uv run --frozen pytest -q
@@ -147,22 +137,6 @@ append_glob_tests() {
     done
 }
 
-add_task_manage_check() {
-    local task_dir="$1"
-    if [[ -f "$task_dir/manage.py" ]]; then
-        append_unique manage_targets "$task_dir/manage.py"
-    fi
-}
-
-add_family_manage_checks() {
-    local pattern="$1" manage
-    for manage in $pattern; do
-        if [[ -f "$manage" ]]; then
-            append_unique manage_targets "$manage"
-        fi
-    done
-}
-
 changed_checks() {
     local files=() f
     while IFS= read -r f; do
@@ -175,7 +149,7 @@ changed_checks() {
     fi
 
     local need_all=0 need_leaderboard=0 need_validate_tasks=0 need_english=0
-    local precommit_files=() shell_files=() manage_targets=() pytest_targets=()
+    local precommit_files=() shell_files=() pytest_targets=()
 
     for f in "${files[@]}"; do
         if [[ -f "$f" ]]; then
@@ -211,11 +185,6 @@ changed_checks() {
             tasks/post_training_*/*)
                 need_validate_tasks=1
                 need_english=1
-                if [[ "$f" == tasks/post_training_common/* ]]; then
-                    add_family_manage_checks "tasks/post_training_*/manage.py"
-                else
-                    add_task_manage_check "tasks/$(printf '%s' "$f" | cut -d/ -f2)"
-                fi
                 append_glob_tests "tests/test_gsm8k*.py"
                 append_glob_tests "tests/test_math500.py"
                 append_glob_tests "tests/test_post_training_task_names.py"
@@ -239,7 +208,6 @@ changed_checks() {
             tasks/dualbrain_harness_*/*)
                 need_validate_tasks=1
                 need_english=1
-                add_task_manage_check "tasks/$(printf '%s' "$f" | cut -d/ -f2)"
                 append_glob_tests "tests/test_dualbrain_*.py"
                 append_glob_tests "tests/test_cua_*.py"
                 append_glob_tests "tests/test_task_runtime_materials.py"
@@ -249,22 +217,12 @@ changed_checks() {
             tasks/proteingym_*/*)
                 need_validate_tasks=1
                 need_english=1
-                if [[ "$f" == tasks/proteingym_common/* ]]; then
-                    add_family_manage_checks "tasks/proteingym_*/manage.py"
-                else
-                    add_task_manage_check "tasks/$(printf '%s' "$f" | cut -d/ -f2)"
-                fi
                 append_glob_tests "tests/test_proteingym_*.py"
                 append_glob_tests "tests/test_task_runtime_materials.py"
                 ;;
             tasks/terminus2opt_*/*)
                 need_validate_tasks=1
                 need_english=1
-                if [[ "$f" == tasks/terminus2opt_common/* ]]; then
-                    add_family_manage_checks "tasks/terminus2opt_*/manage.py"
-                else
-                    add_task_manage_check "tasks/$(printf '%s' "$f" | cut -d/ -f2)"
-                fi
                 append_glob_tests "tests/test_terminus2opt_*.py"
                 ;;
             *)
@@ -290,10 +248,6 @@ changed_checks() {
     fi
     if (( need_validate_tasks )); then
         run_cmd uv run --frozen python infra/validate_tasks.py
-        local manage
-        for manage in "${manage_targets[@]+"${manage_targets[@]}"}"; do
-            run_cmd uv run --frozen python "$manage" generate --check
-        done
         append_unique pytest_targets "tests/test_tasks.py"
         append_unique pytest_targets "tests/test_repository_contracts.py"
         append_unique pytest_targets "tests/test_standalone_task_runtime.py"

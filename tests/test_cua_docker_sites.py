@@ -3,10 +3,11 @@
 import json
 from types import SimpleNamespace
 
+from harbor.models.task.task import Task
 import pytest
 
 from tasks.dualbrain_harness_task_n import docker_sites as sites
-from tasks.dualbrain_harness_task_n import manage, run
+from tasks.dualbrain_harness_task_n import run
 
 CATALOG = json.loads((sites.ROOT / "environment/site-images.json").read_text())
 
@@ -138,8 +139,9 @@ def test_low_daemon_disk_fails_before_importing_any_image(tmp_path, monkeypatch)
         sites.ensure_images(tmp_path, catalog, tmp_path / "load.log", "actual-daemon-container")
 
 
-def test_generated_docker_instruction_preserves_source_and_model_contract():
-    text = manage.instruction()
+def test_published_docker_instruction_preserves_source_and_model_contract():
+    text = Task(sites.ROOT).instruction
+    assert text == (sites.ROOT / "instruction.md").read_text()
     assert "export WA_SITES_MODE=docker" in text
     assert "sites_up.sh" in text and "sites_down.sh" in text
     assert "sites_up_gateway.sh" not in text

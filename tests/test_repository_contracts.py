@@ -140,7 +140,6 @@ def test_container_commands_have_local_files_or_declared_mounts(task, phase):
 
 ENTRYPOINTS = [
     *(task / "run.py" for task in TASKS),
-    *(task / "manage.py" for task in TASKS if (task / "manage.py").is_file()),
     *(task / "audit.py" for task in TASKS if (task / "audit.py").is_file()),
     ROOT / "infra/validate_tasks.py",
 ]

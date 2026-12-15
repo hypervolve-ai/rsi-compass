@@ -75,13 +75,11 @@ def test_shared_input_drift_and_missing_files_fail(tmp_path):
         prepare.verify_files(tmp_path, expected)
 
 
-def test_generated_mounts_match_exported_phase_visibility():
+def test_compose_mounts_match_declared_phase_visibility():
     import yaml
-    from tasks.post_training_task_b.configuration import compose
 
     for phase, directory in (("research", "environment"), ("test", "tests")):
         actual = yaml.safe_load((TASK / directory / "docker-compose.yaml").read_text())
-        assert actual == compose(TASK, phase)
         volumes = actual["services"]["main"]["volumes"]
         assert all(not v["bind"]["create_host_path"] for v in volumes)
         assert all(
@@ -91,6 +89,7 @@ def test_generated_mounts_match_exported_phase_visibility():
         targets = {v["target"] for v in volumes}
         assert "/opt/task-tree/assets/infer" in targets
         assert ("/opt/task-tree/assets/eval" in targets) == (phase == "test")
+        assert ("/opt/eval-tools" in targets) == (phase == "test")
         assert ("/tests" in targets) == (phase == "test")
 
 

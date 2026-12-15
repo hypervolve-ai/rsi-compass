@@ -26,7 +26,7 @@ flowchart LR
 - Tasks call `infra`, supplying rules through arguments, configs, and callbacks; `infra` never imports any concrete task package.
 - `campaigns` invokes task entry points and `evolution` methods; both tasks and evolution methods use `infra`. Single tasks and loading existing experience packages never depend back on `campaigns` or `evolution`.
 - Shared modules never hardcode benchmarks, models, GPU types, judge sets, or scoring metrics.
-- Only mechanisms with genuine cross-task reuse value belong in `infra`; task-family host code shared by a Base/Near pair lives under `tasks/<family>_common/` (`post_training_common/`, `jev_rsi_common/`, `proteingym_common/`, `terminus2opt_common/`), keeping `infra` task-agnostic while preventing sibling tasks from importing each other. Container-side `environment/`, `tests/`, and `authoring/` materials remain task-owned and self-contained; we do not merge heterogeneous graders or audit policies merely to reduce duplicate lines.
+- Only mechanisms with genuine cross-task reuse value belong in `infra`; task-family host code shared by a Base/Near pair lives under `tasks/<family>_common/` (`post_training_common/`, `jev_rsi_common/`, `proteingym_common/`, `terminus2opt_common/`), keeping `infra` task-agnostic while preventing sibling tasks from importing each other. Container-side `environment/` and `tests/` materials remain task-owned and self-contained; we do not merge heterogeneous graders or audit policies merely to reduce duplicate lines.
 - Normal research and native scoring continue to be orchestrated by Harbor; standalone regrading uses the existing shared runner. `campaigns` handles stage handoffs and state without building a separate research or scoring execution system.
 - Removed interfaces do not keep shims, aliases, or automatic conversions; callers, configs, tests, and docs are updated together. Historical jobs, failure records, and source snapshots stay in place without rewriting original evidence.
 
@@ -69,7 +69,7 @@ When a new task does not satisfy these conventions, extend the interface explici
 
 ## 3. Current Integration Status of the Six Asset-Backed Tasks
 
-All six tasks reuse the shared launcher, source management, and environment base class while maintaining their own `run.py` and `audit.py`. Tasks with authoring templates also provide `manage.py`.
+All six tasks reuse the shared launcher, source management, and environment base class while maintaining their own `run.py` and `audit.py`.
 All six tasks provide task-owned standalone regrade and failure-recovery entry points.
 
 | Task                                                                       | Standalone Regrade & Failure Recovery                            | Post-Research Audit Handoff                                         | Audit and Aggregation Rules                                                                                                                                                      |
@@ -87,7 +87,7 @@ Clean launcher exit, reward generation, audit completeness, and aggregation elig
 
 ### 3.1 Family-Shared Host Modules and Interface Ownership
 
-Each task owns its `run.py`, `environment.py`, `regrade.py` and `audit.py` entry points. The two tasks in a pair share host code through `tasks/<family>_common/` without importing each other. PTB keeps its generators separate from runtime imports. For JEV, the checked-in `instruction.md` and `task.toml` are the source of truth for the prompt and budgets. Both files are pinned in `provenance.json`.
+Each task owns its `run.py`, `environment.py`, `regrade.py` and `audit.py` entry points. Paired tasks share host code through `tasks/<family>_common/` without importing each other. For PTB, JEV, and Dualbrain, the checked-in `instruction.md`, `task.toml`, and Compose definitions are maintained directly as the source of truth and pinned by SHA-256 in `provenance.json`.
 
 - The single-GPU `gpu_device` option is declared by each task's `PTBOptions`; the shared environment uses Harbor's `DockerOptions` directly.
 - JEV declares its own multi-GPU options and handles subsetting from 8-GPU research to 4-GPU scoring during recovery in the original Compose order rather than inferring devices from `nvidia-smi` ordering.

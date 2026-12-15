@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from tasks.proteingym_common import authoring, manifest, paths, regrading, selection
+from tasks.proteingym_common import manifest, paths, regrading, selection
 
 ROOT = Path(__file__).resolve().parents[1]
 TASKS = (
@@ -33,7 +33,6 @@ def test_new_name_uses_the_unified_set_asset_namespace(task, legacy, set_id, oth
 def test_selection_uses_the_frozen_set_identifier_instead_of_the_directory_name(
     task, legacy, set_id, other, tmp_path, monkeypatch
 ):
-    module = importlib.import_module(f"tasks.{task}.manage")
     root = tmp_path / task
     root.mkdir()
     (root / "manifest.json").write_bytes((ROOT / "tasks" / task / "manifest.json").read_bytes())
@@ -42,12 +41,18 @@ def test_selection_uses_the_frozen_set_identifier_instead_of_the_directory_name(
         for current, _, name, _ in TASKS
     }
     selected = []
-    monkeypatch.setattr(module, "ROOT", root)
     monkeypatch.setattr(selection, "build_manifests", lambda *args: candidates)
-    monkeypatch.setattr(selection, "write", lambda path, data: selected.append((path, data)))
-    monkeypatch.setattr(authoring, "generate", lambda *args: [])
-    assert module.main(["select", "--assets", str(tmp_path / "assets")]) == 0
-    assert selected == [(root / "manifest.json", candidates[set_id])]
+    monkeypatch.setattr(
+        selection, "write", lambda path, data, check=False: selected.append((path, data, check))
+    )
+    assert selection.main(["--task", str(root), "--assets", str(tmp_path / "assets")]) == 0
+    assert (
+        selection.main(["--task", str(root), "--assets", str(tmp_path / "assets"), "--check"]) == 0
+    )
+    assert selected == [
+        (root / "manifest.json", candidates[set_id], False),
+        (root / "manifest.json", candidates[set_id], True),
+    ]
 
 
 @pytest.mark.parametrize("task,legacy,set_id,other", TASKS)
