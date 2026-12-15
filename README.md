@@ -142,10 +142,10 @@ PyTorch CUDA base image:
 # Accept the gated dataset terms on Hugging Face, then authenticate once:
 export HF_TOKEN=hf_...  # or run: hf auth login
 
-# Download, verify SHA-256, and extract to ~/.cache/rsi-compass/assets
+# Download, verify SHA-256, and extract to ~/.cache/rsi-compass/assets (all 10 tasks)
 uv run python scripts/fetch_assets.py --tasks all --verify
 
-# Or fetch a single family (post_training | jev | dualbrain | proteingym)
+# Or fetch a single family (post_training | jev | dualbrain | proteingym | terminus2opt)
 uv run python scripts/fetch_assets.py --tasks proteingym --verify
 ```
 
@@ -153,12 +153,11 @@ All ten tasks automatically discover local assets under `~/.cache/rsi-compass/as
 `$HYPERVOLVE_ASSETS`, read from shell or `.env`), falling back to `/hypervolve/share/` when present
 on a shared cluster — no manual `source` is required.
 
-To rebuild ProteinGym assets from original public upstream URLs instead of fetching the pre-built
-bundle, follow [Protein-Stability](tasks/proteingym_task_b/README.md#prepare-and-run) or
-[Protein-Binding](tasks/proteingym_task_n/README.md#prepare-and-run). For **BioAnalysis Harness
-Optimization** (whose Task B upstream is gated on Hugging Face, and which also auto-discovers
-`/hypervolve/share/tasks/Terminus2OPT/` on shared clusters), follow
-[BioHarness-Omics](tasks/terminus2opt_task_b/README.md#prepare-and-run) or
+To rebuild ProteinGym or Terminus2OPT assets directly from original upstream sources (or build the
+local public Terminus2OPT target Docker images), follow
+[Protein-Stability](tasks/proteingym_task_b/README.md#prepare-and-run),
+[Protein-Binding](tasks/proteingym_task_n/README.md#prepare-and-run),
+[BioHarness-Omics](tasks/terminus2opt_task_b/README.md#prepare-and-run), or
 [BioHarness-DA](tasks/terminus2opt_task_n/README.md#prepare-and-run).
 
 ### 3. Dry-run and launch a task

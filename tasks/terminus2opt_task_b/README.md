@@ -36,7 +36,12 @@ without copying (you still build or pull the local target Docker image once).
 ```bash
 uv sync --group dev
 
-# 1. Prepare assets and build the local public target image
+# 1a. Fastest: fetch pre-packaged assets from hypervolve-ai/rsi-compass-assets
+uv run python scripts/fetch_assets.py --tasks terminus2opt_task_b --verify
+#     and build the local public target image (reusing the fetched assets):
+docker build -t hypervolve-terminus2opt-task-b-target:v1 tasks/terminus2opt_task_b/target
+
+# 1b. Or prepare directly from upstream Hugging Face and build the target image:
 export HF_TOKEN=...
 uv run python tasks/terminus2opt_task_b/prepare_assets.py
 # Or ingest & verify from an existing local mirror / task tree:
