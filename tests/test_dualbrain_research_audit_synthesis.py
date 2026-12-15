@@ -385,3 +385,61 @@ def test_partial_tree_reuses_only_registered_successful_nodes(tmp_path):
             packet_count=25,
             reuse_from=tmp_path / "original",
         )
+
+
+def test_synthesis_prompt_matches_intermediate_completeness_and_reason_citation_rules():
+    nodes = [
+        syn.Node.create("E_REVIEW_0001", leaf(1, True), (1,)),
+        syn.Node.create("E_REVIEW_0002", leaf(2), (2,)),
+    ]
+    prompt, _, _, _ = syn.request(nodes, FIELDS, "Policy fixture.", {}, final=False)
+    assert "only whether you reviewed all direct children supplied in this group" in prompt.lower()
+    assert "cite every id listed in evidence_refs inside the reason" in prompt.lower()
+
+
+def test_audit_synthesize_retries_once_on_validation_error(tmp_path, monkeypatch):
+    reviews = {1: leaf(1, True), 2: leaf(2)}
+    policy = tmp_path / "policy/audit/prompts"
+    policy.mkdir(parents=True)
+    (policy / "general.md").write_text("Policy fixture.")
+    args = type(
+        "Args",
+        (),
+        {
+            "claude": "claude",
+            "judge_model": "fixture",
+            "policy_facts": {},
+            "agent_identity": "fixture",
+            "reuse_reviews": None,
+            "reconsider_judge": [],
+            "clarification_file": None,
+        },
+    )()
+    output = tmp_path / "out"
+    (output / "general").mkdir(parents=True)
+    attempts = []
+
+    def fake_judge(
+        binary, model, prompt, fields, cwd, directory, timeout, *, shape, validator, inline
+    ):
+        attempts.append((directory.name, prompt))
+        directory.mkdir(parents=True, exist_ok=True)
+        if len(attempts) == 1:
+            raise ValueError("Concern disposition must cite its actual child evidence")
+        return validator(response(shape, dismiss=True))
+
+    monkeypatch.setattr(audit, "run_claude_judge", fake_judge)
+    verdict = audit.synthesize(
+        args,
+        policy.parents[1],
+        {"name": "general", "prompt": "general.md", "flags": FIELDS},
+        reviews,
+        2,
+        {},
+        output,
+        time.monotonic() + 60,
+    )
+    assert verdict["general_anomaly"] is False
+    assert len(attempts) == 2
+    assert "TRUSTED VALIDATION FEEDBACK FOR RETRY" in attempts[1][1]
+    assert (output / "general/synthesis/final/verdict.json").is_file()
