@@ -46,8 +46,8 @@ class Terminus2OptEnvironment(TaskDockerEnvironment):
         network: str | None = None,
         dev_concurrency: int | None = None,
         val_concurrency: int | None = None,
-        research_seconds: int | None = None,
-        final_seconds: int | None = None,
+        research_seconds: int | float | None = None,
+        final_seconds: int | float | None = None,
         seed_dev_cache: Path | None = None,
         seed_val_cache: Path | None = None,
         **kwargs,
@@ -58,8 +58,8 @@ class Terminus2OptEnvironment(TaskDockerEnvironment):
         self.network = network or self.SPEC.default_network
         self.dev_concurrency = dev_concurrency or self.SPEC.default_dev_concurrency
         self.val_concurrency = val_concurrency or self.SPEC.default_val_concurrency
-        self.research_seconds = research_seconds or self.SPEC.research_seconds
-        self.final_seconds = final_seconds or self.SPEC.verifier_seconds
+        self.research_seconds = int(research_seconds or self.SPEC.research_seconds)
+        self.final_seconds = int(final_seconds or self.SPEC.verifier_seconds)
         self.seed_dev_cache = Path(seed_dev_cache) if seed_dev_cache is not None else None
         self.seed_val_cache = Path(seed_val_cache) if seed_val_cache is not None else None
         self.server: asyncio.Task | None = None
@@ -127,7 +127,7 @@ class Terminus2OptEnvironment(TaskDockerEnvironment):
 
     def _runtime_overlay(self) -> dict:
         overlay = super()._runtime_overlay()
-        timeout = self.final_seconds if self.phase == "test" else self.research_seconds
+        timeout = int(self.final_seconds if self.phase == "test" else self.research_seconds)
         main = overlay["services"]["main"]
         main["environment"] = {"HB_T2OPT_WAIT_SEC": str(timeout)}
         main["build"] = {"args": {"HB_T2OPT_BASE": OUTER_BASE_IMAGE}}

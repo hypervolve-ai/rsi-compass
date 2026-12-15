@@ -53,7 +53,11 @@ def main() -> int:
     if "cases" in message:
         message["cases"] = _flatten_cases(message["cases"])
     try:
-        result = request(Path("/run/hb-t2opt"), message, int(os.environ["HB_T2OPT_WAIT_SEC"]))
+        result = request(
+            Path("/run/hb-t2opt"),
+            message,
+            int(float(os.environ["HB_T2OPT_WAIT_SEC"])),
+        )
     except (OSError, TimeoutError, ValueError) as error:
         result = {"status": "infrastructure_error", "error": str(error)}
     print(json.dumps(result, indent=2))
