@@ -1,16 +1,22 @@
-"""Tests for unified zero-source asset discovery across all eight asset-backed tasks."""
+"""Tests for unified zero-source asset discovery and external validation across all ten tasks."""
 
 from __future__ import annotations
 
 from pathlib import Path
+import pytest
 
 from infra.asset_paths import default_assets_dir, resolve_asset_path, shared_relative_path
+from infra.env_config import environment_scope, load_environment
 from infra.task_sources import source_paths
+from infra.validate_tasks import validate_task
 from tasks.dualbrain_harness_task_b import environment as research_env
 from tasks.dualbrain_harness_task_n import environment as web_env
 from tasks.jev_rsi_common import environment as jev_env
 from tasks.post_training_common import environment as ptb_env
 from tasks.proteingym_common import paths as pg_paths
+from tasks.terminus2opt_common import paths as t2opt_paths
+from tasks.terminus2opt_task_b.spec import SPEC as T2OPT_B_SPEC
+from tasks.terminus2opt_task_n.spec import SPEC as T2OPT_N_SPEC
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -110,13 +116,11 @@ def test_all_eight_asset_backed_tasks_auto_discover_fetched_cache_without_source
     # Clear every task-specific override so discovery must be 100% automatic.
     for key in (
         "HYPERVOLVE_ASSETS",
-        "PTB_TASK_TREE",
         "PTB_TASK_B_TREE",
         "PTB_TASK_N_TREE",
         "PTB_EVAL_TOOLS",
         "PTB_SHARED_MODELS",
         "PTB_SHARED_DATASETS",
-        "JEV_TASK_TREE",
         "JEV_TASK_B_TREE",
         "JEV_TASK_N_TREE",
         "JEV_TRAIN_ENV",
@@ -129,6 +133,8 @@ def test_all_eight_asset_backed_tasks_auto_discover_fetched_cache_without_source
         "PROTEINGYM_TASK_B_TREE",
         "PROTEINGYM_TASK_N_TREE",
         "PROTEINGYM_SHARED_MODELS",
+        "TERMINUS2OPT_TASK_B_ASSETS",
+        "TERMINUS2OPT_TASK_N_ASSETS",
     ):
         monkeypatch.delenv(key, raising=False)
     monkeypatch.setenv("XDG_CACHE_HOME", str(xdg))
@@ -172,6 +178,10 @@ def test_all_eight_asset_backed_tasks_auto_discover_fetched_cache_without_source
         "tasks/proteingym/models",
         "tasks/proteingym/set1/assets/research",
         "tasks/proteingym/set2/assets/research",
+        "tasks/Terminus2OPT/bmb_b1_fast40/assets/infer",
+        "tasks/Terminus2OPT/bmb_b1_fast40/evaluate",
+        "tasks/Terminus2OPT/biomnibench_da_n1/assets/infer",
+        "tasks/Terminus2OPT/biomnibench_da_n1/evaluate",
     ):
         (assets_root / rel).mkdir(parents=True, exist_ok=True)
 
@@ -237,13 +247,144 @@ def test_all_eight_asset_backed_tasks_auto_discover_fetched_cache_without_source
     monkeypatch.delenv("PROTEINGYM_TASK_B_TREE")
     monkeypatch.delenv("PROTEINGYM_SHARED_MODELS")
 
-    # Single HYPERVOLVE_ASSETS env var redirects all 8 tasks at once.
+    # 5. Terminus2OPT B & N (default cache + per-task override)
+    assert t2opt_paths.asset_root(T2OPT_B_SPEC) == assets_root / "tasks/Terminus2OPT/bmb_b1_fast40"
+    assert (
+        t2opt_paths.asset_root(T2OPT_N_SPEC) == assets_root / "tasks/Terminus2OPT/biomnibench_da_n1"
+    )
+    custom_t2opt = tmp_path / "custom-bmb"
+    monkeypatch.setenv("TERMINUS2OPT_TASK_B_ASSETS", str(custom_t2opt))
+    assert t2opt_paths.asset_root(T2OPT_B_SPEC) == custom_t2opt.resolve()
+    assert (
+        t2opt_paths.asset_root(T2OPT_N_SPEC) == assets_root / "tasks/Terminus2OPT/biomnibench_da_n1"
+    )
+    monkeypatch.delenv("TERMINUS2OPT_TASK_B_ASSETS")
+
+    # Single HYPERVOLVE_ASSETS env var redirects all 10 tasks at once.
     custom = tmp_path / "custom-disk"
     (custom / "tasks/proteingym/models").mkdir(parents=True)
     (custom / "tasks/_eval_tools").mkdir(parents=True)
+    (custom / "tasks/Terminus2OPT/bmb_b1_fast40/assets/infer").mkdir(parents=True)
+    (custom / "tasks/Terminus2OPT/bmb_b1_fast40/evaluate").mkdir(parents=True)
     monkeypatch.setenv("HYPERVOLVE_ASSETS", str(custom))
     assert pg_paths.asset_root() == (custom / "tasks/proteingym").resolve()
     assert (
+        t2opt_paths.asset_root(T2OPT_B_SPEC)
+        == (custom / "tasks/Terminus2OPT/bmb_b1_fast40").resolve()
+    )
+    assert (
         source_paths(ROOT / "tasks/post_training_task_b")["eval_tools"]
         == (custom / "tasks/_eval_tools").resolve()
+    )
+
+
+def test_asset_discovery_reads_env_file_with_shell_precedence(tmp_path, monkeypatch):
+    for key in (
+        "HYPERVOLVE_ASSETS",
+        "PTB_EVAL_TOOLS",
+        "RESEARCH_RUNTIME",
+        "PROTEINGYM_TASK_B_TREE",
+        "TERMINUS2OPT_TASK_B_ASSETS",
+    ):
+        monkeypatch.delenv(key, raising=False)
+
+    env_assets = tmp_path / "env-assets"
+    (env_assets / "tasks/_eval_tools").mkdir(parents=True)
+    env_runtime = tmp_path / "env-research-runtime"
+    env_pg_b = tmp_path / "env-pg-set1"
+    env_t2opt_b = tmp_path / "env-t2opt-b"
+    env_file = tmp_path / "paths.env"
+    env_file.write_text(
+        "\n".join(
+            [
+                f"HYPERVOLVE_ASSETS={env_assets}",
+                f"RESEARCH_RUNTIME={env_runtime}",
+                f"PROTEINGYM_TASK_B_TREE={env_pg_b}",
+                f"TERMINUS2OPT_TASK_B_ASSETS={env_t2opt_b}",
+            ]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+
+    with environment_scope(load_environment(env_file)):
+        assert default_assets_dir() == env_assets.resolve()
+        assert (
+            source_paths(ROOT / "tasks/post_training_task_b")["eval_tools"]
+            == (env_assets / "tasks/_eval_tools").resolve()
+        )
+        assert research_env.runtime_path(ROOT / "tasks/dualbrain_harness_task_b") == (
+            env_runtime.resolve()
+        )
+        assert pg_paths.set_root("proteingym_task_b") == env_pg_b.resolve()
+        assert t2opt_paths.asset_root(T2OPT_B_SPEC) == env_t2opt_b.resolve()
+
+    # Shell environment still overrides .env values.
+    shell_pg_b = tmp_path / "shell-pg-set1"
+    monkeypatch.setenv("PROTEINGYM_TASK_B_TREE", str(shell_pg_b))
+    with environment_scope(load_environment(env_file)):
+        assert pg_paths.set_root("proteingym_task_b") == shell_pg_b.resolve()
+
+
+def test_validate_tasks_external_verifies_proteingym_and_terminus2opt_with_env_file(
+    tmp_path, monkeypatch
+):
+    from infra import validate_tasks
+
+    for key in (
+        "HYPERVOLVE_ASSETS",
+        "PROTEINGYM_TASK_B_TREE",
+        "PROTEINGYM_SHARED_MODELS",
+        "TERMINUS2OPT_TASK_B_ASSETS",
+        "TERMINUS2OPT_TASK_N_ASSETS",
+    ):
+        monkeypatch.delenv(key, raising=False)
+
+    missing_root = tmp_path / "missing"
+    env_file = tmp_path / "missing.env"
+    env_file.write_text(
+        "\n".join(
+            [
+                f"PROTEINGYM_TASK_B_TREE={missing_root / 'pg-set1'}",
+                f"PROTEINGYM_SHARED_MODELS={missing_root / 'pg-models'}",
+                f"TERMINUS2OPT_TASK_B_ASSETS={missing_root / 't2opt-b'}",
+                f"TERMINUS2OPT_TASK_N_ASSETS={missing_root / 't2opt-n'}",
+            ]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+
+    # Without --external, task metadata/provenance still validates cleanly.
+    assert validate_task(ROOT / "tasks/proteingym_task_b", external=False) == (
+        "hypervolve/proteingym-task-b",
+        "not checked (use --external)",
+    )
+    assert validate_task(ROOT / "tasks/terminus2opt_task_b", external=False) == (
+        "hypervolve/terminus2opt-task-b",
+        "not checked (use --external)",
+    )
+
+    # With --external, missing ProteinGym and Terminus2OPT assets must fail instead of passing.
+    with environment_scope(load_environment(env_file)):
+        with pytest.raises(ValueError, match=str(missing_root / "pg-models")):
+            validate_task(ROOT / "tasks/proteingym_task_b", external=True)
+        with pytest.raises(FileNotFoundError, match=str(missing_root / "t2opt-b")):
+            validate_task(ROOT / "tasks/terminus2opt_task_b", external=True)
+        with pytest.raises(FileNotFoundError, match=str(missing_root / "t2opt-n")):
+            validate_task(ROOT / "tasks/terminus2opt_task_n", external=True)
+
+    # CLI --env-file propagates into prepare_assets.py --verify-only.
+    with pytest.raises(FileNotFoundError, match=str(missing_root / "t2opt-b")):
+        validate_tasks.main(
+            ["--env-file", str(env_file), "--external", str(ROOT / "tasks/terminus2opt_task_b")]
+        )
+
+    # When prepare_assets.py --verify-only succeeds, validate_task reports "verified".
+    from tasks.terminus2opt_common import assets as t2opt_assets
+
+    monkeypatch.setattr(t2opt_assets, "verify_prepared_assets", lambda _spec, _root: {})
+    assert validate_task(ROOT / "tasks/terminus2opt_task_b", external=True) == (
+        "hypervolve/terminus2opt-task-b",
+        "verified",
     )

@@ -84,6 +84,7 @@ class Terminus2OptSpec:
     allowed_domains: tuple[str, ...]
     smoke_cases: tuple[str, ...]
     asset_env_var: str
+    shared_tree_relpath: str
     default_network: str
     default_dev_concurrency: int
     default_val_concurrency: int

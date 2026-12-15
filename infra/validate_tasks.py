@@ -1,18 +1,45 @@
 """Validate Harbor task loading and checksums without building images or using a GPU."""
 
 import argparse
+import contextlib
 import hashlib
+import importlib.util
+import io
 import json
 from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from infra.env_config import add_env_argument, configured_entry
 from infra.task_sources import verify_sources
 
 from harbor.models.task.task import Task
 
 
-def validate(path: Path, external=False) -> str:
+def _verify_prepared_task_assets(path: Path) -> bool:
+    """Invoke a task's `prepare_assets.py --verify-only` hook in-process when present."""
+    script = path / "prepare_assets.py"
+    if not script.is_file():
+        return False
+    module_name = f"_validate_prepare_assets_{path.name}"
+    spec = importlib.util.spec_from_file_location(module_name, script)
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"Could not load external asset verifier: {script}")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    buffer = io.StringIO()
+    with contextlib.redirect_stdout(buffer):
+        code = module.main(["--verify-only"])
+    if code not in (None, 0):
+        raise RuntimeError(
+            f"Prepared asset verification failed for {path} (exit {code}): "
+            + buffer.getvalue().strip()
+        )
+    return True
+
+
+def validate_task(path: Path, external: bool = False) -> tuple[str, str]:
+    """Validate one task package and return `(task_name, external_status)`."""
     task = Task(path)
     provenance = json.loads((path / "provenance.json").read_text())
     for name, entry in provenance["files"].items():
@@ -21,29 +48,41 @@ def validate(path: Path, external=False) -> str:
             raise ValueError(f"Provenance path escapes task: {name}")
         if hashlib.sha256(file.read_bytes()).hexdigest() != entry["sha256"]:
             raise ValueError(f"Upstream asset changed: {file}")
-    if external and provenance.get("external_sources"):
+    if not external:
+        return task.name, "not checked (use --external)"
+    if provenance.get("external_sources"):
         verify_sources(path)
-    return task.name
+        return task.name, "verified"
+    if _verify_prepared_task_assets(path):
+        return task.name, "verified"
+    return task.name, "none declared"
 
 
-def main() -> None:
+def validate(path: Path, external: bool = False) -> str:
+    return validate_task(path, external=external)[0]
+
+
+@configured_entry
+def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
+    add_env_argument(parser)
     parser.add_argument("paths", type=Path, nargs="*")
     parser.add_argument(
-        "--external", action="store_true", help="Also require and verify external task trees"
+        "--external",
+        action="store_true",
+        help="Also require and verify external task trees and prepared task assets",
     )
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     paths = args.paths or sorted(Path("tasks").glob("*/task.toml"))
     if not paths:
         parser.error("No task.toml files found")
     for path in paths:
         if path.name == "task.toml":
             path = path.parent
-        print(
-            f"OK {validate(path, args.external)} ({path}); external sources: "
-            + ("verified" if args.external else "not checked (use --external)")
-        )
+        name, status = validate_task(path, external=args.external)
+        print(f"OK {name} ({path}); external sources: {status}")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

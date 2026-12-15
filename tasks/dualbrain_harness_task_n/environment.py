@@ -5,7 +5,6 @@ import hashlib
 import importlib.util
 import json
 import math
-import os
 from pathlib import Path
 import subprocess
 import tomllib
@@ -13,7 +12,7 @@ import tempfile
 
 from harbor.models.task.config import NetworkMode
 from pydantic import Field
-from infra.asset_paths import resolve_asset_path
+from infra.asset_paths import effective_environ, resolve_asset_path
 from infra.env_config import service_credentials
 from infra.evaluation import write_report as write
 from harbor.environments.docker.docker import DockerOptions
@@ -34,11 +33,12 @@ SERVICE_FIELDS = (
 
 def runtime_path(task=ROOT):
     record = json.loads((task / "provenance.json").read_text())["runtime"]
-    if os.environ.get("CUA_RUNTIME"):
-        return Path(os.environ["CUA_RUNTIME"]).expanduser().resolve()
-    if os.environ.get("CUA_TASK_TREE"):
-        return (Path(os.environ["CUA_TASK_TREE"]).expanduser() / "assets/infer/envs").resolve()
-    return resolve_asset_path(record["default_path"], env_keys=("CUA_RUNTIME",))
+    env = effective_environ()
+    if env.get("CUA_RUNTIME"):
+        return Path(env["CUA_RUNTIME"]).expanduser().resolve()
+    if env.get("CUA_TASK_TREE"):
+        return (Path(env["CUA_TASK_TREE"]).expanduser() / "assets/infer/envs").resolve()
+    return resolve_asset_path(record["default_path"], env_keys=("CUA_RUNTIME",), environ=env)
 
 
 def verify_runtime(task=ROOT, runtime=None):

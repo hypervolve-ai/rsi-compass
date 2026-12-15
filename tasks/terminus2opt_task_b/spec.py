@@ -32,6 +32,7 @@ SPEC = Terminus2OptSpec(
     allowed_domains=BMB_ALLOWED_DOMAINS,
     smoke_cases=("hb044", "hb033", "rec4kcr3oroe3jc1j", "recjgwpbyodqoihqc"),
     asset_env_var="TERMINUS2OPT_TASK_B_ASSETS",
+    shared_tree_relpath="tasks/Terminus2OPT/bmb_b1_fast40",
     default_network="10.248.0.0/20",
     default_dev_concurrency=14,
     default_val_concurrency=18,

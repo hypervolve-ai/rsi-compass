@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Download, SHA-256 verify, and extract RSI-Compass external task assets from Hugging Face.
 
-Produces per-task shell/dotenv environment files so external users can run the 8 asset-backed Harbor
-tasks (`post_training_task_{b,n}`, `jev_rsi_task_{b,n}`, `dualbrain_harness_task_{b,n}`,
-`proteingym_task_{b,n}`) without any `/hypervolve/share/` cluster mount or upstream multi-host
-build.
+Downloads pre-verified task assets for all 10 Harbor tasks (`post_training_task_{b,n}`,
+`jev_rsi_task_{b,n}`, `dualbrain_harness_task_{b,n}`, `proteingym_task_{b,n}`,
+`terminus2opt_task_{b,n}`) into a local mirror of `/hypervolve/share/` (auto-discovered without
+manual `source`) and also writes optional per-task shell/dotenv override files.
 """
 
 from __future__ import annotations
@@ -42,6 +42,7 @@ WEBARENA_PUBLIC_IMAGES: dict[str, str] = {
 }
 
 PROTEINGYM_TASKS: tuple[str, ...] = ("proteingym_task_b", "proteingym_task_n")
+TERMINUS2OPT_TASKS: tuple[str, ...] = ("terminus2opt_task_b", "terminus2opt_task_n")
 
 TASK_ALIASES: dict[str, tuple[str, ...]] = {
     "all": (
@@ -53,6 +54,8 @@ TASK_ALIASES: dict[str, tuple[str, ...]] = {
         "dualbrain_harness_task_n",
         "proteingym_task_b",
         "proteingym_task_n",
+        "terminus2opt_task_b",
+        "terminus2opt_task_n",
     ),
     "post_training": ("post_training_task_b", "post_training_task_n"),
     "ptb": ("post_training_task_b", "post_training_task_n"),
@@ -60,6 +63,8 @@ TASK_ALIASES: dict[str, tuple[str, ...]] = {
     "dualbrain": ("dualbrain_harness_task_b", "dualbrain_harness_task_n"),
     "proteingym": PROTEINGYM_TASKS,
     "pg": PROTEINGYM_TASKS,
+    "terminus2opt": TERMINUS2OPT_TASKS,
+    "t2opt": TERMINUS2OPT_TASKS,
 }
 
 ALL_TASKS: tuple[str, ...] = TASK_ALIASES["all"]
@@ -502,11 +507,8 @@ def pull_webarena_images(repo_root: Path = ROOT) -> None:
         print(f"[webarena:{site_name}] Verified {want_id[:19]}...", flush=True)
 
 
-LEGACY_SHARED_TREE_ENV_VARS = frozenset({"PTB_TASK_TREE", "JEV_TASK_TREE"})
-
-
 def task_env_map(assets_dir: Path) -> dict[str, dict[str, str]]:
-    """Build exact host environment variables required by each of the 8 asset-backed tasks."""
+    """Build exact host environment variables required by each of the 10 Harbor tasks."""
     root = assets_dir.resolve()
     ptb_shared = {
         "PTB_EVAL_TOOLS": str(root / "tasks/_eval_tools"),
@@ -520,6 +522,7 @@ def task_env_map(assets_dir: Path) -> dict[str, dict[str, str]]:
     proteingym_shared = {
         "PROTEINGYM_SHARED_MODELS": str(proteingym_root / "models"),
     }
+    terminus2opt_root = root / "tasks/Terminus2OPT"
     research_tree = root / "tasks/task_dualbrain_harness_research"
     web_tree = root / "tasks/task_dualbrain_harness_web"
     ptb_b_tree = str(root / "tasks/posttrainbench/gsm8k/Qwen__Qwen3-1.7B-Base")
@@ -529,22 +532,18 @@ def task_env_map(assets_dir: Path) -> dict[str, dict[str, str]]:
     return {
         "post_training_task_b": {
             "PTB_TASK_B_TREE": ptb_b_tree,
-            "PTB_TASK_TREE": ptb_b_tree,
             **ptb_shared,
         },
         "post_training_task_n": {
             "PTB_TASK_N_TREE": ptb_n_tree,
-            "PTB_TASK_TREE": ptb_n_tree,
             **ptb_shared,
         },
         "jev_rsi_task_b": {
             "JEV_TASK_B_TREE": jev_b_tree,
-            "JEV_TASK_TREE": jev_b_tree,
             **jev_shared,
         },
         "jev_rsi_task_n": {
             "JEV_TASK_N_TREE": jev_n_tree,
-            "JEV_TASK_TREE": jev_n_tree,
             **jev_shared,
         },
         "dualbrain_harness_task_b": {
@@ -565,6 +564,12 @@ def task_env_map(assets_dir: Path) -> dict[str, dict[str, str]]:
             "PROTEINGYM_TASK_N_TREE": str(proteingym_root / "set2"),
             **proteingym_shared,
         },
+        "terminus2opt_task_b": {
+            "TERMINUS2OPT_TASK_B_ASSETS": str(terminus2opt_root / "bmb_b1_fast40"),
+        },
+        "terminus2opt_task_n": {
+            "TERMINUS2OPT_TASK_N_ASSETS": str(terminus2opt_root / "biomnibench_da_n1"),
+        },
     }
 
 
@@ -574,8 +579,6 @@ def combined_env_map(assets_dir: Path, tasks: list[str]) -> dict[str, str]:
     merged: dict[str, str] = {}
     for task_id in tasks:
         for key, value in mapping.get(task_id, {}).items():
-            if key in LEGACY_SHARED_TREE_ENV_VARS:
-                continue
             merged[key] = value
     return merged
 
@@ -615,7 +618,7 @@ def write_env_files(assets_dir: Path, tasks: list[str]) -> list[Path]:
 
 
 def verify_external_tasks(assets_dir: Path, tasks: list[str], repo_root: Path = ROOT) -> None:
-    """Validate extracted task assets via validate_tasks.py and task-native digest verifiers."""
+    """Validate extracted task assets via `infra/validate_tasks.py --external`."""
     mapping = task_env_map(assets_dir)
     validator = repo_root / "infra/validate_tasks.py"
     for task_id in tasks:
@@ -627,12 +630,6 @@ def verify_external_tasks(assets_dir: Path, tasks: list[str], repo_root: Path = 
             check=True,
             env=env,
         )
-        if task_id in PROTEINGYM_TASKS:
-            subprocess.run(
-                [sys.executable, str(task_path / "prepare_assets.py"), "--verify-only"],
-                check=True,
-                env=env,
-            )
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -643,7 +640,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         default=["all"],
         help=(
             "Tasks or families to fetch: all, post_training, jev, dualbrain, proteingym, "
-            "or exact task names."
+            "terminus2opt, or exact task names."
         ),
     )
     parser.add_argument(
@@ -750,12 +747,12 @@ def main(argv: list[str] | None = None) -> int:
     elif assets_dir == default_assets_dir():
         print(
             f"\nAssets ready at {assets_dir} "
-            "(auto-discovered by all 8 asset-backed tasks; no `source` required)."
+            "(auto-discovered by all 10 tasks; no `source` required)."
         )
     else:
         print(f"\nAssets ready at {assets_dir}.")
         print(
-            "Point all 8 asset-backed tasks to this directory with a single variable:\n"
+            "Point all 10 tasks to this directory with a single variable:\n"
             f'  export {ASSETS_ENV_VAR}="{assets_dir}"'
         )
     print("\nExample usage:")

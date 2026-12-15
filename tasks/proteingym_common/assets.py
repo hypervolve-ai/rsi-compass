@@ -26,6 +26,8 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
+from infra.env_config import add_env_argument
+
 from . import manifest as manifest_module
 from . import paths
 from . import sources
@@ -352,6 +354,7 @@ def main(root: Path, argv=None, *, description: str | None = None) -> int:
     """CLI entry point for downloading and building a ProteinGym task's asset tree."""
     root = Path(root)
     parser = argparse.ArgumentParser(description=description or __doc__)
+    add_env_argument(parser)
     parser.add_argument(
         "--assets",
         type=Path,

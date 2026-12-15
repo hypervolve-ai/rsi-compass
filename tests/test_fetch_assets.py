@@ -17,6 +17,7 @@ from scripts.fetch_assets import (
     ALL_TASKS,
     DEFAULT_MANIFEST,
     PROTEINGYM_TASKS,
+    TERMINUS2OPT_TASKS,
     bundle_parts,
     bundles_for_tasks,
     combined_env_map,
@@ -34,7 +35,7 @@ from scripts.fetch_assets import (
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def test_manifest_covers_all_eight_asset_backed_tasks():
+def test_manifest_covers_all_ten_tasks():
     manifest = load_manifest(DEFAULT_MANIFEST)
     assert manifest["hf_repo_id"] == "hypervolve-ai/rsi-compass-assets"
     assert manifest["hf_repo_type"] == "dataset"
@@ -49,6 +50,7 @@ def test_manifest_covers_all_eight_asset_backed_tasks():
         covered.update(entry["tasks"])
     assert covered == set(ALL_TASKS)
     assert set(PROTEINGYM_TASKS).issubset(covered)
+    assert set(TERMINUS2OPT_TASKS).issubset(covered)
     assert len(bundle_parts(manifest["bundles"]["proteingym_shared_models"])) == 3
 
 
@@ -57,6 +59,8 @@ def test_resolve_requested_tasks_and_bundle_selection():
     assert resolve_requested_tasks(["ptb"]) == ["post_training_task_b", "post_training_task_n"]
     assert resolve_requested_tasks(["proteingym"]) == list(PROTEINGYM_TASKS)
     assert resolve_requested_tasks(["pg"]) == list(PROTEINGYM_TASKS)
+    assert resolve_requested_tasks(["terminus2opt"]) == list(TERMINUS2OPT_TASKS)
+    assert resolve_requested_tasks(["t2opt"]) == list(TERMINUS2OPT_TASKS)
     assert resolve_requested_tasks(["jev,dualbrain_harness_task_b"]) == [
         "jev_rsi_task_b",
         "jev_rsi_task_n",
@@ -76,6 +80,11 @@ def test_resolve_requested_tasks_and_bundle_selection():
     assert pg_b_ids == ["proteingym_task_b_tree", "proteingym_shared_models"]
     pg_n_ids = [b["id"] for b in bundles_for_tasks(manifest, ["proteingym_task_n"])]
     assert pg_n_ids == ["proteingym_task_n_tree", "proteingym_shared_models"]
+
+    t2_b_ids = [b["id"] for b in bundles_for_tasks(manifest, ["terminus2opt_task_b"])]
+    assert t2_b_ids == ["terminus2opt_task_b_tree"]
+    t2_n_ids = [b["id"] for b in bundles_for_tasks(manifest, ["terminus2opt_task_n"])]
+    assert t2_n_ids == ["terminus2opt_task_n_tree"]
 
 
 def test_safe_extract_preserves_exec_bits_and_rejects_traversal(tmp_path):
@@ -232,15 +241,14 @@ def test_write_env_files_and_stamp_idempotency(tmp_path):
     written = write_env_files(assets, list(ALL_TASKS))
     assert len(written) == len(ALL_TASKS) * 2 + 2
     mapping = task_env_map(assets)
-    assert (
-        mapping["post_training_task_b"]["PTB_TASK_TREE"]
-        != mapping["post_training_task_n"]["PTB_TASK_TREE"]
-    )
+    assert "PTB_TASK_TREE" not in mapping["post_training_task_b"]
+    assert "PTB_TASK_TREE" not in mapping["post_training_task_n"]
+    assert "JEV_TASK_TREE" not in mapping["jev_rsi_task_b"]
+    assert "JEV_TASK_TREE" not in mapping["jev_rsi_task_n"]
     assert (
         mapping["post_training_task_b"]["PTB_TASK_B_TREE"]
         != mapping["post_training_task_n"]["PTB_TASK_N_TREE"]
     )
-    assert mapping["jev_rsi_task_b"]["JEV_TASK_TREE"] != mapping["jev_rsi_task_n"]["JEV_TASK_TREE"]
     assert (
         mapping["jev_rsi_task_b"]["JEV_TASK_B_TREE"] != mapping["jev_rsi_task_n"]["JEV_TASK_N_TREE"]
     )
@@ -265,12 +273,18 @@ def test_write_env_files_and_stamp_idempotency(tmp_path):
         source_paths(ROOT / "tasks/jev_rsi_task_n", combined)["scorer"]
         == (Path(combined["JEV_TASK_N_TREE"]) / "evaluate").resolve()
     )
-    # Legacy single-task env vars continue to resolve when task-specific alias is unset.
+    # Legacy shared tree env vars are no longer honored after removal.
     assert (
         source_paths(ROOT / "tasks/post_training_task_b", {"PTB_TASK_TREE": str(tmp_path / "leg")})[
             "tree"
         ]
-        == (tmp_path / "leg").resolve()
+        != (tmp_path / "leg").resolve()
+    )
+    assert (
+        source_paths(ROOT / "tasks/jev_rsi_task_b", {"JEV_TASK_TREE": str(tmp_path / "leg")})[
+            "scorer"
+        ]
+        != (tmp_path / "leg" / "evaluate").resolve()
     )
     all_sh = (assets / "env/all.sh").read_text(encoding="utf-8")
     assert 'export PTB_TASK_B_TREE="' in all_sh
@@ -309,6 +323,17 @@ def test_write_env_files_and_stamp_idempotency(tmp_path):
     assert f'export PROTEINGYM_TASK_N_TREE="{expected_pg_n}"' in pg_n_sh
     assert f'export PROTEINGYM_SHARED_MODELS="{expected_pg_models}"' in pg_n_sh
 
+    expected_t2_b = str((assets / "tasks/Terminus2OPT/bmb_b1_fast40").resolve())
+    expected_t2_n = str((assets / "tasks/Terminus2OPT/biomnibench_da_n1").resolve())
+    assert combined["TERMINUS2OPT_TASK_B_ASSETS"] == expected_t2_b
+    assert combined["TERMINUS2OPT_TASK_N_ASSETS"] == expected_t2_n
+    assert f'export TERMINUS2OPT_TASK_B_ASSETS="{expected_t2_b}"' in all_sh
+    assert f'export TERMINUS2OPT_TASK_N_ASSETS="{expected_t2_n}"' in all_sh
+    t2_b_sh = (assets / "env/terminus2opt_task_b.sh").read_text(encoding="utf-8")
+    assert f'export TERMINUS2OPT_TASK_B_ASSETS="{expected_t2_b}"' in t2_b_sh
+    t2_n_sh = (assets / "env/terminus2opt_task_n.sh").read_text(encoding="utf-8")
+    assert f'export TERMINUS2OPT_TASK_N_ASSETS="{expected_t2_n}"' in t2_n_sh
+
     bundle = {
         "id": "demo",
         "sha256": hashlib.sha256(b"x").hexdigest(),
@@ -333,6 +358,10 @@ def test_task_dockerfiles_use_public_base_images():
         if task_id in PROTEINGYM_TASKS:
             assert "pytorch/pytorch:2.5.1-cuda12.4-cudnn9-runtime@sha256:" in dockerfile, (
                 f"{task_id} Dockerfile must pin public Docker Hub PyTorch digest"
+            )
+        elif task_id in TERMINUS2OPT_TASKS:
+            assert "python:3.12-slim-bookworm@sha256:" in dockerfile, (
+                f"{task_id} Dockerfile must pin public Docker Hub Python digest"
             )
         else:
             assert "ghcr.io/hypervolve-ai/hypervolve-bench-base:v1@sha256:" in dockerfile, (
@@ -466,15 +495,6 @@ def test_verify_external_tasks_runs_proteingym_digest_verifier(tmp_path, monkeyp
                 str(ROOT / "infra/validate_tasks.py"),
                 "--external",
                 str(ROOT / "tasks/proteingym_task_b"),
-            ],
-            expected_tree,
-            expected_models,
-        ),
-        (
-            [
-                sys.executable,
-                str(ROOT / "tasks/proteingym_task_b/prepare_assets.py"),
-                "--verify-only",
             ],
             expected_tree,
             expected_models,

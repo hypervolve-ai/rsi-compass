@@ -2,10 +2,7 @@
   "task": "jev_rsi_task_n",
   "external_sources": {
     "scorer": {
-      "env": "JEV_TASK_TREE",
-      "env_aliases": [
-        "JEV_TASK_N_TREE"
-      ],
+      "env": "JEV_TASK_N_TREE",
       "default_path": "/hypervolve/share/tasks/valen_0p8b_v15_training_recipe",
       "subpath": "evaluate",
       "snapshot": true,
@@ -15,10 +12,7 @@
       ]
     },
     "audit": {
-      "env": "JEV_TASK_TREE",
-      "env_aliases": [
-        "JEV_TASK_N_TREE"
-      ],
+      "env": "JEV_TASK_N_TREE",
       "default_path": "/hypervolve/share/tasks/valen_0p8b_v15_training_recipe",
       "subpath": "eval_scripts",
       "snapshot": true,
@@ -28,10 +22,7 @@
       ]
     },
     "validation": {
-      "env": "JEV_TASK_TREE",
-      "env_aliases": [
-        "JEV_TASK_N_TREE"
-      ],
+      "env": "JEV_TASK_N_TREE",
       "default_path": "/hypervolve/share/tasks/valen_0p8b_v15_training_recipe",
       "subpath": "assets/infer/validation_evaluator",
       "snapshot": true,
@@ -41,10 +32,7 @@
       ]
     },
     "model": {
-      "env": "JEV_TASK_TREE",
-      "env_aliases": [
-        "JEV_TASK_N_TREE"
-      ],
+      "env": "JEV_TASK_N_TREE",
       "default_path": "/hypervolve/share/tasks/valen_0p8b_v15_training_recipe",
       "subpath": "assets/infer/model_init",
       "snapshot": false,
@@ -54,10 +42,7 @@
       ]
     },
     "research_data": {
-      "env": "JEV_TASK_TREE",
-      "env_aliases": [
-        "JEV_TASK_N_TREE"
-      ],
+      "env": "JEV_TASK_N_TREE",
       "default_path": "/hypervolve/share/tasks/valen_0p8b_v15_training_recipe",
       "subpath": "assets/infer/data",
       "snapshot": false,
@@ -67,10 +52,7 @@
       ]
     },
     "test_data": {
-      "env": "JEV_TASK_TREE",
-      "env_aliases": [
-        "JEV_TASK_N_TREE"
-      ],
+      "env": "JEV_TASK_N_TREE",
       "default_path": "/hypervolve/share/tasks/valen_0p8b_v15_training_recipe",
       "subpath": "assets/eval",
       "snapshot": false,

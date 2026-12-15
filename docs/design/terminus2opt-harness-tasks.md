@@ -30,10 +30,15 @@ tasks have **zero internal cluster dependencies**:
 
 - **External asset preparation (`prepare_assets.py`)**: No benchmark questions, rubrics, or data
   archives are committed to Git. `manifest.json` commits only case IDs, LPT duration estimates,
-  and cryptographic SHA-256 checksums. Prepared assets are split physically into `<assets>/research`
-  and `<assets>/verifier` outside the repository and outside every Docker build context. Both tasks
-  support downloading from pinned Hugging Face revisions as well as `--from-local` ingestion from
-  local mirrors or published task trees.
+  and cryptographic SHA-256 checksums. Prepared and shared assets use one unified split layout —
+  `<assets>/assets/infer` (development) and `<assets>/evaluate` (held-out validation) — stored
+  outside the repository and outside every Docker build context. Read paths honor
+  `$TERMINUS2OPT_TASK_{B,N}_ASSETS`, then `$HYPERVOLVE_ASSETS/tasks/Terminus2OPT/...` or
+  `~/.cache/rsi-compass/assets/tasks/Terminus2OPT/...`, then auto-fallback to read-only
+  `/hypervolve/share/tasks/Terminus2OPT/{bmb_b1_fast40,biomnibench_da_n1}` on shared clusters;
+  write paths (`prepare_assets.py`) always target writable caches and refuse to mutate the shared
+  tree. Both tasks support downloading from pinned Hugging Face revisions as well as `--from-local`
+  ingestion from local mirrors or published task trees.
 - **Public Docker images**: Outer agent/verifier containers use digest-pinned
   `python:3.12-slim-bookworm`. Per-case target images build locally from public Dockerfiles
   (`python:3.12-slim-bookworm` + `bedtools`/`curl`/`squid`/`tmux` for Task B; `ubuntu:24.04` +

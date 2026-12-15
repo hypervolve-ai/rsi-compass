@@ -3,7 +3,7 @@
   "hf_repo_id": "hypervolve-ai/rsi-compass-assets",
   "hf_repo_type": "dataset",
   "base_image": "ghcr.io/hypervolve-ai/hypervolve-bench-base:v1@sha256:1175ea90a2502e9b930523761faf24b1e0591fb7e8289983570072b568149bf9",
-  "updated_at": "2026-12-15T03:26:00Z",
+  "updated_at": "2026-12-15T08:12:00Z",
   "bundles": {
     "ptb_eval_tools": {
       "hf_path": "ptb/eval_tools.tar.gz",
@@ -181,6 +181,26 @@
         "proteingym_task_n"
       ],
       "description": "Shared MIT-licensed ESM-2 protein language models (35M, 150M, 650M; split into 3 model archives)."
+    },
+    "terminus2opt_task_b_tree": {
+      "hf_path": "terminus2opt/task_b_tree.tar.gz",
+      "sha256": "49d0c2dd0ef6413a022925f3787afcc14df72567082b2f810ed09cb2d928014c",
+      "bytes": 1762766823,
+      "extract_subdir": "tasks/Terminus2OPT/bmb_b1_fast40",
+      "tasks": [
+        "terminus2opt_task_b"
+      ],
+      "description": "Terminus2OPT Task B (BMB-B1-Fast40, 33 screened BioMysteryBench v11 cases; 11 biosafety cases excluded)."
+    },
+    "terminus2opt_task_n_tree": {
+      "hf_path": "terminus2opt/task_n_tree.tar.gz",
+      "sha256": "cef557bb50fa12f9526309e771314358bde3e1d93c520d17ec6b11706ec34a4f",
+      "bytes": 801682591,
+      "extract_subdir": "tasks/Terminus2OPT/biomnibench_da_n1",
+      "tasks": [
+        "terminus2opt_task_n"
+      ],
+      "description": "Terminus2OPT Task N (BiomniBench-DA, 32 paper-disjoint cases across 19 biomedical studies)."
     }
   }
 }

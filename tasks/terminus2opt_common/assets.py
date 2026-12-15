@@ -16,7 +16,14 @@ from urllib.request import Request, urlopen
 from infra.env_config import add_env_argument, current_environment
 
 from .manifest import load_manifest, manifest_splits
-from .paths import asset_root, research_assets_dir, verifier_assets_dir
+from .paths import (
+    SHARED_ASSET_ROOT,
+    asset_root,
+    da_rubric_path,
+    has_asset_tree,
+    research_assets_dir,
+    verifier_assets_dir,
+)
 from .protocol import file_sha256, publish, read_json
 from .spec import Terminus2OptSpec
 
@@ -144,7 +151,8 @@ def _prepare_bmb_from_hf(
     if spec.upstream_gated and not token:
         raise ValueError(
             f"{spec.upstream_dataset} is a gated Hugging Face dataset; "
-            "accept its terms and export HF_TOKEN (or pass --from-local <dir>)."
+            "accept its terms and export HF_TOKEN (or pass --from-local <dir> "
+            "or fetch via scripts/fetch_assets.py --tasks terminus2opt)."
         )
     splits = manifest_splits(manifest)
     rev = spec.upstream_revision
@@ -213,9 +221,14 @@ def _prepare_da_from_local(
             case_dst = out_dir / "data_by_case" / cid
             case_dst.mkdir(parents=True, exist_ok=True)
             _link_or_copy(inst, case_dst / "instruction.md")
-            _link_or_copy(rub, case_dst / "rubric.txt")
+            rubric_dst = (
+                out_dir / "dev_rubrics" / f"{cid}.txt"
+                if split == "development"
+                else case_dst / "rubric.txt"
+            )
+            _link_or_copy(rub, rubric_dst)
             _copy_tree(data, case_dst / "data")
-            digests[cid] = file_sha256(case_dst / "rubric.txt")
+            digests[cid] = file_sha256(rubric_dst)
     return digests
 
 
@@ -233,6 +246,12 @@ def _prepare_da_from_hf(
 ) -> dict[str, str]:
     """Download only the 32 BiomniBench-DA cases from the pinned Hugging Face revision."""
     token = _hf_token()
+    if spec.upstream_gated and not token:
+        raise ValueError(
+            f"{spec.upstream_dataset} is a gated Hugging Face dataset; "
+            "accept its terms and export HF_TOKEN (or pass --from-local <dir> "
+            "or fetch via scripts/fetch_assets.py --tasks terminus2opt)."
+        )
     splits = manifest_splits(manifest)
     rev = spec.upstream_revision
     downloads = dest_root / "downloads" / "tasks"
@@ -265,31 +284,50 @@ def _prepare_da_from_hf(
 
 
 def verify_prepared_assets(spec: Terminus2OptSpec, root: Path) -> dict[str, Any]:
-    """Verify prepared external assets exist, match manifest splits, and pass locked SHA-256s."""
+    """Verify prepared or shared external assets exist, match splits, and pass locked SHA-256s."""
     root = Path(root)
-    manifest = load_manifest(spec.root / "manifest.json")
+    manifest_path = spec.root / "manifest.json"
+    manifest = load_manifest(manifest_path)
+    manifest_sha = file_sha256(manifest_path)
     splits = manifest_splits(manifest)
     expected_digests: dict[str, str] = manifest.get("case_digests") or {}
     receipt_path = root / "prepared_manifest.json"
-    if not receipt_path.is_file():
-        raise FileNotFoundError(
-            f"Prepared assets missing under {root}; run tasks/{spec.task_dir}/prepare_assets.py"
-        )
-    receipt = read_json(receipt_path)
-    if receipt.get("task") != spec.task_dir or receipt.get("manifest_sha256") != file_sha256(
-        spec.root / "manifest.json"
-    ):
-        raise ValueError(
-            f"Prepared assets under {root} do not match the current task manifest; re-run prepare_assets.py"
-        )
+    if receipt_path.is_file():
+        receipt = read_json(receipt_path)
+        if receipt.get("task") != spec.task_dir or receipt.get("manifest_sha256") != manifest_sha:
+            raise ValueError(
+                f"Prepared assets under {root} do not match the current task manifest; "
+                "re-run prepare_assets.py"
+            )
+    else:
+        if not has_asset_tree(root):
+            raise FileNotFoundError(
+                f"Prepared assets missing under {root}; run tasks/{spec.task_dir}/prepare_assets.py"
+            )
+        receipt = {
+            "task": spec.task_dir,
+            "benchmark": spec.benchmark,
+            "manifest_sha256": manifest_sha,
+            "source": "shared_tree",
+        }
     for split, split_dir in (
         ("development", research_assets_dir(root)),
         ("validation", verifier_assets_dir(root)),
     ):
         if spec.scoring_mode == "binary_terra":
             csv_name = "dev_problems.csv" if split == "development" else "val_problems.csv"
-            if not (split_dir / csv_name).is_file():
-                raise FileNotFoundError(f"Missing {split_dir / csv_name}")
+            csv_path = split_dir / csv_name
+            if not csv_path.is_file():
+                raise FileNotFoundError(f"Missing {csv_path}")
+            with csv_path.open("r", encoding="utf-8-sig", newline="") as stream:
+                csv_ids = {
+                    (row.get("id") or "").strip()
+                    for row in csv.DictReader(stream)
+                    if (row.get("id") or "").strip()
+                }
+            missing_rows = [cid for cid in splits[split] if cid not in csv_ids]
+            if missing_rows:
+                raise ValueError(f"Missing {split} cases in {csv_path}: {missing_rows[:5]}")
             for cid in splits[split]:
                 zpath = split_dir / "data_by_case" / cid / f"{cid}.zip"
                 if not zpath.is_file():
@@ -299,13 +337,11 @@ def verify_prepared_assets(spec: Terminus2OptSpec, root: Path) -> dict[str, Any]
         else:
             for cid in splits[split]:
                 cdir = split_dir / "data_by_case" / cid
-                for req_path in (cdir / "instruction.md", cdir / "rubric.txt", cdir / "data"):
+                rubric_path = da_rubric_path(split_dir, cid)
+                for req_path in (cdir / "instruction.md", rubric_path, cdir / "data"):
                     if not req_path.exists():
                         raise FileNotFoundError(f"Missing prepared DA asset: {req_path}")
-                if (
-                    cid in expected_digests
-                    and file_sha256(cdir / "rubric.txt") != expected_digests[cid]
-                ):
+                if cid in expected_digests and file_sha256(rubric_path) != expected_digests[cid]:
                     raise ValueError(f"Rubric SHA-256 mismatch for {cid}")
     return receipt
 
@@ -353,7 +389,11 @@ def prepare_assets_cli(spec: Terminus2OptSpec, argv: list[str] | None = None) ->
         "--assets",
         type=Path,
         default=None,
-        help=f"Output asset directory (default: ${spec.asset_env_var} or ~/.cache/rsi-compass/terminus2opt/v1/{spec.task_dir})",
+        help=(
+            f"Output asset directory (default: ${spec.asset_env_var}, "
+            f"$HYPERVOLVE_ASSETS/{spec.shared_tree_relpath}, or "
+            f"~/.cache/rsi-compass/assets/{spec.shared_tree_relpath})"
+        ),
     )
     parser.add_argument(
         "--from-local",
@@ -388,12 +428,20 @@ def prepare_assets_cli(spec: Terminus2OptSpec, argv: list[str] | None = None) ->
         help="Optional PyPI index URL passed to pip inside target/Dockerfile",
     )
     args = parser.parse_args(argv)
-    dest = asset_root(spec, args.assets)
 
     if args.verify_only:
+        dest = asset_root(spec, args.assets)
         verify_prepared_assets(spec, dest)
         print(f"OK {spec.task_dir}: verified prepared assets under {dest}")
         return 0
+
+    dest = asset_root(spec, args.assets, writable=True)
+    shared = SHARED_ASSET_ROOT.resolve()
+    if dest.is_relative_to(shared):
+        raise ValueError(
+            f"Refusing to write into read-only shared asset tree: {dest}. "
+            "Pass --verify-only or specify a writable --assets directory."
+        )
 
     manifest = load_manifest(spec.root / "manifest.json")
     dest.mkdir(parents=True, exist_ok=True)

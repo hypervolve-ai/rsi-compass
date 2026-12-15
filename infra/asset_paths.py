@@ -1,10 +1,10 @@
 """Unified host asset-path discovery across local HF cache and `/hypervolve/share`.
 
-All eight asset-backed tasks (`post_training_task_{b,n}`, `jev_rsi_task_{b,n}`,
-`dualbrain_harness_task_{b,n}`, `proteingym_task_{b,n}`) mirror `/hypervolve/share/` 1:1 when
-downloaded via `scripts/fetch_assets.py`. Any host path whose declared default lives under
-`/hypervolve/share/<rel>` resolves automatically without requiring manual `source` of per-task env
-files:
+All ten Harbor tasks share one host asset convention under `$HYPERVOLVE_ASSETS` (or
+`${XDG_CACHE_HOME:-~/.cache}/rsi-compass/assets`), mirroring `/hypervolve/share/` 1:1. Any host path
+whose declared default lives under `/hypervolve/share/<rel>` resolves automatically without
+requiring manual `source` of per-task env files, honoring both shell variables and repository `.env`
+/ `--env-file` (with shell variables taking precedence):
 
 1. Explicit task-specific environment variable(s) (e.g. `PTB_TASK_B_TREE`, `JEV_TRAIN_ENV`,
    `CUA_RUNTIME`, `PROTEINGYM_TASK_B_TREE`, `PROTEINGYM_SHARED_MODELS`) always win verbatim.
@@ -28,9 +28,27 @@ ASSETS_ENV_VAR = "HYPERVOLVE_ASSETS"
 SHARED_ROOT = Path("/hypervolve/share")
 
 
+def effective_environ(environ: Mapping[str, str] | None = None) -> Mapping[str, str]:
+    """Return the active environment map, merging repository `.env` with `os.environ`.
+
+    Callers may pass an explicit `environ` mapping to bypass process/dotenv lookup (for example,
+    isolated tests or launchers that already computed `current_environment()`). Falls back cleanly
+    to `os.environ` only when `python-dotenv` is not installed in a minimal interpreter.
+    """
+    if environ is not None:
+        return environ
+    try:
+        from infra.env_config import current_environment
+    except ModuleNotFoundError as exc:
+        if exc.name == "dotenv":
+            return os.environ
+        raise
+    return current_environment()
+
+
 def default_assets_dir(environ: Mapping[str, str] | None = None) -> Path:
     """Return the host cache root used by `scripts/fetch_assets.py`."""
-    env = os.environ if environ is None else environ
+    env = effective_environ(environ)
     configured = env.get(ASSETS_ENV_VAR)
     if configured:
         return Path(configured).expanduser().resolve()
@@ -56,7 +74,7 @@ def resolve_asset_path(
     shared_root: Path = SHARED_ROOT,
 ) -> Path:
     """Resolve an external task asset or runtime path with automatic local/shared discovery."""
-    env = os.environ if environ is None else environ
+    env = effective_environ(environ)
     suffix = Path(subpath) if subpath and str(subpath) != "." else None
 
     for key in env_keys:
