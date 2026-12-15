@@ -5,7 +5,8 @@ Every byte is fetched from a public URL at a pinned revision and checked against
 `tasks/proteingym_common/sources.py`. Nothing produced here is committed to Git.
 
 Run it with `uv run --group proteingym python tasks/proteingym_task_b/prepare_assets.py`. The tree lands under the
-per-user asset root, which `$PROTEINGYM_ASSETS` overrides:
+per-user asset root (or `--assets` / `$HYPERVOLVE_ASSETS/tasks/proteingym`, with optional per-target
+overrides `$PROTEINGYM_TASK_B_TREE` and `$PROTEINGYM_SHARED_MODELS`):
 
 - `downloads/` holds the raw upstream files and is shared by both Sets
 - `models/<model>/` holds the three open protein language models

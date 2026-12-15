@@ -553,11 +553,18 @@ def main(argv=None) -> int:
         default=[],
         help="A URL reachable without the policy that must be blocked by it; enables a control run",
     )
-    parser.add_argument("--assets", type=Path, help=f"Override ${asset_paths.ASSET_ENV}")
+    parser.add_argument(
+        "--assets",
+        type=Path,
+        help="Override ProteinGym asset root (sets PROTEINGYM_TASK_{B,N}_TREE and PROTEINGYM_SHARED_MODELS)",
+    )
     parser.add_argument("--harbor", default="harbor")
     args = parser.parse_args(argv)
     if args.assets:
-        os.environ[asset_paths.ASSET_ENV] = str(args.assets.resolve())
+        root = args.assets.resolve()
+        os.environ["PROTEINGYM_TASK_B_TREE"] = str(root / "set1")
+        os.environ["PROTEINGYM_TASK_N_TREE"] = str(root / "set2")
+        os.environ[asset_paths.SHARED_MODELS_ENV] = str(root / asset_paths.MODELS_DIR)
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=False)
 

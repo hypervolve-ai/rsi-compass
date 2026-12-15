@@ -118,7 +118,7 @@ def research(root: Path, argv, runner=run_harbor) -> int:
     resolution = resolve_agent(args)
     agent = resolution.config
     env = dict(current_environment())
-    set_assets = asset_paths.set_root(root.name, env.get(asset_paths.ASSET_ENV))
+    set_assets = asset_paths.set_root(root.name, environ=env)
     if not asset_paths.research_dir(set_assets).is_dir():
         # The environment adapter rejects a missing or changed asset tree when it starts; say so
         # here too, because the hint is more useful before Harbor begins building images.

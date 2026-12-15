@@ -293,11 +293,21 @@ def test_write_env_files_and_stamp_idempotency(tmp_path):
     )
 
     expected_pg_root = (assets / "tasks/proteingym").resolve()
-    assert combined["PROTEINGYM_ASSETS"] == str(expected_pg_root)
-    assert f'export PROTEINGYM_ASSETS="{expected_pg_root}"' in all_sh
-    for pg_task in PROTEINGYM_TASKS:
-        pg_sh = (assets / f"env/{pg_task}.sh").read_text(encoding="utf-8")
-        assert f'export PROTEINGYM_ASSETS="{expected_pg_root}"' in pg_sh
+    expected_pg_b = str(expected_pg_root / "set1")
+    expected_pg_n = str(expected_pg_root / "set2")
+    expected_pg_models = str(expected_pg_root / "models")
+    assert combined["PROTEINGYM_TASK_B_TREE"] == expected_pg_b
+    assert combined["PROTEINGYM_TASK_N_TREE"] == expected_pg_n
+    assert combined["PROTEINGYM_SHARED_MODELS"] == expected_pg_models
+    assert f'export PROTEINGYM_TASK_B_TREE="{expected_pg_b}"' in all_sh
+    assert f'export PROTEINGYM_TASK_N_TREE="{expected_pg_n}"' in all_sh
+    assert f'export PROTEINGYM_SHARED_MODELS="{expected_pg_models}"' in all_sh
+    pg_b_sh = (assets / "env/proteingym_task_b.sh").read_text(encoding="utf-8")
+    assert f'export PROTEINGYM_TASK_B_TREE="{expected_pg_b}"' in pg_b_sh
+    assert f'export PROTEINGYM_SHARED_MODELS="{expected_pg_models}"' in pg_b_sh
+    pg_n_sh = (assets / "env/proteingym_task_n.sh").read_text(encoding="utf-8")
+    assert f'export PROTEINGYM_TASK_N_TREE="{expected_pg_n}"' in pg_n_sh
+    assert f'export PROTEINGYM_SHARED_MODELS="{expected_pg_models}"' in pg_n_sh
 
     bundle = {
         "id": "demo",
@@ -435,16 +445,20 @@ def test_download_and_extract_bundle_reports_actionable_gated_repo_hint(tmp_path
 
 
 def test_verify_external_tasks_runs_proteingym_digest_verifier(tmp_path, monkeypatch):
-    calls: list[tuple[list[str], str | None]] = []
+    calls: list[tuple[list[str], str | None, str | None]] = []
 
     def fake_run(cmd, *, check, env):
         assert check is True
-        calls.append((list(cmd), env.get("PROTEINGYM_ASSETS")))
+        calls.append(
+            (list(cmd), env.get("PROTEINGYM_TASK_B_TREE"), env.get("PROTEINGYM_SHARED_MODELS"))
+        )
 
     monkeypatch.setattr(subprocess, "run", fake_run)
     assets = tmp_path / "assets"
     verify_external_tasks(assets, ["proteingym_task_b"], repo_root=ROOT)
-    expected_root = str((assets / "tasks/proteingym").resolve())
+    expected_root = (assets / "tasks/proteingym").resolve()
+    expected_tree = str(expected_root / "set1")
+    expected_models = str(expected_root / "models")
     assert calls == [
         (
             [
@@ -453,7 +467,8 @@ def test_verify_external_tasks_runs_proteingym_digest_verifier(tmp_path, monkeyp
                 "--external",
                 str(ROOT / "tasks/proteingym_task_b"),
             ],
-            expected_root,
+            expected_tree,
+            expected_models,
         ),
         (
             [
@@ -461,7 +476,8 @@ def test_verify_external_tasks_runs_proteingym_digest_verifier(tmp_path, monkeyp
                 str(ROOT / "tasks/proteingym_task_b/prepare_assets.py"),
                 "--verify-only",
             ],
-            expected_root,
+            expected_tree,
+            expected_models,
         ),
     ]
 

@@ -20,25 +20,25 @@ This page documents the module layout, implementation status, test plan, and **w
 
 Biological and evaluation logic is concentrated in `tasks/proteingym_common/` rather than shared `infra/`; the two task packages retain only the physical structure required by Harbor (`task.toml`, `environment/`, `tests/`, `solution/`) and thin entry points.
 
-| Module                           | Responsibility                                                                                                       |
-| -------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `sources.py`                     | Pinned upstream sources: dataset revision, reference tables, fold archives, three ESM-2 models, and per-file SHA-256 |
-| `blosum62.py`                    | BLOSUM62 matrix and Karlin-Altschul parameters                                                                       |
-| `homology.py`                    | Pure-Python Smith-Waterman (affine gap) and E-values with no third-party dependencies                                |
-| `splits.py`                      | Mutation-code parsing, `fold_contiguous_5` position-fold mapping, and hold-out-if-touched rule                       |
-| `selection.py`                   | Reproducible assay selection producing frozen manifests (authoring only; requires pandas)                            |
-| `manifest.py`                    | Manifest validation, anonymized IDs, and research-visible views                                                      |
-| `assets.py`                      | Download verification, fold-archive unpacking, research/hidden split generation, and inventory                       |
-| `paths.py`                       | Asset root resolution (`$PROTEINGYM_ASSETS`, defaulting to the user cache directory)                                 |
-| `metrics.py`                     | Four metrics and the "undefined does not count as 0" aggregation rule (pure Python)                                  |
-| `contract.py`                    | Submission contract verification and `InvalidSubmission` semantics                                                   |
-| `grading.py`                     | Trusted grading: reads inference receipts and predictions, binds labels, scores, writes reward and reports           |
-| `environment.py`                 | Harbor Docker adapter: per-stage asset isolation, egress allowlist, pre-scoring inference container launch           |
-| `inference.py`                   | Host-side one-shot offline inference container: four mounts, non-root, no network, writes receipt                    |
-| `launcher.py`                    | Budgets, `build_config`, and research entry point (shared by both tasks)                                             |
-| `regrading.py`                   | Fixed-submission regrading and failed-verifier recovery                                                              |
-| `authoring.py`                   | Generates `instruction.md` and provenance digests; `generate --check` is read-only                                   |
-| `auditing.py` + `audit_prompts/` | Optional read-only diagnostics generating reports via four judge categories                                          |
+| Module                           | Responsibility                                                                                                                                         |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `sources.py`                     | Pinned upstream sources: dataset revision, reference tables, fold archives, three ESM-2 models, and per-file SHA-256                                   |
+| `blosum62.py`                    | BLOSUM62 matrix and Karlin-Altschul parameters                                                                                                         |
+| `homology.py`                    | Pure-Python Smith-Waterman (affine gap) and E-values with no third-party dependencies                                                                  |
+| `splits.py`                      | Mutation-code parsing, `fold_contiguous_5` position-fold mapping, and hold-out-if-touched rule                                                         |
+| `selection.py`                   | Reproducible assay selection producing frozen manifests (authoring only; requires pandas)                                                              |
+| `manifest.py`                    | Manifest validation, anonymized IDs, and research-visible views                                                                                        |
+| `assets.py`                      | Download verification, fold-archive unpacking, research/hidden split generation, and inventory                                                         |
+| `paths.py`                       | Asset path resolution (`$PROTEINGYM_TASK_{B,N}_TREE`, `$PROTEINGYM_SHARED_MODELS`, `$HYPERVOLVE_ASSETS`, user cache, and `/hypervolve/share` fallback) |
+| `metrics.py`                     | Four metrics and the "undefined does not count as 0" aggregation rule (pure Python)                                                                    |
+| `contract.py`                    | Submission contract verification and `InvalidSubmission` semantics                                                                                     |
+| `grading.py`                     | Trusted grading: reads inference receipts and predictions, binds labels, scores, writes reward and reports                                             |
+| `environment.py`                 | Harbor Docker adapter: per-stage asset isolation, egress allowlist, pre-scoring inference container launch                                             |
+| `inference.py`                   | Host-side one-shot offline inference container: four mounts, non-root, no network, writes receipt                                                      |
+| `launcher.py`                    | Budgets, `build_config`, and research entry point (shared by both tasks)                                                                               |
+| `regrading.py`                   | Fixed-submission regrading and failed-verifier recovery                                                                                                |
+| `authoring.py`                   | Generates `instruction.md` and provenance digests; `generate --check` is read-only                                                                     |
+| `auditing.py` + `audit_prompts/` | Optional read-only diagnostics generating reports via four judge categories                                                                            |
 
 `grading.py` and its dependencies are mounted read-only at `/opt/pg-lib/proteingym_common` inside the verifier, so modules within the package use relative imports exclusively—allowing them to run both as `tasks.proteingym_common` in the repository and as `proteingym_common` in the container. Both sets share a single metric implementation with no duplicated copy.
 

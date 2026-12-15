@@ -60,12 +60,13 @@ uv run python tasks/proteingym_task_n/run.py \
 
 `prepare_assets.py` needs roughly 5 GB: 1.2 GB of upstream archives, 3.3 GB of model weights and
 about 0.5 GB of prepared splits. It writes to `~/.cache/rsi-compass/assets/tasks/proteingym` unless
-`$PROTEINGYM_ASSETS` says otherwise, re-uses anything already downloaded, and refuses any file whose
-digest does not match. Prepared splits live in `set2/assets/` with `set2/provenance/inventory.json`
-under that root (the same layout as `/hypervolve/share/tasks/proteingym`, which read/run paths
-auto-fallback to when present on a shared cluster). `--verify-only` checks the file digests and the
-frozen manifest identity. The upstream downloads and the models are shared with Task B, so
-preparing the second Set only builds its splits.
+`--assets`, `$HYPERVOLVE_ASSETS`, or `$PROTEINGYM_TASK_N_TREE` / `$PROTEINGYM_SHARED_MODELS` says
+otherwise, re-uses anything already downloaded, and refuses any file whose digest does not match.
+Prepared splits live in `set2/assets/` with `set2/provenance/inventory.json` under that root (the
+same layout as `/hypervolve/share/tasks/proteingym`, which read/run paths auto-fallback to when
+present on a shared cluster). `--verify-only` checks the file digests and the frozen manifest
+identity. The upstream downloads and the models are shared with Task B, so preparing the second Set
+only builds its splits.
 
 Formal runs go under `jobs/proteingym_task_n/`; temporary probes go under `.runs/`. `--gpu-devices`
 selects one GPU ID or UUID; Docker chooses when it is omitted. Research agent selection,

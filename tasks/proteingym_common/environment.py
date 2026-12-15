@@ -110,11 +110,10 @@ class ProteinGymEnvironment(TaskDockerEnvironment):
 
     def _asset_sources(self) -> dict[str, Path]:
         """Resolve only the asset roots this phase is allowed to see."""
-        root = asset_paths.asset_root()
         task = self._set_root()
         wanted = VERIFIER_SOURCES if self.phase == "test" else RESEARCH_SOURCES
         available = {
-            "models": root / asset_paths.MODELS_DIR,
+            "models": asset_paths.models_root(),
             "research": asset_paths.research_dir(task),
             "hidden": asset_paths.hidden_dir(task),
         }
@@ -149,7 +148,7 @@ class ProteinGymEnvironment(TaskDockerEnvironment):
         sources = self._asset_sources()
         # The prepared splits carry their own digests; check them before a trial starts rather
         # than discovering a changed hidden label set after scoring.
-        asset_tools.verify_models(asset_paths.asset_root())
+        asset_tools.verify_models(asset_paths.models_root())
         asset_tools.verify_inventory(self._set_root(), manifest_module.digest(self.task_manifest))
         for name, path in sources.items():
             self._compose_sources["HB_TASK_SOURCE_" + name.upper()] = str(path)

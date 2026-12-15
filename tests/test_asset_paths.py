@@ -126,7 +126,9 @@ def test_all_eight_asset_backed_tasks_auto_discover_fetched_cache_without_source
         "CUA_TASK_TREE",
         "CUA_RUNTIME",
         "CUA_DOCKER_IMAGES",
-        "PROTEINGYM_ASSETS",
+        "PROTEINGYM_TASK_B_TREE",
+        "PROTEINGYM_TASK_N_TREE",
+        "PROTEINGYM_SHARED_MODELS",
     ):
         monkeypatch.delenv(key, raising=False)
     monkeypatch.setenv("XDG_CACHE_HOME", str(xdg))
@@ -218,10 +220,22 @@ def test_all_eight_asset_backed_tasks_auto_discover_fetched_cache_without_source
         == assets_root / "tasks/task_dualbrain_harness_web/assets/infer/envs"
     )
 
-    # 4. ProteinGym B & N (default cache + HYPERVOLVE_ASSETS)
+    # 4. ProteinGym B & N (default cache + split per-target vars + HYPERVOLVE_ASSETS)
     assert pg_paths.asset_root() == assets_root / "tasks/proteingym"
+    assert pg_paths.models_root() == assets_root / "tasks/proteingym/models"
     assert pg_paths.set_root("proteingym_task_b") == assets_root / "tasks/proteingym/set1"
     assert pg_paths.set_root("proteingym_task_n") == assets_root / "tasks/proteingym/set2"
+
+    # Per-task tree and shared models overrides take precedence over family root.
+    split_b = tmp_path / "split-set1"
+    split_models = tmp_path / "split-models"
+    monkeypatch.setenv("PROTEINGYM_TASK_B_TREE", str(split_b))
+    monkeypatch.setenv("PROTEINGYM_SHARED_MODELS", str(split_models))
+    assert pg_paths.set_root("proteingym_task_b") == split_b.resolve()
+    assert pg_paths.set_root("proteingym_task_n") == assets_root / "tasks/proteingym/set2"
+    assert pg_paths.models_root() == split_models.resolve()
+    monkeypatch.delenv("PROTEINGYM_TASK_B_TREE")
+    monkeypatch.delenv("PROTEINGYM_SHARED_MODELS")
 
     # Single HYPERVOLVE_ASSETS env var redirects all 8 tasks at once.
     custom = tmp_path / "custom-disk"

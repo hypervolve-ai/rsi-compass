@@ -516,8 +516,9 @@ def task_env_map(assets_dir: Path) -> dict[str, dict[str, str]]:
     jev_shared = {
         "JEV_TRAIN_ENV": str(root / "env/valen-train-torch210"),
     }
+    proteingym_root = root / "tasks/proteingym"
     proteingym_shared = {
-        "PROTEINGYM_ASSETS": str(root / "tasks/proteingym"),
+        "PROTEINGYM_SHARED_MODELS": str(proteingym_root / "models"),
     }
     research_tree = root / "tasks/task_dualbrain_harness_research"
     web_tree = root / "tasks/task_dualbrain_harness_web"
@@ -556,8 +557,14 @@ def task_env_map(assets_dir: Path) -> dict[str, dict[str, str]]:
             "CUA_RUNTIME": str(web_tree / "assets/infer/envs"),
             "CUA_DOCKER_IMAGES": str(web_tree / "assets/infer/webarena-verified/images"),
         },
-        "proteingym_task_b": {**proteingym_shared},
-        "proteingym_task_n": {**proteingym_shared},
+        "proteingym_task_b": {
+            "PROTEINGYM_TASK_B_TREE": str(proteingym_root / "set1"),
+            **proteingym_shared,
+        },
+        "proteingym_task_n": {
+            "PROTEINGYM_TASK_N_TREE": str(proteingym_root / "set2"),
+            **proteingym_shared,
+        },
     }
 
 

@@ -7,7 +7,7 @@ downloaded via `scripts/fetch_assets.py`. Any host path whose declared default l
 files:
 
 1. Explicit task-specific environment variable(s) (e.g. `PTB_TASK_B_TREE`, `JEV_TRAIN_ENV`,
-   `CUA_RUNTIME`, `PROTEINGYM_ASSETS`) always win verbatim.
+   `CUA_RUNTIME`, `PROTEINGYM_TASK_B_TREE`, `PROTEINGYM_SHARED_MODELS`) always win verbatim.
 2. When `default_path` is under `/hypervolve/share/<rel>`:
    - Check the local fetched-asset root (`$HYPERVOLVE_ASSETS/<rel>` or
      `${XDG_CACHE_HOME:-~/.cache}/rsi-compass/assets/<rel>`). If present, use it automatically.

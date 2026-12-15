@@ -76,7 +76,7 @@ All eight asset-backed Harbor tasks (`post_training_task_{b,n}`, `jev_rsi_task_{
 
 - **Default (zero configuration)**: assets downloaded by `scripts/fetch_assets.py` into `~/.cache/rsi-compass/assets` are discovered automatically without sourcing per-task shell scripts; on shared clusters without a populated user cache, read paths automatically fall back to `/hypervolve/share/`.
 - **Custom disk (single variable)**: set `HYPERVOLVE_ASSETS=/path/to/assets` (in the shell or `.env`) to redirect all eight tasks together.
-- **Advanced per-path overrides**: individual variables (`PTB_*`, `JEV_*`, `RESEARCH_*`, `CUA_*`, `PROTEINGYM_ASSETS`) remain highest-precedence optional overrides for split-disk placement, private scorer copies, isolated testing, and internal `regrade --mode recover` mount restoration. Standalone Terminus2OPT tasks continue to use `TERMINUS2OPT_TASK_{B,N}_ASSETS`.
+- **Advanced per-path overrides**: individual variables (`PTB_*`, `JEV_*`, `RESEARCH_*`, `CUA_*`, `PROTEINGYM_*`) remain highest-precedence optional overrides for split-disk placement, private scorer copies, isolated testing, and internal `regrade --mode recover` mount restoration. Standalone Terminus2OPT tasks continue to use `TERMINUS2OPT_TASK_{B,N}_ASSETS`.
 
 ## Verification
 

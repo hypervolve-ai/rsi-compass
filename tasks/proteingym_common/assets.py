@@ -176,9 +176,11 @@ def extract_folds(archive: Path, destination: Path, prefix: str) -> Path:
     return destination
 
 
-def prepare_models(root: Path, *, names=None, progress=print) -> dict:
+def prepare_models(
+    root: Path, *, names=None, progress=print, models_dir: Path | None = None
+) -> dict:
     """Fetch the open protein language models the research image may use."""
-    models = Path(root) / "models"
+    models = Path(models_dir) if models_dir is not None else Path(root) / "models"
     produced = {}
     for name in names or sources.MODELS:
         for path, expected in sources.MODELS[name]["files"].items():
@@ -335,7 +337,8 @@ def verify_inventory(destination: Path, manifest_sha256: str | None = None) -> N
 
 
 def verify_models(root: Path, names=None) -> None:
-    models = Path(root) / "models"
+    root = Path(root)
+    models = root / "models" if (root / "models").is_dir() else root
     for name in names or sources.MODELS:
         for path, expected in sources.MODELS[name]["files"].items():
             target = models / name / path
@@ -350,7 +353,9 @@ def main(root: Path, argv=None, *, description: str | None = None) -> int:
     root = Path(root)
     parser = argparse.ArgumentParser(description=description or __doc__)
     parser.add_argument(
-        "--assets", type=Path, help=f"Asset root; default ${paths.ASSET_ENV} or the user cache"
+        "--assets",
+        type=Path,
+        help="ProteinGym asset root; defaults to $HYPERVOLVE_ASSETS/tasks/proteingym or user cache",
     )
     parser.add_argument(
         "--skip-models", action="store_true", help="Only build the splits; reuse existing models"
@@ -369,25 +374,28 @@ def main(root: Path, argv=None, *, description: str | None = None) -> int:
     )
 
     if arguments.verify_only:
-        asset_base = paths.asset_root(arguments.assets)
+        models_base = paths.models_root(arguments.assets)
         destination = paths.set_root(root.name, arguments.assets)
-        verify_models(asset_base)
+        verify_models(models_base)
         verify_inventory(destination, manifest_module.digest(manifest))
         print(f"OK {root.name}: prepared assets match their digests ({destination})")
         return 0
 
     asset_base = paths.asset_root(arguments.assets, writable=True)
-    if asset_base == paths.SHARED_ASSET_ROOT.resolve():
-        raise ValueError(
-            f"Refusing to write into read-only shared asset tree: {asset_base}. "
-            "Pass --verify-only or specify a writable --assets directory."
-        )
-    destination = paths.set_root(root.name, asset_base, writable=True)
+    models_base = paths.models_root(arguments.assets, writable=True)
+    destination = paths.set_root(root.name, arguments.assets, writable=True)
+    shared = paths.SHARED_ASSET_ROOT.resolve()
+    for target in (asset_base, models_base, destination):
+        if target.is_relative_to(shared):
+            raise ValueError(
+                f"Refusing to write into read-only shared asset tree: {target}. "
+                "Pass --verify-only or specify a writable --assets directory."
+            )
     asset_base.mkdir(parents=True, exist_ok=True)
     downloads = prepare_downloads(asset_base, progress=progress)
     if not arguments.skip_models:
-        prepare_models(asset_base, progress=progress)
-    verify_models(asset_base)
+        prepare_models(asset_base, progress=progress, models_dir=models_base)
+    verify_models(models_base)
     inventory = build_set(
         manifest,
         downloads["dataset_dir"],

@@ -188,8 +188,9 @@ def test_shared_adapter_still_refuses_allowlist_for_the_other_tasks(tmp_path):
 @pytest.mark.parametrize("task", TASKS)
 def test_each_phase_resolves_only_its_own_assets(task, tmp_path, monkeypatch):
     root = tmp_path / "assets"
-    monkeypatch.setenv(asset_paths.ASSET_ENV, str(root))
     set_dir = asset_paths.set_dir_name(task)
+    monkeypatch.setenv(asset_paths.task_tree_env(task), str(root / set_dir))
+    monkeypatch.setenv(asset_paths.SHARED_MODELS_ENV, str(root / "models"))
     for name in (
         "models",
         f"{set_dir}/assets/research",
@@ -209,31 +210,53 @@ def test_asset_root_falls_back_to_shared_tree_for_reads_only(tmp_path, monkeypat
     user_cache = tmp_path / "xdg-cache"
     shared = tmp_path / "shared-proteingym"
     (shared / "models").mkdir(parents=True)
-    monkeypatch.delenv(asset_paths.ASSET_ENV, raising=False)
+    (shared / "set1").mkdir(parents=True)
+    for var in (
+        asset_paths.SHARED_MODELS_ENV,
+        "PROTEINGYM_TASK_B_TREE",
+        "PROTEINGYM_TASK_N_TREE",
+        "HYPERVOLVE_ASSETS",
+    ):
+        monkeypatch.delenv(var, raising=False)
     monkeypatch.setenv("XDG_CACHE_HOME", str(user_cache))
 
     # Read path auto-falls back to the shared cluster tree when user cache is empty.
     assert asset_paths.asset_root(shared_root=shared) == shared.resolve()
+    assert asset_paths.models_root(shared_root=shared) == (shared / "models").resolve()
     assert (
         asset_paths.set_root("proteingym_task_b", shared_root=shared) == (shared / "set1").resolve()
     )
     # Write path never targets the shared cluster tree.
     expected_user = (user_cache / "rsi-compass/assets/tasks/proteingym").resolve()
     assert asset_paths.asset_root(writable=True, shared_root=shared) == expected_user
+    assert asset_paths.models_root(writable=True, shared_root=shared) == (expected_user / "models")
+    assert asset_paths.set_root("proteingym_task_b", writable=True, shared_root=shared) == (
+        expected_user / "set1"
+    )
 
     # Once user cache is populated, read path prefers it over the shared tree.
     (expected_user / "models").mkdir(parents=True)
+    (expected_user / "set1").mkdir(parents=True)
     assert asset_paths.asset_root(shared_root=shared) == expected_user
+    assert asset_paths.models_root(shared_root=shared) == expected_user / "models"
+    assert asset_paths.set_root("proteingym_task_b", shared_root=shared) == expected_user / "set1"
 
-    # Explicit env override wins over both.
-    explicit = tmp_path / "explicit"
-    monkeypatch.setenv(asset_paths.ASSET_ENV, str(explicit))
-    assert asset_paths.asset_root(shared_root=shared) == explicit.resolve()
+    # Per-target overrides win over both user cache and shared tree.
+    custom_tree = tmp_path / "custom-set1"
+    custom_models = tmp_path / "custom-models"
+    monkeypatch.setenv("PROTEINGYM_TASK_B_TREE", str(custom_tree))
+    monkeypatch.setenv(asset_paths.SHARED_MODELS_ENV, str(custom_models))
+    assert asset_paths.set_root("proteingym_task_b", shared_root=shared) == custom_tree.resolve()
+    assert asset_paths.models_root(shared_root=shared) == custom_models.resolve()
 
 
 @pytest.mark.parametrize("task", TASKS)
 def test_a_missing_asset_tree_names_the_preparation_command(task, tmp_path, monkeypatch):
-    monkeypatch.setenv(asset_paths.ASSET_ENV, str(tmp_path / "absent"))
+    absent = tmp_path / "absent"
+    monkeypatch.setenv(
+        asset_paths.task_tree_env(task), str(absent / asset_paths.set_dir_name(task))
+    )
+    monkeypatch.setenv(asset_paths.SHARED_MODELS_ENV, str(absent / "models"))
     research = environment_for(task, "environment", tmp_path=tmp_path / "trial")
     with pytest.raises(RuntimeError, match="prepare_assets.py"):
         research._asset_sources()
@@ -364,8 +387,9 @@ def test_compose_sources_need_no_external_task_tree(task, tmp_path, monkeypatch)
     from tasks.proteingym_common import environment as module
 
     root = tmp_path / "assets"
-    monkeypatch.setenv(asset_paths.ASSET_ENV, str(root))
     set_dir = asset_paths.set_dir_name(task)
+    monkeypatch.setenv(asset_paths.task_tree_env(task), str(root / set_dir))
+    monkeypatch.setenv(asset_paths.SHARED_MODELS_ENV, str(root / "models"))
     for name in (
         "models",
         f"{set_dir}/assets/research",
