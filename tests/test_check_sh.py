@@ -53,7 +53,7 @@ def test_all_mode_matches_ci_and_leaderboard_sequence():
     assert any("uv lock --check" in line for line in lines)
     assert any("pre-commit run --all-files --show-diff-on-failure" in line for line in lines)
     assert any("python infra/validate_tasks.py" in line for line in lines)
-    assert any("generate --check" in line for line in lines)
+    assert not any("manage.py generate --check" in line for line in lines)
     assert any("python leaderboard/cli.py validate" in line for line in lines)
     assert any("python leaderboard/cli.py render --check" in line for line in lines)
     assert any("pytest -q" in line for line in lines)
@@ -168,8 +168,7 @@ def test_changed_proteingym_common_checks_sibling_tasks_and_cross_task_contracts
     assert result.returncode == 0, result.stderr
     lines = result.stdout.splitlines()
     assert any("python infra/validate_tasks.py" in line for line in lines)
-    assert any("tasks/proteingym_task_b/manage.py generate --check" in line for line in lines)
-    assert any("tasks/proteingym_task_n/manage.py generate --check" in line for line in lines)
+    assert not any("manage.py generate --check" in line for line in lines)
     pytest_line = next(line for line in lines if "pytest -q" in line)
     for expected in (
         "tests/test_proteingym_tasks.py",
@@ -183,16 +182,13 @@ def test_changed_proteingym_common_checks_sibling_tasks_and_cross_task_contracts
         assert expected in pytest_line
 
 
-def test_changed_ptb_and_jev_common_check_sibling_tasks():
+def test_changed_ptb_jev_dualbrain_and_terminus2opt_routing():
     ptb = _run_dry("changed", changed_files=["tasks/post_training_common/launcher.py"])
     assert ptb.returncode == 0, ptb.stderr
     ptb_lines = ptb.stdout.splitlines()
-    assert any(
-        "tasks/post_training_task_b/manage.py generate --check" in line for line in ptb_lines
-    )
-    assert any(
-        "tasks/post_training_task_n/manage.py generate --check" in line for line in ptb_lines
-    )
+    assert any("infra/validate_tasks.py" in line for line in ptb_lines)
+    assert not any("manage.py generate --check" in line for line in ptb_lines)
+    assert any("tests/test_ptb_runtime_materials.py" in line for line in ptb_lines)
 
     jev = _run_dry("changed", changed_files=["tasks/jev_rsi_common/launcher.py"])
     assert jev.returncode == 0, jev.stderr
@@ -200,6 +196,20 @@ def test_changed_ptb_and_jev_common_check_sibling_tasks():
     assert any("infra/validate_tasks.py" in line for line in jev_lines)
     for task in ("jev_rsi_task_b", "jev_rsi_task_n"):
         assert any(f"tests/test_{task}.py" in line for line in jev_lines)
+
+    dualbrain = _run_dry("changed", changed_files=["tasks/dualbrain_harness_task_b/run.py"])
+    assert dualbrain.returncode == 0, dualbrain.stderr
+    dualbrain_lines = dualbrain.stdout.splitlines()
+    assert any("infra/validate_tasks.py" in line for line in dualbrain_lines)
+    assert not any("manage.py generate --check" in line for line in dualbrain_lines)
+    assert any("tests/test_dualbrain_web.py" in line for line in dualbrain_lines)
+
+    t2opt = _run_dry("changed", changed_files=["tasks/terminus2opt_common/spec.py"])
+    assert t2opt.returncode == 0, t2opt.stderr
+    t2opt_lines = t2opt.stdout.splitlines()
+    assert any("infra/validate_tasks.py" in line for line in t2opt_lines)
+    assert not any("manage.py generate --check" in line for line in t2opt_lines)
+    assert any("tests/test_terminus2opt_tasks.py" in line for line in t2opt_lines)
 
 
 def test_changed_task_toml_also_triggers_leaderboard_validation():

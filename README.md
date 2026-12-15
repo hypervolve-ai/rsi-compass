@@ -213,19 +213,19 @@ For multi-stage evolution experiments (R<sub>0</sub> → Skills Evolve → R<sub
 
 ## Repository Layout
 
-| Location                     | Responsibility                                                                                                                             |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `tasks/<task>/`              | Standalone task definition (`task.toml`, `instruction.md`, `run.py`, `manage.py`, `audit.py`, `environment/`, `tests/`, `provenance.json`) |
-| `tasks/proteingym_common/`   | Shared science task library for ProteinGym Task B / Task N                                                                                 |
-| `tasks/terminus2opt_common/` | Shared target-harness engine for Terminus2OPT Task B / Task N                                                                              |
-| `campaigns/posttrain/`       | Multi-run scheduling, evidence selection, and paired R<sub>0</sub>/R<sub>1</sub> reporting                                                 |
-| `evolution/skills_evolve/`   | Reusable isolated experience-generation method                                                                                             |
-| `leaderboard/`               | Leaderboard registry, validated entries, ingestion/render CLI, and static web UI                                                           |
-| `infra/`                     | Shared launcher, environment isolation, source snapshots, evaluation/recovery, audit, and agent preparation                                |
-| `configs/`                   | Research agent presets (`configs/agents/`) and campaign presets (`configs/campaigns/`)                                                     |
-| `tests/`                     | Repository CPU contracts and container integration probes                                                                                  |
-| `docs/`                      | Technical report (`docs/paper/rsi-compass.pdf`), task format, auditing, designs (`docs/design/`), and dev records (`docs/dev/`)            |
-| `jobs/`, `.runs/`            | Uncommitted formal run artifacts (`jobs/`) and temporary probes/caches (`.runs/`)                                                          |
+| Location                     | Responsibility                                                                                                                                             |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `tasks/<task>/`              | Standalone task definition (`task.toml`, `instruction.md`, `run.py`, `environment/`, `tests/`, `provenance.json`, plus optional `regrade.py` / `audit.py`) |
+| `tasks/proteingym_common/`   | Shared science task library for ProteinGym Task B / Task N                                                                                                 |
+| `tasks/terminus2opt_common/` | Shared target-harness engine for Terminus2OPT Task B / Task N                                                                                              |
+| `campaigns/posttrain/`       | Multi-run scheduling, evidence selection, and paired R<sub>0</sub>/R<sub>1</sub> reporting                                                                 |
+| `evolution/skills_evolve/`   | Reusable isolated experience-generation method                                                                                                             |
+| `leaderboard/`               | Leaderboard registry, validated entries, ingestion/render CLI, and static web UI                                                                           |
+| `infra/`                     | Shared launcher, environment isolation, source snapshots, evaluation/recovery, audit, and agent preparation                                                |
+| `configs/`                   | Research agent presets (`configs/agents/`) and campaign presets (`configs/campaigns/`)                                                                     |
+| `tests/`                     | Repository CPU contracts and container integration probes                                                                                                  |
+| `docs/`                      | Technical report (`docs/paper/rsi-compass.pdf`), task format, auditing, designs (`docs/design/`), and dev records (`docs/dev/`)                            |
+| `jobs/`, `.runs/`            | Uncommitted formal run artifacts (`jobs/`) and temporary probes/caches (`.runs/`)                                                                          |
 
 Single-task execution, scoring, recovery, auditing, and loading an existing experience package depend
 only on `tasks/` and `infra/`, never on `campaigns/`, `evolution/`, or `leaderboard/`.

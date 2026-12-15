@@ -60,7 +60,7 @@
   "selection": {
     "manifest": "manifest.json",
     "tool": "tasks/proteingym_common/selection.py",
-    "command": "uv run python tasks/proteingym_task_b/manage.py select",
+    "command": "uv run --group proteingym python -m tasks.proteingym_common.selection --task proteingym_task_b",
     "homology_screen": "Smith-Waterman local alignment, BLOSUM62, gap open 11 extend 1, Karlin-Altschul E-value threshold 0.01"
   },
   "files": {
@@ -70,8 +70,8 @@
     "instruction.md": {
       "sha256": "d7e35013a7fc690f6a2641ba9e60a3ee2e178862332c929d9063d3adeeb556b7"
     },
-    "authoring/instruction.template.md": {
-      "sha256": "34b94178faedf0fc330f2df7a95fdf9e7238347b85e35df7065576227fc51ae1"
+    "task.toml": {
+      "sha256": "004a22afcf250a76d1b1f53097005f53ea676a5d914510f6c6bb540880c538a5"
     },
     "UPSTREAM_LICENSE.txt": {
       "sha256": "6e13ef9e9662f498086246200cfd61edce69250f860550d7e1ba9b32c4a856f0"

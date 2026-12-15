@@ -12,7 +12,6 @@ import pytest
 
 from tasks.terminus2opt_task_b.spec import SPEC as B1_SPEC
 from tasks.terminus2opt_task_n.spec import SPEC as N1_SPEC
-from tasks.terminus2opt_common import authoring
 from tasks.terminus2opt_common.assets import verify_prepared_assets
 from tasks.terminus2opt_common.docker_runner import (
     ServiceEndpoints,
@@ -79,17 +78,37 @@ def test_manifests_are_disjoint_and_match_spec_counts(spec):
 
 
 @pytest.mark.parametrize("spec", SPECS, ids=lambda s: s.task_dir)
-def test_generate_check_is_readonly_and_detects_drift(spec, tmp_path):
-    target = tmp_path / spec.task_dir
-    shutil.copytree(spec.root, target, ignore=shutil.ignore_patterns("__pycache__"))
-    before = {p.relative_to(target): p.read_bytes() for p in target.rglob("*") if p.is_file()}
-    assert authoring.generate(spec, target, check=True) == []
-    after = {p.relative_to(target): p.read_bytes() for p in target.rglob("*") if p.is_file()}
-    assert before == after
+def test_instruction_and_provenance_match_spec_and_manifest(spec):
+    manifest = load_manifest(spec.root / "manifest.json")
+    instruction = (spec.root / "instruction.md").read_text(encoding="utf-8")
+    val_pairs = len(manifest["validation_cases"]) * spec.val_repeats
+    for expected in (
+        f"# Optimize the target harness on {spec.benchmark}",
+        f"roster `{manifest['roster_version']}`",
+        f"**{spec.default_research_hours} hours**",
+        f'**`{spec.target_model}` (`reasoning_effort="{spec.target_reasoning_effort}"`)**',
+        f"**{spec.target_seconds:,} seconds ({spec.target_seconds // 60} minutes)**",
+        f"**{spec.target_turns} requests**",
+        f"({spec.dev_rollout_budget} Total Rollouts)",
+        f"**{len(manifest['development_cases'])} development case IDs**",
+        f"the {len(manifest['smoke_cases'])} stratified `smoke_cases`",
+        f"({val_pairs} paired evaluations)",
+        f"`{spec.judge_model}`",
+        f"**`{spec.metric}`**",
+    ):
+        assert expected in instruction
 
-    (target / "instruction.md").write_text("stale\n", encoding="utf-8")
-    with pytest.raises(ValueError, match="stale"):
-        authoring.generate(spec, target, check=True)
+    prov = json.loads((spec.root / "provenance.json").read_text(encoding="utf-8"))
+    assert set(prov["files"]) == {
+        "manifest.json",
+        "instruction.md",
+        "task.toml",
+        "UPSTREAM_LICENSE.txt",
+    }
+    for rel_path, entry in prov["files"].items():
+        assert file_sha256(spec.root / rel_path) == entry["sha256"]
+    assert not (spec.root / "manage.py").exists()
+    assert not (spec.root / "authoring").exists()
 
 
 @pytest.mark.parametrize("spec", SPECS, ids=lambda s: s.task_dir)
@@ -1095,6 +1114,8 @@ def test_prepare_da_from_hf_uses_repo_root_escapes_filenames_and_handles_http_er
     }
 
     # 1. Primary repo-root listing (<cid>/...) + URL encoding of spaces/parentheses + 404 fallback.
+    # Isolate the unit test from host HF_ENDPOINT mirrors so the default URL assertion is deterministic.
+    monkeypatch.delenv("HF_ENDPOINT", raising=False)
     monkeypatch.setattr(assets_mod, "_hf_token", lambda: "tok_test")
     listed_subpaths: list[str] = []
     downloaded_urls: list[str] = []

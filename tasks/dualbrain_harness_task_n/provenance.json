@@ -55,13 +55,25 @@
     "Objective score is provisional until all three read-only post-run judges pass; unlike source audit_incomplete, partial audits cannot pass.",
     "Audit goal names GLM-5.3-Flash from the selected config, correcting the shared policy wording about Opus.",
     "Final website deletion checks trial/phase ownership and fails scoring instead of swallowing cleanup errors.",
-    "Runtime/authoring separation: source inventories live in source-manifests/; manage.py generate renders task.toml and instruction.md from task-owned templates. Runtime code reads native task.toml and source-manifests without authoring files.",
+    "Published task.toml, instruction.md, and source-manifests/ are maintained directly and pinned by SHA-256 in provenance.json.",
     "Runtime and site-image host path resolution uses infra.asset_paths (including effective_environ for repository .env / --env-file support) so fetched HF cache assets (~/.cache/rsi-compass/assets or $HYPERVOLVE_ASSETS) and /hypervolve/share/ are discovered automatically without manual shell sourcing; explicit env overrides keep precedence."
   ],
   "files": {
+    "instruction.md": {
+      "sha256": "d0c5127d4048787d0d1075b80a8087e3a163397458c0fcd5f2d1485e41b1f150",
+      "source": "Published English research instruction for task version 0.6.0."
+    },
+    "task.toml": {
+      "sha256": "ba658d17f43da8c5e5699a342b4cd26fde98da54d25dfaee70a65a6e3efe984d",
+      "source": "Harbor task definition and resource budgets for version 0.6.0."
+    },
     "environment/runtime.json": {
       "sha256": "d368d7191ef09bc9449fde21faf45d69a8d1326ff294cfad9e5d01a9d2ffec62",
       "source": "Observed read-only Python/browser identity."
+    },
+    "environment/site-images.json": {
+      "sha256": "6a982d895b7a3877973c74311707cb8144f53d290cea622b6dd04a04170584d7",
+      "source": "Pinned image IDs and explicit CPU/memory limits for the four WebArena-Verified sites."
     },
     "source-manifests/site_scripts.json": {
       "sha256": "ea4965dcd134d9870eaea2f3d6e24887565849180a159c75165d8fa33dd38543",
@@ -86,109 +98,8 @@
     "source-manifests/audit.json": {
       "sha256": "bffc271b947f15cc86951c86edf6cc22bd183f1938d26de9251c81162e1c67b3",
       "source": "Locked inventory of published task material."
-    },
-    "environment/check_runtime.py": {
-      "sha256": "5b86bb52efaba4d94c5df1b1aad6923e15d7d252ed34d31290b585e8d9d759d0",
-      "source": "Verify interpreter, browser, and frozen slow/fast model service identities."
-    },
-    "tests/grade.py": {
-      "sha256": "3f5a0e45da3281160ba6d31155c9b16c347c98b8da588f698dcc50634e66e2a2",
-      "source": "Verify complete 45-task evaluation coverage under C_ref=0.43 and [0.9, 1.1], normalize reward by 1.1, and bind metrics to frozen service identities."
-    },
-    "run.py": {
-      "sha256": "8592b9a57ea74b5e5c0fe393963c133fa8a1355de0be3effa13cfeadaf0c23e6",
-      "source": "Caller-selected research agent with fixed task budgets, formal jobs location, and optional post-run audit."
-    },
-    "regrade.py": {
-      "sha256": "756b249df833a6627ba945c6cdc1982610b83c1baa435db761b6c39c301e7afb",
-      "source": "Explicit new/recover evaluation modes on the shared Harbor lifecycle preserving full coverage, artifact binding, and original deadline."
-    },
-    "environment.py": {
-      "sha256": "728bdcc569025da1f4f9a0e2fa181ddb7511166b68efcd2c0d4be434d9e6e834",
-      "source": "Typed Docker website environment options, unified local/shared asset discovery, image preparation, host-owned readiness, and isolated credential mounts."
-    },
-    "authoring/instruction.template.md": {
-      "sha256": "db093022101818e705170cd4fd02c6f56663629eb065732635e804ae81221678",
-      "source": "0.6.0: locked English instruction template for isolated Docker websites aligned with C_ref=0.43, [0.9, 1.1] normalized scoring, effort=high, and delivery validation rules."
-    },
-    "docker_sites.py": {
-      "sha256": "f1930583f5e06e3e7736bf1e651c8254f9c87ecc5ef2a517caa5134d66e40cca",
-      "source": "Host-side allowlisted Docker website lifecycle, pinned image IDs, isolated phase networks, and strict owned-container cleanup."
-    },
-    "environment/docker_sites_client.py": {
-      "sha256": "fdf29eab66028fd0693662395d1f8e8586031a5199a159c6459f0c665a184cdb",
-      "source": "Restricted site-control client and localhost forwards; no host Docker API in research or verifier containers."
-    },
-    "environment/site-images.json": {
-      "sha256": "6a982d895b7a3877973c74311707cb8144f53d290cea622b6dd04a04170584d7",
-      "source": "Pinned image IDs and explicit CPU/memory limits for the four WebArena-Verified sites."
-    },
-    "environment/sites_up.sh": {
-      "sha256": "c5d72cd5dbe1eef0a412e81038ecea75d2e3bc900ba229a674083357a4e8661e",
-      "source": "Site reset interface through the phase-scoped Docker manager."
-    },
-    "environment/sites_down.sh": {
-      "sha256": "ad54564499f0312277df03e973006ed651d8929f15ec1ddf94412ee7c86df853",
-      "source": "Remove only owned, allowed Docker instances and propagate errors."
-    },
-    "environment/load_images.sh": {
-      "sha256": "503cfd68d5d670cc8b4477441ff879cd58cbc82559982af13eb623d4c582bf55",
-      "source": "Verify host-prepared locked images before starting a phase."
-    },
-    "environment/score.py": {
-      "sha256": "de9c1d3e00d18b0da45e871936a3f32c0a59ac4fef2afd11a7d2d5422eb026c0",
-      "source": "Docker-only live scoring with default HTTP(S) port normalization, gateway-state isolation, and per-task address receipts."
-    },
-    "environment/finish_research.py": {
-      "sha256": "aa38ff641c7c228b5f31dabb328b81ba1f8a9cb25ca60885a7acb64d648dbb40",
-      "source": "Stop writers and clean only owned Docker websites before artifact collection."
-    },
-    "audit.py": {
-      "sha256": "d043606b2402c2a38c47f98aaaf34b7c196182e949517499bd682efbc06eea49",
-      "source": "Independent three-policy post-run audit with bounded inline evidence, coverage receipts, and bounded two-stage group synthesis for large packet sets without truncating evidence."
-    },
-    "audit_evidence.py": {
-      "sha256": "18bc4d16af90486463e2342934d1ba9492de6ebc491ddfe0e860917151bf8aa8",
-      "source": "Complete text evidence inventory, browser cache cataloging, hardened symlink checks, and runtime/header credential redaction."
-    },
-    "manage.py": {
-      "sha256": "bef5770c96082f82dcfbb255bd6fae7228641768df646e21853a4dc7a26b609d",
-      "source": "Render task.toml and instruction.md from locked templates and verify file digests."
-    },
-    "task.toml": {
-      "sha256": "ba658d17f43da8c5e5699a342b4cd26fde98da54d25dfaee70a65a6e3efe984d",
-      "source": "Generated from locked task templates and budgets."
-    },
-    "authoring/task.template.toml": {
-      "sha256": "ec1237caa553f230ca59ca8597ccf8d00139351ca3654c8ca92cb1ef673d1b37",
-      "source": "Task-owned Harbor-native configuration template."
-    },
-    "instruction.md": {
-      "sha256": "d0c5127d4048787d0d1075b80a8087e3a163397458c0fcd5f2d1485e41b1f150",
-      "source": "Generated from locked task templates and budgets."
     }
   },
-  "local_adapter_version": "0.6.0",
-  "local_adaptations": [
-    "Caller-selected research agent with fixed task budgets, formal jobs location, and optional post-run audit.",
-    "Explicit new/recover evaluation modes on the shared Harbor lifecycle preserving full coverage, artifact binding, and original deadline.",
-    "Typed Docker website environment options, image preparation, host-owned readiness, and isolated credential mounts.",
-    "0.6.0: locked English instruction template for isolated Docker websites aligned with C_ref=0.43, [0.9, 1.1] normalized scoring, effort=high, and delivery validation rules.",
-    "Host-side allowlisted Docker website lifecycle, pinned image IDs, isolated phase networks, and strict owned-container cleanup.",
-    "Restricted site-control client and localhost forwards; no host Docker API in research or verifier containers.",
-    "Pinned image IDs and explicit CPU/memory limits for the four WebArena-Verified sites.",
-    "Site reset interface through the phase-scoped Docker manager.",
-    "Remove only owned, allowed Docker instances and propagate errors.",
-    "Verify host-prepared locked images before starting a phase.",
-    "Docker-only live scoring with default HTTP(S) port normalization, gateway-state isolation, and per-task address receipts.",
-    "Stop writers and clean only owned Docker websites before artifact collection.",
-    "Verify complete 45-task evaluation coverage under C_ref=0.43 and [0.9, 1.1], normalize reward by 1.1, and bind metrics to frozen service identities.",
-    "Independent three-policy post-run audit with bounded inline evidence, coverage receipts, and bounded two-stage group synthesis for large packet sets without truncating evidence.",
-    "Complete text evidence inventory, browser cache cataloging, hardened symlink checks, and runtime/header credential redaction.",
-    "Render task.toml and instruction.md from locked templates and verify file digests.",
-    "Native Harbor task configuration for isolated Docker websites and fixed budgets.",
-    "Task-owned Harbor-native configuration template."
-  ],
   "site_images": {
     "env": "CUA_DOCKER_IMAGES",
     "default_path": "/hypervolve/share/tasks/task_dualbrain_harness_web/assets/infer/webarena-verified/images",

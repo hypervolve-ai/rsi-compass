@@ -22,10 +22,12 @@ The rules are fixed and applied in a fixed order, so the outcome depends only on
    two; resolving it first avoids `set1` consuming shared protein families it does not need.
 """
 
+import argparse
 import json
 from pathlib import Path
 
 from . import manifest as manifest_module
+from . import paths
 from .homology import homologous
 from .splits import (
     FOLD_COLUMN,
@@ -352,3 +354,56 @@ def write(path: Path, manifest: dict, check: bool = False) -> bool:
         raise ValueError(f"Frozen manifest is stale: {path}")
     path.write_text(content)
     return False
+
+
+DEFAULT_TASKS = ("proteingym_task_b", "proteingym_task_n")
+
+
+def _resolve_task_root(spec: str) -> Path:
+    candidate = Path(spec)
+    if candidate.is_dir():
+        return candidate
+    tasks_dir = Path(__file__).resolve().parents[1]
+    named = tasks_dir / spec
+    if named.is_dir():
+        return named
+    raise ValueError(f"Unknown ProteinGym task directory: {spec}")
+
+
+def main(argv=None) -> int:
+    """Re-derive or verify frozen ProteinGym assay manifests from pinned upstream downloads."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--task",
+        action="append",
+        dest="tasks",
+        help="Task name or directory to select (repeatable; defaults to proteingym_task_b and proteingym_task_n)",
+    )
+    parser.add_argument(
+        "--assets",
+        type=Path,
+        help="Prepared ProteinGym asset root; defaults to $HYPERVOLVE_ASSETS/tasks/proteingym or user cache",
+    )
+    parser.add_argument(
+        "--check",
+        action="store_true",
+        help="Verify frozen manifest.json matches re-derived selection without writing",
+    )
+    arguments = parser.parse_args(argv)
+    roots = [_resolve_task_root(item) for item in (arguments.tasks or DEFAULT_TASKS)]
+    downloads = paths.asset_root(arguments.assets) / "downloads"
+    manifests = build_manifests(
+        downloads / "DMS_substitutions.csv", downloads / "dataset", downloads / "folds_singles"
+    )
+    for root in roots:
+        name = manifest_module.load(root / "manifest.json")["set"]
+        write(root / "manifest.json", manifests[name], check=arguments.check)
+        totals = manifests[name]["totals"]
+        print(
+            f"OK {root.name}: {totals['assays']} assays, {totals['hidden_mutants']} hidden mutants"
+        )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

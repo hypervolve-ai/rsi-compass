@@ -32,12 +32,10 @@ testpaths = ["tests"]
 
 [tool.ruff]
 line-length = 100
-extend-exclude = ["tasks/*/authoring"]
 
 [tool.ruff.lint.per-file-ignores]
 # Standalone entry points prepare repository imports or disable bytecode before local imports.
 "tasks/*/audit.py" = ["E402"]
-"tasks/*/manage.py" = ["E402"]
 "tasks/*/run.py" = ["E402"]
 "tasks/*/regrade.py" = ["E402"]
 "tasks/*/prepare_assets.py" = ["E402"]
