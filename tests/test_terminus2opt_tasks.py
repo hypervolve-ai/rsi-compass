@@ -546,6 +546,119 @@ def test_asset_root_reads_env_file_from_current_environment(tmp_path, monkeypatc
         prep_b.main(["--env-file", str(env_file), "--verify-only"])
 
 
+def test_terminus2opt_asset_root_falls_back_to_shared_tree_for_reads_only(tmp_path, monkeypatch):
+    from tasks.terminus2opt_common import assets as assets_mod
+    from tasks.terminus2opt_common import paths as t2opt_paths
+
+    user_cache = tmp_path / "xdg-cache"
+    shared = tmp_path / "shared"
+    for var in (B1_SPEC.asset_env_var, N1_SPEC.asset_env_var, "HYPERVOLVE_ASSETS"):
+        monkeypatch.delenv(var, raising=False)
+    monkeypatch.setenv("XDG_CACHE_HOME", str(user_cache))
+
+    for spec in (B1_SPEC, N1_SPEC):
+        shared_tree = shared / spec.shared_tree_relpath
+        t2opt_paths.research_assets_dir(shared_tree).mkdir(parents=True)
+        t2opt_paths.verifier_assets_dir(shared_tree).mkdir(parents=True)
+
+        # Read path auto-falls back to the shared cluster tree when user cache is empty.
+        assert t2opt_paths.asset_root(spec, shared_root=shared) == shared_tree.resolve()
+        # Write path never targets the shared cluster tree.
+        expected_user = (user_cache / "rsi-compass/assets" / spec.shared_tree_relpath).resolve()
+        assert t2opt_paths.asset_root(spec, writable=True, shared_root=shared) == expected_user
+
+        # Once user cache is populated, read path prefers it over the shared tree.
+        t2opt_paths.research_assets_dir(expected_user).mkdir(parents=True)
+        t2opt_paths.verifier_assets_dir(expected_user).mkdir(parents=True)
+        assert t2opt_paths.asset_root(spec, shared_root=shared) == expected_user
+
+    # Write mode explicitly refuses any path under /hypervolve/share/tasks/Terminus2OPT.
+    monkeypatch.setattr(assets_mod, "SHARED_ASSET_ROOT", shared / "tasks/Terminus2OPT")
+    with pytest.raises(ValueError, match="Refusing to write into read-only shared asset tree"):
+        assets_mod.prepare_assets_cli(
+            B1_SPEC,
+            ["--assets", str(shared / B1_SPEC.shared_tree_relpath), "--skip-docker-build"],
+        )
+
+
+def test_shared_tree_layout_loads_and_verifies_without_prepared_manifest(tmp_path, monkeypatch):
+    import csv
+    from tasks.terminus2opt_common import assets as assets_mod
+    from tasks.terminus2opt_common.docker_runner import load_bmb_cases, load_da_cases
+    from tasks.terminus2opt_common import paths as t2opt_paths
+
+    # 1. Synthetic BMB shared tree (assets/infer + evaluate, no prepared_manifest.json)
+    bmb_root = tmp_path / "bmb_shared"
+    bmb_dev = t2opt_paths.research_assets_dir(bmb_root)
+    bmb_val = t2opt_paths.verifier_assets_dir(bmb_root)
+    bmb_dev.mkdir(parents=True)
+    bmb_val.mkdir(parents=True)
+    (bmb_dev / "data_by_case/hb044").mkdir(parents=True)
+    (bmb_val / "data_by_case/hb001").mkdir(parents=True)
+    dev_zip = bmb_dev / "data_by_case/hb044/hb044.zip"
+    val_zip = bmb_val / "data_by_case/hb001/hb001.zip"
+    dev_zip.write_bytes(b"fake-dev-zip")
+    val_zip.write_bytes(b"fake-val-zip")
+    for csv_path, cid in (
+        (bmb_dev / "dev_problems.csv", "hb044"),
+        (bmb_val / "val_problems.csv", "hb001"),
+    ):
+        with csv_path.open("w", encoding="utf-8", newline="") as stream:
+            writer = csv.DictWriter(stream, fieldnames=["id", "question", "answer_rubric"])
+            writer.writeheader()
+            writer.writerow({"id": cid, "question": f"q-{cid}", "answer_rubric": f"r-{cid}"})
+
+    assert set(load_bmb_cases(bmb_root, "development")) == {"hb044"}
+    assert set(load_bmb_cases(bmb_root, "validation")) == {"hb001"}
+
+    fake_bmb_manifest = {
+        "development_cases": ["hb044"],
+        "validation_cases": ["hb001"],
+        "case_digests": {"hb044": file_sha256(dev_zip), "hb001": file_sha256(val_zip)},
+    }
+    monkeypatch.setattr(assets_mod, "load_manifest", lambda _p: fake_bmb_manifest)
+    receipt = verify_prepared_assets(B1_SPEC, bmb_root)
+    assert receipt["source"] == "shared_tree"
+
+    # Tampering a zip must fail verification even without prepared_manifest.json.
+    val_zip.write_bytes(b"tampered")
+    with pytest.raises(ValueError, match="Archive SHA-256 mismatch for hb001"):
+        verify_prepared_assets(B1_SPEC, bmb_root)
+
+    # 2. Synthetic DA shared tree (dev_rubrics/<id>.txt for dev, data_by_case/<id>/rubric.txt for val)
+    da_root = tmp_path / "da_shared"
+    da_dev = t2opt_paths.research_assets_dir(da_root)
+    da_val = t2opt_paths.verifier_assets_dir(da_root)
+    (da_dev / "data_by_case/da-12-2/data").mkdir(parents=True)
+    (da_dev / "dev_rubrics").mkdir(parents=True)
+    (da_dev / "data_by_case/da-12-2/instruction.md").write_text("dev inst", encoding="utf-8")
+    dev_rub = da_dev / "dev_rubrics/da-12-2.txt"
+    dev_rub.write_text("dev rubric", encoding="utf-8")
+
+    (da_val / "data_by_case/da-13-3/data").mkdir(parents=True)
+    (da_val / "data_by_case/da-13-3/instruction.md").write_text("val inst", encoding="utf-8")
+    val_rub = da_val / "data_by_case/da-13-3/rubric.txt"
+    val_rub.write_text("val rubric", encoding="utf-8")
+
+    dev_cases = load_da_cases(da_root, "development")
+    val_cases = load_da_cases(da_root, "validation")
+    assert dev_cases["da-12-2"]["rubric"] == "dev rubric"
+    assert val_cases["da-13-3"]["rubric"] == "val rubric"
+
+    fake_da_manifest = {
+        "development_cases": ["da-12-2"],
+        "validation_cases": ["da-13-3"],
+        "case_digests": {"da-12-2": file_sha256(dev_rub), "da-13-3": file_sha256(val_rub)},
+    }
+    monkeypatch.setattr(assets_mod, "load_manifest", lambda _p: fake_da_manifest)
+    da_receipt = verify_prepared_assets(N1_SPEC, da_root)
+    assert da_receipt["source"] == "shared_tree"
+
+    dev_rub.write_text("tampered rubric", encoding="utf-8")
+    with pytest.raises(ValueError, match="Rubric SHA-256 mismatch for da-12-2"):
+        verify_prepared_assets(N1_SPEC, da_root)
+
+
 def test_run_baseline_force_clears_cached_rows_before_rerunning(tmp_path, monkeypatch):
     from tasks.terminus2opt_common import evaluate as eval_mod
 

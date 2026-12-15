@@ -72,11 +72,12 @@ Published task-tree `.env` files, `CUA_CREDENTIALS_FILE`, `RESEARCH_CREDENTIALS_
 
 ## External Asset Discovery
 
-All eight asset-backed Harbor tasks (`post_training_task_{b,n}`, `jev_rsi_task_{b,n}`, `dualbrain_harness_task_{b,n}`, and `proteingym_task_{b,n}`) share one host path resolver ([`infra/asset_paths.py`](../../infra/asset_paths.py)) that mirrors `/hypervolve/share/` 1:1:
+All ten Harbor tasks (`post_training_task_{b,n}`, `jev_rsi_task_{b,n}`, `dualbrain_harness_task_{b,n}`, `proteingym_task_{b,n}`, and `terminus2opt_task_{b,n}`) share one host path convention ([`infra/asset_paths.py`](../../infra/asset_paths.py)) that mirrors `/hypervolve/share/` 1:1 and reads both shell variables and repository `.env` / `--env-file` (with shell variables taking precedence):
 
-- **Default (zero configuration)**: assets downloaded by `scripts/fetch_assets.py` into `~/.cache/rsi-compass/assets` are discovered automatically without sourcing per-task shell scripts; on shared clusters without a populated user cache, read paths automatically fall back to `/hypervolve/share/`.
-- **Custom disk (single variable)**: set `HYPERVOLVE_ASSETS=/path/to/assets` (in the shell or `.env`) to redirect all eight tasks together.
-- **Advanced per-path overrides**: individual variables (`PTB_*`, `JEV_*`, `RESEARCH_*`, `CUA_*`, `PROTEINGYM_*`) remain highest-precedence optional overrides for split-disk placement, private scorer copies, isolated testing, and internal `regrade --mode recover` mount restoration. Standalone Terminus2OPT tasks continue to use `TERMINUS2OPT_TASK_{B,N}_ASSETS`.
+- **Default (zero configuration)**: assets fetched via `scripts/fetch_assets.py` or prepared via `prepare_assets.py` under `~/.cache/rsi-compass/assets` are discovered automatically without sourcing per-task shell scripts; on shared clusters without a populated user cache, read paths automatically fall back to `/hypervolve/share/`.
+- **Custom disk (single variable)**: set `HYPERVOLVE_ASSETS=/path/to/assets` (in the shell or `.env`) to redirect all ten tasks together.
+- **Advanced per-path overrides**: individual variables (`PTB_*`, `JEV_*`, `RESEARCH_*`, `CUA_*`, `PROTEINGYM_*`, `TERMINUS2OPT_TASK_{B,N}_ASSETS`) remain highest-precedence optional overrides for split-disk placement, private scorer copies, isolated testing, and internal `regrade --mode recover` mount restoration.
+- **External verification**: `uv run python infra/validate_tasks.py --external` verifies external task trees (`external_sources` in `provenance.json`) as well as prepared/shared assets for ProteinGym and Terminus2OPT (`prepare_assets.py --verify-only`), and accepts `--env-file`.
 
 ## Verification
 

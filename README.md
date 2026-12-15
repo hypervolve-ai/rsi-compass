@@ -149,14 +149,16 @@ uv run python scripts/fetch_assets.py --tasks all --verify
 uv run python scripts/fetch_assets.py --tasks proteingym --verify
 ```
 
-All eight asset-backed tasks automatically discover fetched assets under
-`~/.cache/rsi-compass/assets` (or `$HYPERVOLVE_ASSETS`), falling back to `/hypervolve/share/` when
-present on a shared cluster — no manual `source` is required.
+All ten tasks automatically discover local assets under `~/.cache/rsi-compass/assets` (or
+`$HYPERVOLVE_ASSETS`, read from shell or `.env`), falling back to `/hypervolve/share/` when present
+on a shared cluster — no manual `source` is required.
 
 To rebuild ProteinGym assets from original public upstream URLs instead of fetching the pre-built
 bundle, follow [Protein-Stability](tasks/proteingym_task_b/README.md#prepare-and-run) or
 [Protein-Binding](tasks/proteingym_task_n/README.md#prepare-and-run). For **BioAnalysis Harness
-Optimization**, follow [BioHarness-Omics](tasks/terminus2opt_task_b/README.md#prepare-and-run) or
+Optimization** (whose Task B upstream is gated on Hugging Face, and which also auto-discovers
+`/hypervolve/share/tasks/Terminus2OPT/` on shared clusters), follow
+[BioHarness-Omics](tasks/terminus2opt_task_b/README.md#prepare-and-run) or
 [BioHarness-DA](tasks/terminus2opt_task_n/README.md#prepare-and-run).
 
 ### 3. Dry-run and launch a task

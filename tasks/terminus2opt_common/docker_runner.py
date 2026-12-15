@@ -27,7 +27,7 @@ from .health_gate import (
     resolve_outage_threshold,
 )
 from .model_gateway import ModelGrant, model_gateway
-from .paths import research_assets_dir, verifier_assets_dir
+from .paths import da_rubric_path, research_assets_dir, verifier_assets_dir
 from .protocol import (
     InvalidSubmission,
     copy_confined_file,
@@ -268,7 +268,7 @@ def load_da_cases(assets_dir: Path, split: str) -> dict[str, dict[str, Any]]:
             continue
         cid = entry.name
         instruction_path = entry / "instruction.md"
-        rubric_path = entry / "rubric.txt"
+        rubric_path = da_rubric_path(base, cid)
         data_dir = entry / "data"
         if not instruction_path.is_file() or not rubric_path.is_file() or not data_dir.is_dir():
             continue

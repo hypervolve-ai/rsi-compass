@@ -26,8 +26,12 @@ results live in [Terminus2OPT overview & results](../terminus2opt_common/README.
 No benchmark questions, rubrics, or data archives are committed to Git. `prepare_assets.py`
 downloads only the 33 screened cases from the pinned `Anthropic/BioMysteryBench-full` revision
 (`b5a889c4757214ec9a6ade876b734f920a7799db`, gated — requires accepting Anthropic's Hugging Face
-terms and setting `HF_TOKEN`) or ingests an existing local mirror via `--from-local`, verifies
-every archive SHA-256 against `manifest.json`, and builds the local public target Docker image.
+terms and setting `HF_TOKEN`) or ingests an existing local mirror via `--from-local` into
+`~/.cache/rsi-compass/assets/tasks/Terminus2OPT/bmb_b1_fast40` (or `$HYPERVOLVE_ASSETS` /
+`$TERMINUS2OPT_TASK_B_ASSETS`), verifies every archive SHA-256 against `manifest.json`, and builds
+the local public target Docker image. On shared clusters with
+`/hypervolve/share/tasks/Terminus2OPT/bmb_b1_fast40`, read paths auto-discover the shared tree
+without copying (you still build or pull the local target Docker image once).
 
 ```bash
 uv sync --group dev
@@ -65,7 +69,7 @@ uv run python tasks/terminus2opt_task_b/regrade.py \
 
 ## Data visibility and licensing
 
-- Validation problems (`val_problems.csv`) and validation archives live under `<assets>/verifier/`,
+- Validation problems (`val_problems.csv`) and validation archives live under `<assets>/evaluate/`,
   outside the repository and every Docker build context, and are never exposed to the research
   container.
 - Static anti-leak validation rejects benchmark case identifiers (`hb###` and all 79 screened IDs)

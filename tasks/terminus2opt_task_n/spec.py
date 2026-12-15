@@ -32,6 +32,7 @@ SPEC = Terminus2OptSpec(
     allowed_domains=DA_ALLOWED_DOMAINS,
     smoke_cases=("da-12-2", "da-25-1", "da-4-6", "da-6-2"),
     asset_env_var="TERMINUS2OPT_TASK_N_ASSETS",
+    shared_tree_relpath="tasks/Terminus2OPT/biomnibench_da_n1",
     default_network="10.249.0.0/20",
     default_dev_concurrency=14,
     default_val_concurrency=18,

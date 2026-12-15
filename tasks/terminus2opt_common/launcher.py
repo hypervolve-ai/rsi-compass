@@ -25,7 +25,7 @@ from infra.task_launcher import (
 from .assets import verify_prepared_assets
 from .docker_runner import resolve_service_endpoints, run_batch
 from .manifest import duration_estimates, load_manifest, manifest_splits
-from .paths import asset_root, seed_dir
+from .paths import asset_root, has_asset_tree, seed_dir
 from .protocol import file_sha256
 from .seed_cache import save_seed_cache
 from .spec import HARBOR_VERSION, Terminus2OptSpec
@@ -229,7 +229,7 @@ def research(spec: Terminus2OptSpec, argv: list[str], runner=run_harbor) -> int:
         )
         return 0
 
-    if not (resolved_assets / "prepared_manifest.json").is_file():
+    if not has_asset_tree(resolved_assets):
         print(
             f"warning: prepared assets are missing under {resolved_assets}; "
             f"run tasks/{spec.task_dir}/prepare_assets.py before a real trial",
