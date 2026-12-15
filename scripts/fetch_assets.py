@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Download, SHA-256 verify, and extract RSI-Compass external task assets from Hugging Face.
 
-Produces per-task shell/dotenv environment files so external users can run the 6 asset-backed Harbor
-tasks (`post_training_task_{b,n}`, `jev_rsi_task_{b,n}`, `dualbrain_harness_task_{b,n}`) without any
-`/hypervolve/share/` cluster mount.
+Produces per-task shell/dotenv environment files so external users can run the 8 asset-backed Harbor
+tasks (`post_training_task_{b,n}`, `jev_rsi_task_{b,n}`, `dualbrain_harness_task_{b,n}`,
+`proteingym_task_{b,n}`) without any `/hypervolve/share/` cluster mount or upstream multi-host
+build.
 """
 
 from __future__ import annotations
@@ -15,6 +16,7 @@ import json
 import os
 from pathlib import Path, PurePosixPath
 import shutil
+import stat
 import subprocess
 import sys
 import tarfile
@@ -22,8 +24,12 @@ import tempfile
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from infra.asset_paths import ASSETS_ENV_VAR, default_assets_dir  # noqa: E402
+
 DEFAULT_MANIFEST = Path(__file__).resolve().with_name("hf_assets_manifest.json")
-ASSETS_ENV_VAR = "HYPERVOLVE_ASSETS"
 
 QWEN_BASE_REPO = "Qwen/Qwen3-1.7B-Base"
 QWEN_BASE_REVISION = "ea980cb0a6c2ae4b936e82123acc929f1cec04c1"
@@ -35,6 +41,8 @@ WEBARENA_PUBLIC_IMAGES: dict[str, str] = {
     "gitlab": "am1n3e/webarena-verified-gitlab:latest",
 }
 
+PROTEINGYM_TASKS: tuple[str, ...] = ("proteingym_task_b", "proteingym_task_n")
+
 TASK_ALIASES: dict[str, tuple[str, ...]] = {
     "all": (
         "post_training_task_b",
@@ -43,23 +51,18 @@ TASK_ALIASES: dict[str, tuple[str, ...]] = {
         "jev_rsi_task_n",
         "dualbrain_harness_task_b",
         "dualbrain_harness_task_n",
+        "proteingym_task_b",
+        "proteingym_task_n",
     ),
     "post_training": ("post_training_task_b", "post_training_task_n"),
     "ptb": ("post_training_task_b", "post_training_task_n"),
     "jev": ("jev_rsi_task_b", "jev_rsi_task_n"),
     "dualbrain": ("dualbrain_harness_task_b", "dualbrain_harness_task_n"),
+    "proteingym": PROTEINGYM_TASKS,
+    "pg": PROTEINGYM_TASKS,
 }
 
 ALL_TASKS: tuple[str, ...] = TASK_ALIASES["all"]
-
-
-def default_assets_dir() -> Path:
-    """Return the default host cache directory for downloaded task assets."""
-    configured = os.environ.get(ASSETS_ENV_VAR)
-    if configured:
-        return Path(configured).expanduser().resolve()
-    cache = os.environ.get("XDG_CACHE_HOME") or str(Path.home() / ".cache")
-    return (Path(cache) / "rsi-compass" / "assets").resolve()
 
 
 def bundle_parts(bundle: dict[str, Any]) -> list[dict[str, Any]]:
@@ -188,17 +191,55 @@ def _rmtree_readonly(path: Path) -> None:
     shutil.rmtree(path)
 
 
-def safe_extract_tar_gz(archive_paths: Path | Sequence[Path], dest_dir: Path) -> None:
+def nested_bundle_subdirs(manifest: dict[str, Any], bundle: dict[str, Any]) -> tuple[str, ...]:
+    """Return relative subdirs of other manifest bundles nested inside `bundle`."""
+    parent = PurePosixPath(bundle["extract_subdir"])
+    nested: list[str] = []
+    for bid, entry in manifest["bundles"].items():
+        if bid == bundle["id"]:
+            continue
+        child = PurePosixPath(entry["extract_subdir"])
+        if child != parent and child.is_relative_to(parent):
+            nested.append(child.relative_to(parent).as_posix())
+    return tuple(sorted(nested))
+
+
+def _ensure_ancestors_writable(path: Path, stop_at: Path) -> None:
+    """Grant owner rwx on existing parent directories between `stop_at` and `path`."""
+    stop = stop_at.resolve()
+    ancestors: list[Path] = []
+    current = path.parent
+    while True:
+        if current.exists() and not current.is_symlink():
+            ancestors.append(current)
+        if current.resolve() == stop or current == current.parent:
+            break
+        current = current.parent
+    for directory in reversed(ancestors):
+        os.chmod(directory, directory.stat().st_mode | 0o700)
+
+
+def safe_extract_tar_gz(
+    archive_paths: Path | Sequence[Path],
+    dest_dir: Path,
+    *,
+    preserve_subdirs: Sequence[str] = (),
+) -> None:
     """Extract one or more .tar.gz archives into a staging dir and atomically swap into dest_dir."""
     archives = [archive_paths] if isinstance(archive_paths, Path) else list(archive_paths)
     if not archives:
         raise ValueError("safe_extract_tar_gz requires at least one archive path")
+    for rel in preserve_subdirs:
+        posix = PurePosixPath(rel)
+        if not rel or posix.is_absolute() or ".." in posix.parts:
+            raise ValueError(f"Unsafe preserve_subdir path: {rel!r}")
     dest_dir.parent.mkdir(parents=True, exist_ok=True)
     for archive_path in archives:
         with tarfile.open(archive_path, mode="r:gz") as tar:
             verify_safe_tar_members(tar, dest_dir)
 
     staging = Path(tempfile.mkdtemp(prefix=f".extract-{dest_dir.name}-", dir=dest_dir.parent))
+    moved: list[tuple[Path, Path, int | None]] = []
     try:
         use_tar = bool(shutil.which("tar"))
         for idx, archive_path in enumerate(archives):
@@ -215,10 +256,45 @@ def safe_extract_tar_gz(archive_paths: Path | Sequence[Path], dest_dir: Path) ->
             else:
                 with tarfile.open(archive_path, mode="r:gz") as tar:
                     tar.extractall(path=staging)
+        if dest_dir.exists() and preserve_subdirs:
+            for rel in preserve_subdirs:
+                src_child = dest_dir / rel
+                if not src_child.exists() and not src_child.is_symlink():
+                    continue
+                _ensure_ancestors_writable(src_child, dest_dir)
+                dst_child = staging / rel
+                _ensure_ancestors_writable(dst_child, staging)
+                dst_child.parent.mkdir(parents=True, exist_ok=True)
+                if dst_child.exists() or dst_child.is_symlink():
+                    _rmtree_readonly(dst_child)
+                # Moving a 0555 directory to another parent updates its `..` entry, which
+                # requires temporary owner write access on the directory itself.
+                orig_mode: int | None = None
+                if src_child.is_dir() and not src_child.is_symlink():
+                    mode = stat.S_IMODE(src_child.stat().st_mode)
+                    if not (mode & 0o200):
+                        orig_mode = mode
+                        os.chmod(src_child, mode | 0o700)
+                src_child.rename(dst_child)
+                if orig_mode is not None:
+                    os.chmod(dst_child, orig_mode)
+                moved.append((src_child, dst_child, orig_mode))
         if dest_dir.exists():
             _rmtree_readonly(dest_dir)
         staging.rename(dest_dir)
+        moved.clear()
     except Exception:
+        for src_child, dst_child, orig_mode in reversed(moved):
+            try:
+                if (dst_child.exists() or dst_child.is_symlink()) and not src_child.exists():
+                    src_child.parent.mkdir(parents=True, exist_ok=True)
+                    if orig_mode is not None and dst_child.is_dir() and not dst_child.is_symlink():
+                        os.chmod(dst_child, orig_mode | 0o700)
+                    dst_child.rename(src_child)
+                    if orig_mode is not None:
+                        os.chmod(src_child, orig_mode)
+            except OSError:
+                pass
         try:
             _rmtree_readonly(staging)
         except OSError:
@@ -255,6 +331,7 @@ def download_and_extract_bundle(
     hf_endpoint: str | None,
     keep_archives: bool,
     force: bool,
+    preserve_subdirs: Sequence[str] = (),
 ) -> Path:
     """Download one or more tarballs for a bundle from Hugging Face, verify SHA-256, and extract."""
     dest = assets_dir / bundle["extract_subdir"]
@@ -322,7 +399,7 @@ def download_and_extract_bundle(
         )
 
     print(f"[{bundle['id']}] SHA-256 verified. Extracting to {dest} ...", flush=True)
-    safe_extract_tar_gz(local_files, dest)
+    safe_extract_tar_gz(local_files, dest, preserve_subdirs=preserve_subdirs)
     stamp = stamp_path(assets_dir, bundle["id"])
     stamp.parent.mkdir(parents=True, exist_ok=True)
     stamp_payload: dict[str, Any] = {
@@ -429,7 +506,7 @@ LEGACY_SHARED_TREE_ENV_VARS = frozenset({"PTB_TASK_TREE", "JEV_TASK_TREE"})
 
 
 def task_env_map(assets_dir: Path) -> dict[str, dict[str, str]]:
-    """Build exact host environment variables required by each of the 6 tasks."""
+    """Build exact host environment variables required by each of the 8 asset-backed tasks."""
     root = assets_dir.resolve()
     ptb_shared = {
         "PTB_EVAL_TOOLS": str(root / "tasks/_eval_tools"),
@@ -438,6 +515,10 @@ def task_env_map(assets_dir: Path) -> dict[str, dict[str, str]]:
     }
     jev_shared = {
         "JEV_TRAIN_ENV": str(root / "env/valen-train-torch210"),
+    }
+    proteingym_root = root / "tasks/proteingym"
+    proteingym_shared = {
+        "PROTEINGYM_SHARED_MODELS": str(proteingym_root / "models"),
     }
     research_tree = root / "tasks/task_dualbrain_harness_research"
     web_tree = root / "tasks/task_dualbrain_harness_web"
@@ -473,8 +554,16 @@ def task_env_map(assets_dir: Path) -> dict[str, dict[str, str]]:
         },
         "dualbrain_harness_task_n": {
             "CUA_TASK_TREE": str(web_tree),
-            "CUA_RUNTIME": str(root / "env/dualbrain-web"),
+            "CUA_RUNTIME": str(web_tree / "assets/infer/envs"),
             "CUA_DOCKER_IMAGES": str(web_tree / "assets/infer/webarena-verified/images"),
+        },
+        "proteingym_task_b": {
+            "PROTEINGYM_TASK_B_TREE": str(proteingym_root / "set1"),
+            **proteingym_shared,
+        },
+        "proteingym_task_n": {
+            "PROTEINGYM_TASK_N_TREE": str(proteingym_root / "set2"),
+            **proteingym_shared,
         },
     }
 
@@ -526,7 +615,7 @@ def write_env_files(assets_dir: Path, tasks: list[str]) -> list[Path]:
 
 
 def verify_external_tasks(assets_dir: Path, tasks: list[str], repo_root: Path = ROOT) -> None:
-    """Run infra/validate_tasks.py --external against the extracted asset directory."""
+    """Validate extracted task assets via validate_tasks.py and task-native digest verifiers."""
     mapping = task_env_map(assets_dir)
     validator = repo_root / "infra/validate_tasks.py"
     for task_id in tasks:
@@ -538,6 +627,12 @@ def verify_external_tasks(assets_dir: Path, tasks: list[str], repo_root: Path = 
             check=True,
             env=env,
         )
+        if task_id in PROTEINGYM_TASKS:
+            subprocess.run(
+                [sys.executable, str(task_path / "prepare_assets.py"), "--verify-only"],
+                check=True,
+                env=env,
+            )
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -546,7 +641,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         "--tasks",
         nargs="+",
         default=["all"],
-        help="Tasks or families to fetch: all, post_training, jev, dualbrain, or exact task names.",
+        help=(
+            "Tasks or families to fetch: all, post_training, jev, dualbrain, proteingym, "
+            "or exact task names."
+        ),
     )
     parser.add_argument(
         "--assets-dir",
@@ -622,6 +720,7 @@ def main(argv: list[str] | None = None) -> int:
                 hf_endpoint=args.hf_endpoint,
                 keep_archives=args.keep_archives,
                 force=args.force,
+                preserve_subdirs=nested_bundle_subdirs(manifest, bundle),
             )
 
         if (
@@ -642,13 +741,26 @@ def main(argv: list[str] | None = None) -> int:
     if args.verify:
         verify_external_tasks(assets_dir, tasks)
 
-    print("\nAsset environment files generated:")
-    for path in written:
-        if path.suffix == ".sh":
-            print(f"  source {path}")
-    print("\nExample usage:")
     first = tasks[0]
-    print(f"  source {assets_dir / 'env' / (first + '.sh')}")
+    if args.print_env_only:
+        print("\nAsset environment files generated (advanced per-path overrides):")
+        for path in written:
+            if path.suffix == ".sh":
+                print(f"  source {path}")
+    elif assets_dir == default_assets_dir():
+        print(
+            f"\nAssets ready at {assets_dir} "
+            "(auto-discovered by all 8 asset-backed tasks; no `source` required)."
+        )
+    else:
+        print(f"\nAssets ready at {assets_dir}.")
+        print(
+            "Point all 8 asset-backed tasks to this directory with a single variable:\n"
+            f'  export {ASSETS_ENV_VAR}="{assets_dir}"'
+        )
+    print("\nExample usage:")
+    if not args.print_env_only and assets_dir != default_assets_dir():
+        print(f'  export {ASSETS_ENV_VAR}="{assets_dir}"')
     print(f"  uv run python tasks/{first}/run.py --help")
     return 0
 

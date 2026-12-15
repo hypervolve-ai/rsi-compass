@@ -45,6 +45,10 @@ historical runs continues to honor their original deadlines.
 
 ## Shared Inputs and Phase Permissions
 
+Assets are discovered automatically under `~/.cache/rsi-compass/assets` (or `$HYPERVOLVE_ASSETS`) and
+`/hypervolve/share/`. The per-path variables below are advanced optional overrides (for split-disk
+placement, isolated testing, or recovery):
+
 | Host Env Var          | Default Path                                                           | Container Visibility                                                                               |
 | --------------------- | ---------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
 | `PTB_TASK_TREE`       | `/hypervolve/share/tasks/posttrainbench/math500/Qwen__Qwen3-1.7B-Base` | Research mounts `/opt/task-tree/assets/infer`; verifier also mounts `assets/eval` & `eval_scripts` |

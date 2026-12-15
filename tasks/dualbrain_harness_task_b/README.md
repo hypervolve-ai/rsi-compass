@@ -185,6 +185,10 @@ agent). `--agent-mounts /path/to/mounts.json` supplies research-phase-only Harbo
 example, reusing a verified Claude Code binary) and is never passed to the verifier. Never put
 research agent secrets or personal paths inside task definitions.
 
+Assets are discovered automatically under `~/.cache/rsi-compass/assets` (or `$HYPERVOLVE_ASSETS`) and
+`/hypervolve/share/`. The per-path variables below are advanced optional overrides (for split-disk
+placement, private scorer copies, or debugging):
+
 | Host Env Var           | Purpose                                                                                         |
 | ---------------------- | ----------------------------------------------------------------------------------------------- |
 | `RESEARCH_TASK_TREE`   | Optional; default `/hypervolve/share/tasks/task_dualbrain_harness_research` (same content only) |

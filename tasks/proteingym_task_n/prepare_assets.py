@@ -5,12 +5,15 @@ Every byte is fetched from a public URL at a pinned revision and checked against
 `tasks/proteingym_common/sources.py`. Nothing produced here is committed to Git.
 
 Run it with `uv run --group proteingym python tasks/proteingym_task_n/prepare_assets.py`. The tree lands under the
-per-user asset root, which `$PROTEINGYM_ASSETS` overrides:
+per-user asset root (or `--assets` / `$HYPERVOLVE_ASSETS/tasks/proteingym`, with optional per-target
+overrides `$PROTEINGYM_TASK_N_TREE` and `$PROTEINGYM_SHARED_MODELS`):
 
 - `downloads/` holds the raw upstream files and is shared by both Sets
 - `models/<model>/` holds the three open protein language models
-- `proteingym_set2/0.3.0/research/` holds the visible training split
-- `proteingym_set2/0.3.0/hidden/` holds the hidden features and labels
+- `set2/assets/research/` holds the visible training split
+- `set2/assets/hidden/` holds the hidden features and labels
+- `set2/assets/inputs/` holds label-free hidden inputs
+- `set2/provenance/inventory.json` records manifest-bound SHA-256 digests
 
 The hidden split is written outside any Docker build context and is mounted only into the verifier.
 """

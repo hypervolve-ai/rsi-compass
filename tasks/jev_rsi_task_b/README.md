@@ -99,7 +99,6 @@ mount) before launching:
 ```bash
 uv sync --group dev
 uv run python scripts/fetch_assets.py --tasks jev_rsi_task_b --verify
-source ~/.cache/rsi-compass/assets/env/jev_rsi_task_b.sh
 uv run python infra/validate_tasks.py tasks/jev_rsi_task_b --external
 uv run python tasks/jev_rsi_task_b/run.py --agent "$AGENT" --model "$AGENT_MODEL" --hours 3 --dry-run
 uv run python tasks/jev_rsi_task_b/run.py --agent "$AGENT" --model "$AGENT_MODEL" \
@@ -124,6 +123,10 @@ Mount targets and read/write permissions are declared explicitly in
 `environment/docker-compose.yaml` and `tests/docker-compose.yaml`. The adapter validates and
 prepares sources first and passes `HB_TASK_SOURCE_*`, `HB_TASK_TRAIN_ENV`, `HB_TASK_WORK_DIR`, and
 `HB_TASK_OUTPUT_DIR` to Compose; callers cannot override those internal variables.
+
+Assets are discovered automatically under `~/.cache/rsi-compass/assets` (or `$HYPERVOLVE_ASSETS`) and
+`/hypervolve/share/`. The per-path variables below are advanced optional overrides (for split-disk
+placement, isolated testing, or recovery):
 
 | Host Variable   | Default Path                                                 | Content Constraint                                            |
 | --------------- | ------------------------------------------------------------ | ------------------------------------------------------------- |

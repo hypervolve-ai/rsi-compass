@@ -160,8 +160,9 @@ uv run python tasks/dualbrain_harness_task_n/run.py \
   --agent "$AGENT" --model "$AGENT_MODEL" --job-name my-cua-run --dry-run
 ```
 
-`--dry-run` validates and prints the Harbor `JobConfig` without contacting services. Optional host
-environment overrides:
+`--dry-run` validates and prints the Harbor `JobConfig` without contacting services. Assets are
+discovered automatically under `~/.cache/rsi-compass/assets` (or `$HYPERVOLVE_ASSETS`) and
+`/hypervolve/share/`. Advanced optional per-path host overrides:
 
 | Host Env Var                   | Purpose                                                                                         |
 | ------------------------------ | ----------------------------------------------------------------------------------------------- |
