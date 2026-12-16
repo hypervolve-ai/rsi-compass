@@ -78,6 +78,7 @@ All ten Harbor tasks (`post_training_task_{b,n}`, `jev_rsi_task_{b,n}`, `dualbra
 - **Custom disk (single variable)**: set `HYPERVOLVE_ASSETS=/path/to/assets` (in the shell or `.env`) to redirect all ten tasks together.
 - **Advanced per-path overrides**: individual variables (`PTB_*`, `JEV_*`, `RESEARCH_*`, `CUA_*`, `PROTEINGYM_*`, `TERMINUS2OPT_TASK_{B,N}_ASSETS`) remain highest-precedence optional overrides for split-disk placement, private scorer copies, isolated testing, and internal `regrade --mode recover` mount restoration.
 - **External verification**: `uv run python infra/validate_tasks.py --external` verifies external task trees (`external_sources` in `provenance.json`) as well as prepared/shared assets for ProteinGym and Terminus2OPT (`prepare_assets.py --verify-only`), and accepts `--env-file`.
+- **Container mount convention**: regardless of host asset placement, all ten tasks mount read-only task trees, datasets, models, and shared runtimes under container-neutral `/opt/...` targets (such as `/opt/models`, `/opt/datasets`, `/opt/env/valen-train-torch210`, `/opt/task-tree/...`, `/opt/esm`, and `/opt/proteingym/...`) rather than host cluster paths. `regrade --mode recover` reads optional `legacy_targets` in `task.toml` so historical trials whose recorded `container.json` used `/hypervolve/share/...` destinations remain recoverable.
 
 ## Verification
 

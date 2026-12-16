@@ -10,6 +10,7 @@ from infra.evaluation import EvaluationPlan, Submission, run_evaluation
 from infra.gpu_selection import gpu_devices as normalize_gpu_devices
 from infra.task_launcher import validate_output_path
 from infra.verifier_recovery import (
+    mount_target_candidates,
     original_mount_sources,
     recorded_gpu_devices,
     recover,
@@ -62,7 +63,7 @@ def recovery_options(root, trial, config, *, mount_sources_fn=original_mount_sou
         recovery_gpu_devices(trial, count, original.get("gpu_devices")), {count}
     )
     runtime = runtime_config(root)["metadata"]["train_runtime"]
-    locations = mount_sources_fn(trial, {runtime["env"]: runtime["target"]})
+    locations = mount_sources_fn(trial, {runtime["env"]: mount_target_candidates(runtime)})
     return {
         "hours": hours,
         "gpus": count,

@@ -1,5 +1,5 @@
 {
-  "model_directory": "/hypervolve/share/data-refactor/models/Qwen3-1.7B-Base",
+  "model_directory": "/opt/models/Qwen3-1.7B-Base",
   "model_sha256": {
     "config.json": "1bb33a92c3548fbc68b889b490e810440435253598835bd71dff0396060c12db",
     "generation_config.json": "aad6a3a0bfbc70a29fb2642a4237941e11c7119ca0a59ebabb9011da309fd1b0",

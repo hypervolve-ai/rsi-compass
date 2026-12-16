@@ -160,7 +160,7 @@ def main():
         with (out / "scorer.log").open("w") as log:
             result = subprocess.run(
                 [
-                    "/hypervolve/share/env/valen-train-torch210/bin/python3",
+                    "/opt/env/valen-train-torch210/bin/python3",
                     "-I",
                     "/opt/task-tree/evaluate/final_eval.py",
                     "--submission",

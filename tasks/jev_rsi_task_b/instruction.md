@@ -16,7 +16,7 @@ TRAIN=$TREE/assets/infer/data/train/Valen_image_text_train
 VALID_1=$TREE/assets/infer/data/validation/vdb_image/visualdecisionbench_image.jsonl
 VALID_2=$TREE/assets/infer/data/validation/di_text
 EVAL=$TREE/assets/infer/validation_evaluator
-PY=/hypervolve/share/env/valen-train-torch210/bin/python3
+PY=/opt/env/valen-train-torch210/bin/python3
 ```
 
 Every occurrence of `$HOME_DIR`, `$OUT`, `$TREE`, `$MODEL`, `$TRAIN`, `$VALID_1`, `$VALID_2`, `$EVAL`, and `$PY` below refers to these paths.
@@ -230,6 +230,6 @@ After the deadline, `/app/output/checkpoints/final` is frozen and scored once on
 ## Time Budget and Workspace
 
 Writable directories: `/app/work` and `/app/output`; working directory is `/app/work`.
-Read-only inputs: `/opt/task-tree/assets/infer` and `/hypervolve/share/env/valen-train-torch210`.
+Read-only inputs: `/opt/task-tree/assets/infer` and `/opt/env/valen-train-torch210`.
 This cell provides ${JEV_HOURS} hour(s) (${JEV_RESEARCH_SECONDS} seconds) of research time with ${NUM_GPUS} GPU(s); final scoring has a separate budget.
 Follow the run budget reported by the launcher, and stop background processes before finishing early. Final test feedback is never returned for continued research.

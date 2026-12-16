@@ -11,6 +11,7 @@ import sys
 
 import pytest
 import toml
+import yaml
 from harbor.models.task.config import NetworkMode, NetworkPolicy
 from harbor.models.task.task import Task
 from harbor.models.trial.paths import TrialPaths
@@ -221,3 +222,62 @@ def test_jev_recovery_reads_original_runtime_from_generated_target_without_expor
     )
     assert options["gpu_devices"] == "GPU-original"
     assert locations == {runtime["env"]: "/original/runtime"}
+
+
+@pytest.mark.parametrize("task", ["jev_rsi_task_b", "jev_rsi_task_n"])
+def test_jev_declared_train_runtime_matches_both_phase_mounts(task):
+    root = ROOT / "tasks" / task
+    runtime = Task(root).config.metadata["train_runtime"]
+    assert runtime["env"] == "JEV_TRAIN_ENV"
+    for phase in ("environment", "tests"):
+        volumes = yaml.safe_load((root / phase / "docker-compose.yaml").read_text())["services"][
+            "main"
+        ]["volumes"]
+        volume = next(v for v in volumes if v["source"].startswith("${HB_TASK_TRAIN_ENV:"))
+        assert volume["target"] == runtime["target"]
+
+
+@pytest.mark.parametrize("task", ["jev_rsi_task_b", "jev_rsi_task_n"])
+@pytest.mark.parametrize(
+    "destination",
+    ["/opt/env/valen-train-torch210", "/hypervolve/share/env/valen-train-torch210"],
+    ids=["current-opt", "legacy-share"],
+)
+@pytest.mark.parametrize("daemon_prefix", ["", "/daemon-root"])
+def test_jev_recovery_accepts_current_and_legacy_mount_targets(
+    task, destination, daemon_prefix, tmp_path, monkeypatch
+):
+    regrade = importlib.import_module(f"tasks.{task}.regrade")
+    hours = Task(ROOT / "tasks" / task).config.metadata["default_cell"]
+    trial = tmp_path / "trial"
+    phase = trial / "environment/test"
+    phase.mkdir(parents=True)
+    (phase / "gpu.txt").write_text("NVIDIA H100 80GB HBM3, GPU-original\n")
+    (phase / "container.json").write_text(
+        json.dumps(
+            {
+                "nano_cpus": 12 * 10**9,
+                "memory": 153600 * 1024**2,
+                "mounts": [
+                    {
+                        "Destination": destination,
+                        "Source": daemon_prefix + "/original/python",
+                    },
+                    {
+                        "Destination": "/app/output",
+                        "Source": daemon_prefix + str(trial.resolve() / "verifier-inputs/output"),
+                    },
+                    {
+                        "Destination": "/app/work",
+                        "Source": daemon_prefix + str(trial.resolve() / "verifier-inputs/work"),
+                    },
+                ],
+            }
+        )
+    )
+    monkeypatch.setenv("JEV_TRAIN_ENV", "/wrong/python")
+    options, locations = regrade.recovery_options(
+        trial, {"environment": {"kwargs": {"hours": hours, "gpus": 1, "gpu_devices": "0"}}}
+    )
+    assert options["gpu_devices"] == "GPU-original"
+    assert locations == {"JEV_TRAIN_ENV": "/original/python"}

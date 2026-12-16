@@ -7,7 +7,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=1 TOKENIZERS_PARALLELISM=false \
     PIP_BREAK_SYSTEM_PACKAGES=1 NUM_GPUS=1 JEV_HOURS=3 JEV_RESEARCH_SECONDS=10800
 COPY entrypoint.sh check_runtime.py runtime.json finish_research.py /opt/
 COPY gpu_run.py /usr/local/bin/gpu-run
-RUN chmod 755 /opt/entrypoint.sh /usr/local/bin/gpu-run && mkdir -p /app/work /app/output
+RUN chmod 755 /opt/entrypoint.sh /usr/local/bin/gpu-run && mkdir -p /app/work /app/output /opt/env
 WORKDIR /app/work
 HEALTHCHECK --interval=2s --timeout=5s --start-period=120s --retries=3 CMD test -f /run/jev-ready
 ENTRYPOINT ["/opt/entrypoint.sh"]
