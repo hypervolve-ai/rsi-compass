@@ -8,7 +8,9 @@ from evolution.skills_evolve.evidence import EvidenceSnapshot, MAX_FILE, MAX_EVI
 from evolution.skills_evolve import runtime
 
 
-TEXT_SUFFIXES = {".py", ".sh", ".md", ".txt", ".log", ".toml", ".yaml", ".yml"}
+PRIORITY_WORKSPACE_SUFFIXES = {".py", ".sh", ".md", ".toml", ".yaml", ".yml"}
+SECONDARY_WORKSPACE_SUFFIXES = {".log", ".txt"}
+TEXT_SUFFIXES = PRIORITY_WORKSPACE_SUFFIXES | SECONDARY_WORKSPACE_SUFFIXES
 SKIP_DIRS = {".git", ".cache", "node_modules", "checkpoints", "session", "__pycache__"}
 
 GUIDANCE = (
@@ -22,8 +24,17 @@ GUIDANCE = (
     "Also inspect the source run's working training and data scripts in workspace/ and preserve "
     "concrete, verified implementation details that made training stable and efficient (exact "
     "trainer/library APIs, packing/batching mechanism, dtype/optimizer hyperparameters, and "
-    "startup loss sanity checks), rather than summarizing them loosely in ways that omit critical "
+    "startup loss sanity checks) directly inside the root instruction file rather than hiding "
+    "them only inside an optional skill or summarizing them loosely in ways that omit critical "
     "settings. "
+    "Distinguish transferable training and evaluation methodology from source-dataset-specific "
+    "properties (such as source output-length distributions or source answer-punctuation "
+    "conventions), and mark dataset-specific observations as hypotheses to re-verify on the "
+    "target task rather than hard constraints. "
+    "Preserve essential operational hygiene observed in the run: apply data decontamination to "
+    "both initial training sets and every subsequent continuation or sampled data pool, monitor "
+    "background jobs by checking process liveness rather than waiting blindly on log markers, "
+    "and save and validate a working deliverable early before iterative improvements. "
     "Separate observed facts from causal hypotheses; a wrong score alone does not establish "
     "the cause. Full Inspect event logs are replaced by these complete compact records. "
     "Test questions and gold answers are diagnostic evidence only: never turn them or their "
@@ -85,12 +96,19 @@ def evidence_snapshot(trial, destination, *, evaluation, secrets=()):
         }:
             snapshot.copy(path, target)
     workspace = trial / "artifacts/app/work"
-    for path in sorted(workspace.rglob("*")):
-        relative = path.relative_to(workspace)
-        if any(part.startswith(".") or part in SKIP_DIRS for part in relative.parts):
-            continue
-        if path.suffix.lower() in TEXT_SUFFIXES:
-            snapshot.copy(path, Path("workspace") / relative)
+    workspace_files = [
+        (path, path.relative_to(workspace))
+        for path in sorted(workspace.rglob("*"))
+        if not any(
+            part.startswith(".") or part in SKIP_DIRS for part in path.relative_to(workspace).parts
+        )
+    ]
+    # Copy source code and configs before logs so large training logs never crowd out
+    # verified training scripts under the shared evidence byte cap.
+    for suffixes in (PRIORITY_WORKSPACE_SUFFIXES, SECONDARY_WORKSPACE_SUFFIXES):
+        for path, relative in workspace_files:
+            if path.suffix.lower() in suffixes:
+                snapshot.copy(path, Path("workspace") / relative)
     return snapshot.freeze(
         feedback={"evaluation": str(evaluation.relative_to(trial)), "audit": None},
         derived={"evaluation/samples.jsonl": summary},

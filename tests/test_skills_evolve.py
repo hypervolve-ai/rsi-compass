@@ -158,3 +158,19 @@ def test_evolution_container_disables_bytecode_and_collector_prunes_pycache(tmp_
     assert pruned["removed_dirs"] == ["skills/demo/__pycache__"]
     assert not (exp / "skills/demo/__pycache__").exists()
     assert (exp / "skills/demo/tool.py").is_file()
+
+
+def test_evolution_instruction_requires_self_contained_root_guidance_and_concise_skill_descriptions(
+    tmp_path,
+):
+    for instruction_file in ("CLAUDE.md", "AGENTS.md"):
+        task_dir = tmp_path / f"task-{instruction_file}"
+        build_evolution_task(
+            task_dir, IMAGE, 60, guidance="Analyze /evidence.", instruction_file=instruction_file
+        )
+        instruction = (task_dir / "instruction.md").read_text()
+        lower = instruction.lower()
+        assert "self-contained" in lower
+        assert f"directly in {instruction_file.lower()}" in lower
+        assert "concise" in lower and "description" in lower
+        assert "120" in lower
