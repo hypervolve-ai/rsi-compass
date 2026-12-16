@@ -1,32 +1,24 @@
 """ProteinGym Task B evidence selection and standalone Skills Evolve runner."""
 
-import argparse
-from copy import deepcopy
 import json
-import os
 from pathlib import Path
-import re
-import subprocess
 import sys
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
+ROOT = Path(__file__).resolve().parents[3]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 
-from campaigns.proteingym.feedback import compact_proteingym_b_results
+from evolution.families.proteingym.feedback import compact_proteingym_b_results
 from evolution.skills_evolve import runtime
 from evolution.skills_evolve.evidence import EvidenceSnapshot, MAX_EVIDENCE, MAX_FILE, within_root
-from evolution.skills_evolve.model_relay import model_gateway, prepare_offline_cli
-from infra.agent_config import add_agent_arguments, resolve_agent
-from infra.agent_runtime import ExperienceSpec, write_identity
-from infra.claude_agent import PreparedClaudeOptions
-from infra.codex_agent import PreparedCodexOptions
-from infra.env_config import add_env_argument, environment_scope, load_environment
-
-
-DEFAULT_IMAGE = (
-    "ghcr.io/hypervolve-ai/hypervolve-bench-base:v1"
-    "@sha256:1175ea90a2502e9b930523761faf24b1e0591fb7e8289983570072b568149bf9"
+from evolution.skills_evolve.runner import (
+    DEFAULT_IMAGE,
+    harbor_subprocess_env,
+    run_cli,
+    run_evolution as _run_evolution,
 )
+
+
 DEFAULT_SECONDS = 2700  # 45 minutes, matching the ProteinGym 0.3.0 protocol
 TEXT_SUFFIXES = {".py", ".sh", ".md", ".txt", ".log", ".toml", ".yaml", ".yml", ".json"}
 SKIP_WORKSPACE_DIRS = {
@@ -53,10 +45,6 @@ SKIP_SUBMISSION_SUFFIXES = {
     ".onnx",
     ".h5",
     ".ckpt",
-}
-OPTIONS = {
-    "infra.claude_agent:PreparedClaude": PreparedClaudeOptions,
-    "infra.codex_agent:PreparedCodex": PreparedCodexOptions,
 }
 
 GUIDANCE = (
@@ -98,8 +86,8 @@ GUIDANCE = (
 
 def evidence_snapshot(trial, destination, *, evaluation=None, secrets=()):
     """Select Task B R0 research, submission code, and hidden scoring feedback; exclude audits."""
-    trial = Path(trial).resolve()
-    evaluation = Path(evaluation).resolve() if evaluation is not None else (trial / "verifier")
+    trial = Path(trial)
+    evaluation = Path(evaluation) if evaluation is not None else (trial / "verifier")
     if not within_root(evaluation, trial) or not evaluation.is_dir():
         raise ValueError("Evolution feedback must come from the source trial without symlinks")
 
@@ -186,27 +174,6 @@ def build_evolution_task(folder, image, seconds, *, instruction_file="CLAUDE.md"
     )
 
 
-def harbor_subprocess_env(env):
-    """Build Harbor subprocess env with repo PYTHONPATH and without stale agent overrides."""
-    harbor_env = {k: v for k, v in env.items() if k not in ("AGENT_MODEL", "AGENT_BASE_URL")}
-    harbor_env["PYTHONPATH"] = os.pathsep.join(
-        filter(None, (str(ROOT), harbor_env.get("PYTHONPATH")))
-    )
-    harbor_env["PYTHONDONTWRITEBYTECODE"] = "1"
-    return harbor_env
-
-
-def _trial_in(job_dir):
-    trials = [
-        p for p in sorted(Path(job_dir).iterdir()) if p.is_dir() and (p / "result.json").is_file()
-    ]
-    if len(trials) != 1:
-        raise ValueError(
-            f"Expected one completed evolution trial in {job_dir}, found {len(trials)}"
-        )
-    return trials[0], json.loads((trials[0] / "result.json").read_text(encoding="utf-8"))
-
-
 def run_evolution(
     *,
     source_trial,
@@ -215,118 +182,52 @@ def run_evolution(
     output_dir,
     seconds=DEFAULT_SECONDS,
     image=DEFAULT_IMAGE,
+    evaluation=None,
+    model=None,
+    base_url=None,
+    api_key_name=None,
     env_file=None,
 ):
     """Run an isolated Skills Evolve container from Task B R0 and freeze the resulting package."""
-    source_trial = Path(source_trial).resolve()
-    output_dir = Path(output_dir).resolve()
-    if output_dir.exists():
-        raise ValueError(f"Output directory already exists: {output_dir}")
-    job_dir = ROOT / "jobs/evolution" / job_name
-    if job_dir.exists():
-        raise ValueError(f"Evolution job directory already exists: {job_dir}")
-
-    env = load_environment(env_file)
-    parser = argparse.ArgumentParser()
-    add_agent_arguments(parser)
-    agent_args = parser.parse_args(["--agent-config", str(Path(agent_config_path).resolve())])
-    with environment_scope(env):
-        agent = resolve_agent(agent_args).config
-    if agent.get("import_path") not in OPTIONS:
-        raise ValueError("Skills Evolve supports PreparedClaude and PreparedCodex")
-    kwargs = agent.setdefault("kwargs", {})
-    parsed = OPTIONS[agent["import_path"]].model_validate(kwargs)
-    kwargs.update(version=parsed.version, runtime=parsed.runtime.model_dump(mode="json"))
-
-    instruction_file = (
-        "AGENTS.md" if agent["import_path"].endswith("PreparedCodex") else "CLAUDE.md"
+    return _run_evolution(
+        source_trial=source_trial,
+        agent_config_path=agent_config_path,
+        job_name=job_name,
+        output_dir=output_dir,
+        evidence_snapshot_fn=evidence_snapshot,
+        guidance=GUIDANCE,
+        seconds=seconds,
+        image=image,
+        evaluation=evaluation,
+        model=model,
+        base_url=base_url,
+        api_key_name=api_key_name,
+        env_file=env_file,
     )
-    output_dir.mkdir(parents=True)
-    preparation = output_dir / "prepare"
-    preparation.mkdir()
-    secrets = [
-        v for k, v in env.items() if re.search(r"KEY|TOKEN|SECRET|PASSWORD", k) and len(v) >= 8
-    ]
-    evidence_record = evidence_snapshot(source_trial, preparation / "evidence", secrets=secrets)
-    build_evolution_task(preparation / "task", image, seconds, instruction_file=instruction_file)
-    cli_prep = prepare_offline_cli(agent, env)
-
-    with model_gateway(agent, env) as (selected, gateway_mount):
-        config = runtime.evolution_job_config(
-            preparation / "task",
-            preparation / "evidence",
-            selected,
-            job_name,
-            ROOT,
-            seconds,
-            gateway_mount=gateway_mount,
-        )
-        write_identity(preparation / "job.json", config)
-        harbor_bin = Path(sys.executable).with_name("harbor")
-        harbor_cmd = str(harbor_bin) if harbor_bin.is_file() else "harbor"
-        subprocess.run(
-            [harbor_cmd, "run", "-c", str(preparation / "job.json")],
-            cwd=ROOT,
-            env=harbor_subprocess_env(env),
-            check=True,
-        )
-
-    trial, result = _trial_in(job_dir)
-    collection = trial / "environment/research/collection.json"
-    if not collection.is_file() or json.loads(collection.read_text()).get("completed") is not True:
-        raise ValueError("Evolution writers did not stop cleanly; refusing to freeze output")
-    exception = result.get("exception_info")
-    if exception and exception.get("exception_type") != "AgentTimeoutError":
-        raise ValueError(f"Evolution failed with exception: {exception}")
-
-    frozen_dir = output_dir / "frozen-experience"
-    experience = runtime.freeze_experience(trial / "artifacts/app/output/experience", frozen_dir)
-    ExperienceSpec(**experience).verify()
-    write_identity(output_dir / "experience.json", experience)
-
-    r1_agent = deepcopy(json.loads(Path(agent_config_path).read_text(encoding="utf-8")))
-    r1_agent.setdefault("kwargs", {})["experience"] = experience
-    r1_config_path = output_dir / "r1-agent-config.json"
-    write_identity(r1_config_path, r1_agent)
-
-    receipt = {
-        "source_trial": str(source_trial),
-        "evolution_job": str(job_dir),
-        "evolution_trial": str(trial),
-        "image": image,
-        "seconds": seconds,
-        "cli_preparation": cli_prep,
-        "evidence_tree_sha256": evidence_record["tree_sha256"],
-        "evidence_file_count": len(evidence_record["files"]),
-        "experience": experience,
-        "r1_agent_config": str(r1_config_path),
-        "research_exception": exception,
-    }
-    write_identity(output_dir / "evolution-receipt.json", receipt)
-    return receipt
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--source-trial", type=Path, required=True)
-    parser.add_argument("--agent-config", type=Path, required=True)
-    parser.add_argument("--job-name", required=True)
-    parser.add_argument("--output-dir", type=Path, required=True)
-    parser.add_argument("--seconds", type=int, default=DEFAULT_SECONDS)
-    parser.add_argument("--image", default=DEFAULT_IMAGE)
-    add_env_argument(parser)
-    args = parser.parse_args(argv)
-    receipt = run_evolution(
-        source_trial=args.source_trial,
-        agent_config_path=args.agent_config,
-        job_name=args.job_name,
-        output_dir=args.output_dir,
-        seconds=args.seconds,
-        image=args.image,
-        env_file=args.env_file,
+    return run_cli(
+        argv,
+        description=__doc__,
+        evidence_snapshot_fn=evidence_snapshot,
+        guidance=GUIDANCE,
+        default_seconds=DEFAULT_SECONDS,
+        default_image=DEFAULT_IMAGE,
     )
-    print(json.dumps(receipt, indent=2))
-    return 0
+
+
+__all__ = [
+    "DEFAULT_IMAGE",
+    "DEFAULT_SECONDS",
+    "GUIDANCE",
+    "ROOT",
+    "build_evolution_task",
+    "evidence_snapshot",
+    "harbor_subprocess_env",
+    "main",
+    "run_evolution",
+]
 
 
 if __name__ == "__main__":

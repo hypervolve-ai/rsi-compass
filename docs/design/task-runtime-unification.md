@@ -1,7 +1,7 @@
 # Task Runtime Infrastructure Unification Plan
 
 Status: Shared mechanisms and task policies have been split; AgentConfig parsing, Claude preparation, and setup identity recording are implemented across all six asset-backed tasks.
-Posttrain experiment orchestration is now provided by the standalone [campaign layer](ptb-skills-campaign.md), while task entry points remain independent.
+Outer experience evolution across benchmark families is provided by the standalone [Skills Evolve layer](skills-evolve.md) (`evolution/skills_evolve/` and `evolution/families/`), while task entry points remain independent.
 Updated: 2026-12-07. The task capability table below covers six tasks: POST-TRAINING TASK B / TASK N, JEV RSI Task B / Task N, DUALBRAIN HARNESS TASK B, and DUALBRAIN HARNESS TASK N.
 
 This document is grounded in current source code and completed checks, distinguishing existing capabilities, intentionally retained boundaries, and follow-up work.
@@ -24,10 +24,10 @@ flowchart LR
 ```
 
 - Tasks call `infra`, supplying rules through arguments, configs, and callbacks; `infra` never imports any concrete task package.
-- `campaigns` invokes task entry points and `evolution` methods; both tasks and evolution methods use `infra`. Single tasks and loading existing experience packages never depend back on `campaigns` or `evolution`.
+- `evolution/families/` invokes `evolution/skills_evolve/`; both `tasks` and `evolution` use `infra`. Single tasks and loading existing experience packages never depend back on `evolution`, and `evolution/skills_evolve/` never imports `tasks` or `evolution/families/`.
 - Shared modules never hardcode benchmarks, models, GPU types, judge sets, or scoring metrics.
 - Only mechanisms with genuine cross-task reuse value belong in `infra`; task-family host code shared by a Base/Near pair lives under `tasks/<family>_common/` (`post_training_common/`, `jev_rsi_common/`, `proteingym_common/`, `terminus2opt_common/`), keeping `infra` task-agnostic while preventing sibling tasks from importing each other. Container-side `environment/` and `tests/` materials remain task-owned and self-contained; we do not merge heterogeneous graders or audit policies merely to reduce duplicate lines.
-- Normal research and native scoring continue to be orchestrated by Harbor; standalone regrading uses the existing shared runner. `campaigns` handles stage handoffs and state without building a separate research or scoring execution system.
+- Normal research and native scoring continue to be orchestrated by Harbor; standalone regrading uses the existing shared runner. Outer evolution runs invoke Harbor independently via `evolution/families/<family>/evolve.py` without building a separate research or scoring execution system.
 - Removed interfaces do not keep shims, aliases, or automatic conversions; callers, configs, tests, and docs are updated together. Historical jobs, failure records, and source snapshots stay in place without rewriting original evidence.
 
 For related constraints, see [Task Format](../task-format.md) and [PTB Auditing Protocol](../auditing.md). Published task trees are always read-only.

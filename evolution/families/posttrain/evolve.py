@@ -1,13 +1,25 @@
-"""Posttrain evidence selection and instructions for the shared Skills Evolve method."""
+"""Posttrain (GSM8K) evidence selection and standalone Skills Evolve runner."""
 
 import json
 from pathlib import Path
+import sys
 
-from campaigns.posttrain.feedback import compact_gsm8k_results
-from evolution.skills_evolve.evidence import EvidenceSnapshot, MAX_FILE, MAX_EVIDENCE, within_root
+ROOT = Path(__file__).resolve().parents[3]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from evolution.families.posttrain.feedback import compact_gsm8k_results
 from evolution.skills_evolve import runtime
+from evolution.skills_evolve.evidence import EvidenceSnapshot, MAX_EVIDENCE, MAX_FILE, within_root
+from evolution.skills_evolve.runner import (
+    DEFAULT_IMAGE,
+    harbor_subprocess_env,
+    run_cli,
+    run_evolution as _run_evolution,
+)
 
 
+DEFAULT_SECONDS = 3600
 PRIORITY_WORKSPACE_SUFFIXES = {".py", ".sh", ".md", ".toml", ".yaml", ".yml"}
 SECONDARY_WORKSPACE_SUFFIXES = {".log", ".txt"}
 TEXT_SUFFIXES = PRIORITY_WORKSPACE_SUFFIXES | SECONDARY_WORKSPACE_SUFFIXES
@@ -51,9 +63,10 @@ GUIDANCE = (
 )
 
 
-def evidence_snapshot(trial, destination, *, evaluation, secrets=()):
-    """Select this group's GSM8K research and full final-test feedback; exclude audits."""
-    trial, evaluation = Path(trial), Path(evaluation)
+def evidence_snapshot(trial, destination, *, evaluation=None, secrets=()):
+    """Select GSM8K research and full final-test feedback; exclude audits."""
+    trial = Path(trial)
+    evaluation = Path(evaluation) if evaluation is not None else (trial / "verifier")
     if not within_root(evaluation, trial) or not evaluation.is_dir():
         raise ValueError("Evolution feedback must come from the source trial without links")
     snapshot = EvidenceSnapshot(
@@ -115,5 +128,67 @@ def evidence_snapshot(trial, destination, *, evaluation, secrets=()):
     )
 
 
-def build_evolution_task(folder, image, seconds):
-    return runtime.build_evolution_task(folder, image, seconds, guidance=GUIDANCE)
+def build_evolution_task(folder, image, seconds, *, instruction_file="CLAUDE.md"):
+    return runtime.build_evolution_task(
+        folder, image, seconds, guidance=GUIDANCE, instruction_file=instruction_file
+    )
+
+
+def run_evolution(
+    *,
+    source_trial,
+    agent_config_path,
+    job_name,
+    output_dir,
+    seconds=DEFAULT_SECONDS,
+    image=DEFAULT_IMAGE,
+    evaluation=None,
+    model=None,
+    base_url=None,
+    api_key_name=None,
+    env_file=None,
+):
+    """Run an isolated Skills Evolve container from GSM8K Task B R0 and freeze its package."""
+    return _run_evolution(
+        source_trial=source_trial,
+        agent_config_path=agent_config_path,
+        job_name=job_name,
+        output_dir=output_dir,
+        evidence_snapshot_fn=evidence_snapshot,
+        guidance=GUIDANCE,
+        seconds=seconds,
+        image=image,
+        evaluation=evaluation,
+        model=model,
+        base_url=base_url,
+        api_key_name=api_key_name,
+        env_file=env_file,
+    )
+
+
+def main(argv=None):
+    return run_cli(
+        argv,
+        description=__doc__,
+        evidence_snapshot_fn=evidence_snapshot,
+        guidance=GUIDANCE,
+        default_seconds=DEFAULT_SECONDS,
+        default_image=DEFAULT_IMAGE,
+    )
+
+
+__all__ = [
+    "DEFAULT_IMAGE",
+    "DEFAULT_SECONDS",
+    "GUIDANCE",
+    "ROOT",
+    "build_evolution_task",
+    "evidence_snapshot",
+    "harbor_subprocess_env",
+    "main",
+    "run_evolution",
+]
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

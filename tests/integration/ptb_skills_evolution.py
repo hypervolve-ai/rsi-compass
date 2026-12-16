@@ -16,9 +16,9 @@ from evolution.skills_evolve.runtime import (
     build_evolution_task,
     evolution_job_config,
     freeze_experience,
+    trial_in,
 )
 from evolution.skills_evolve.model_relay import model_gateway
-from campaigns.posttrain.campaign import trial_in
 from infra.agent_runtime import write_identity
 
 

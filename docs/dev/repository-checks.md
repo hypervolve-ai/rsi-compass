@@ -56,18 +56,18 @@ uv run --frozen pytest -q tests/test_repository_contracts.py
 
 Covers conventions that are easily broken when moving or renaming files:
 
-- Repository script paths explicitly written in `infra/`, `campaigns/`, `evolution/`, and task-local Python/Shell files still exist (excluding upstream `authoring/`).
+- Repository script paths explicitly written in `infra/`, `evolution/`, and task-local Python/Shell files still exist (excluding upstream `authoring/`).
 - Build directories, Dockerfiles, local bind sources, and explicit `COPY` files for both phases still exist.
 - Local Python/Shell script references directly under `/opt/` and `/tests/` are provided by `COPY` or phase mounts. `HB_TASK_TESTS_DIR` points to the frozen copy of task-local tests, whose copy identity is verified separately by existing adapter tests.
-- All tasks' `run` and any `audit` entry points, plus shared validation CLIs, return `--help` in a subprocess invoked from outside the repository without `PYTHONPATH` or model credentials.
+- All tasks' `run` and any `audit` entry points, all `evolution/families/*/evolve.py` entry points, plus shared validation CLIs, return `--help` in a subprocess invoked from outside the repository without `PYTHONPATH` or model credentials.
 - Negative test cases for renamed `COPY` inputs must be rejected by the check, covering both shell-form and JSON-form `COPY` syntax.
 
 The `COPY` check covers currently used explicit local files and absolute target paths. When introducing new syntax such as directories, wildcards, build args, or `--from`, extend the check accordingly; it neither replaces full Docker parsing and building nor interprets `.dockerignore`. External material mounts verify only declared targets and do not access shared trees in CPU CI.
 These checks do not run CLI research/scoring commands, build images, call models, or use GPUs.
 Real images, mount permissions, service connectivity, and complete scoring are still verified through each task's integration acceptance checks.
 
-`tests/test_standalone_task_runtime.py` additionally validates dry-runs, native runtime configs, and adapter imports for all tasks—plus Claude/Codex loading and cleanup of existing experience packages—in a copy lacking `campaigns/` and `evolution/`.
-`tests/test_ptb_skills_campaign.py` checks campaign config references, budgets, and recovery rejection after orchestration/evolution code changes.
+`tests/test_standalone_task_runtime.py` additionally validates dry-runs, native runtime configs, and adapter imports for all tasks—plus Claude/Codex loading and cleanup of existing experience packages—in a copy lacking `evolution/`.
+`tests/test_skills_evolve.py` and `tests/test_{posttrain,jev,dualbrain,proteingym}_skills_evolve.py` check shared Skills Evolve runner contracts, layering isolation, evidence compaction, and audit exclusion across families.
 These CPU tests do not execute formal research, scoring, or evolution, and do not modify existing `jobs/`.
 
 Real Docker acceptance for the two ProteinGym tasks uses `tests/integration/proteingym_trial.py` after preparing assets with `prepare_assets.py`; its three modes check phase isolation, allowlist egress, and the full scoring pipeline, while `--environment cpu-probe` checks contracts only on hosts without an NVIDIA runtime (and does not constitute GPU scores).

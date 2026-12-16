@@ -16,7 +16,7 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 TASKS = sorted(path.parent for path in (ROOT / "tasks").glob("*/task.toml"))
 REPOSITORY_SCRIPT = re.compile(
-    r"(?<![\w/.-])(?:infra|tasks|campaigns|evolution)/[A-Za-z0-9_./-]+\.(?:py|sh)\b"
+    r"(?<![\w/.-])(?:infra|tasks|evolution)/[A-Za-z0-9_./-]+\.(?:py|sh)\b"
 )
 CONTAINER_SCRIPT = re.compile(r"/(?:opt|tests)/[A-Za-z0-9_.-]+\.(?:py|sh)\b")
 
@@ -72,7 +72,7 @@ def copy_targets(dockerfile):
 
 def test_repository_script_references_exist():
     checked = 0
-    for directory in (ROOT / "infra", ROOT / "tasks", ROOT / "campaigns", ROOT / "evolution"):
+    for directory in (ROOT / "infra", ROOT / "tasks", ROOT / "evolution"):
         for path in directory.rglob("*"):
             if path.suffix not in (".py", ".sh") or "authoring" in path.parts:
                 continue
@@ -141,6 +141,7 @@ def test_container_commands_have_local_files_or_declared_mounts(task, phase):
 ENTRYPOINTS = [
     *(task / "run.py" for task in TASKS),
     *(task / "audit.py" for task in TASKS if (task / "audit.py").is_file()),
+    *sorted((ROOT / "evolution/families").glob("*/evolve.py")),
     ROOT / "infra/validate_tasks.py",
 ]
 

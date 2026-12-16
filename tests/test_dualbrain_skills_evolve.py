@@ -4,14 +4,14 @@ import json
 
 import pytest
 
-from campaigns.dualbrain.evolve import (
+from evolution.families.dualbrain.evolve import (
     DEFAULT_IMAGE,
     ROOT,
     build_evolution_task,
     evidence_snapshot,
     harbor_subprocess_env,
 )
-from campaigns.dualbrain.feedback import compact_dualbrain_b_results
+from evolution.families.dualbrain.feedback import compact_dualbrain_b_results
 
 
 def _make_task_b_trial(tmp_path, *, secret="sk-live-secret-token-12345"):
