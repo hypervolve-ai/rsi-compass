@@ -21,7 +21,7 @@ receipt = snapshot.freeze(feedback={"source": "science"})
 - By default, optional files are capped at 2 MiB and total evidence at 32 MiB; required files may exceed the optional per-file cap but must stay within the total budget.
 - `freeze()` writes the manifest and marks the snapshot read-only. It returns `tree_sha256`, `files`, `omitted`, and caller metadata; caller metadata must not overwrite these identity fields or contain credentials.
 
-The campaign owns the correctness of feedback sources, sample coverage, metrics, and derived content; the shared evolution method does not interpret scoring protocols on its behalf. See [evolve.py](../../campaigns/posttrain/evolve.py) and [feedback.py](../../campaigns/posttrain/feedback.py) for the Posttrain integration.
+The campaign owns the correctness of feedback sources, sample coverage, metrics, and derived content; the shared evolution method does not interpret scoring protocols on its behalf. See [campaigns/posttrain/evolve.py](../../campaigns/posttrain/evolve.py) and [campaigns/posttrain/feedback.py](../../campaigns/posttrain/feedback.py) for the Posttrain integration, and [campaigns/dualbrain/evolve.py](../../campaigns/dualbrain/evolve.py) and [campaigns/dualbrain/feedback.py](../../campaigns/dualbrain/feedback.py) for the Dualbrain Harness integration (which validates complete multi-round Task B hidden scoring, excludes audit reports and Task N materials, runs an isolated CPU evolution job under `jobs/evolution/`, freezes the resulting experience package, and writes a derived R1 agent config).
 
 ## Building, Running, and Freezing
 
@@ -49,8 +49,8 @@ Posttrain command execution, original-budget recovery, failure recording, and ex
 
 ```bash
 uv run --frozen pytest -q tests/test_skills_evolve.py tests/test_ptb_skills_campaign.py \
-  tests/test_gsm8k_evolution_feedback.py tests/test_evolution_model_relay.py \
-  tests/test_standalone_task_runtime.py
+  tests/test_gsm8k_evolution_feedback.py tests/test_dualbrain_skills_evolve.py \
+  tests/test_evolution_model_relay.py tests/test_standalone_task_runtime.py
 uv run --frozen python tests/integration/ptb_skills_evolution.py \
   --output .runs/skills-evolve-probe-unique --image '<digest-pinned-image>'
 ```
