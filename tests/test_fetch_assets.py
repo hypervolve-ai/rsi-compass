@@ -373,21 +373,19 @@ def test_task_dockerfiles_use_public_base_images():
     assert "ARG APT_MIRROR=http://archive.ubuntu.com/ubuntu" in web_df
 
 
-def test_campaign_configs_use_public_ghcr_base_image():
+def test_evolution_defaults_use_public_ghcr_base_image():
+    from evolution.skills_evolve.runner import DEFAULT_IMAGE
+
     private_registry_prefix = "hv-" + "sh2-acr-"
-    campaign_files = sorted((ROOT / "configs/campaigns").rglob("*.json"))
-    assert campaign_files
-    for path in campaign_files:
+    assert private_registry_prefix not in DEFAULT_IMAGE
+    assert DEFAULT_IMAGE.startswith("ghcr.io/hypervolve-ai/hypervolve-bench-base:v1@sha256:")
+    family_scripts = sorted((ROOT / "evolution/families").glob("*/evolve.py"))
+    assert family_scripts
+    for path in (ROOT / "evolution/skills_evolve/runner.py", *family_scripts):
         text = path.read_text(encoding="utf-8")
         assert private_registry_prefix not in text, (
             f"{path.relative_to(ROOT)} still references private ACR"
         )
-        payload = json.loads(text)
-        image = payload.get("evolution", {}).get("image")
-        if image is not None:
-            assert image.startswith("ghcr.io/hypervolve-ai/hypervolve-bench-base:v1@sha256:"), (
-                f"{path.relative_to(ROOT)} evolution.image must pin public GHCR base image digest"
-            )
 
 
 def test_fetch_assets_cli_help_and_print_env_only(tmp_path):

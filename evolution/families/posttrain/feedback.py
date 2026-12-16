@@ -1,4 +1,4 @@
-"""Project GSM8K final results into evidence for the posttrain experiment group."""
+"""Project GSM8K final results into compact evolution feedback."""
 
 from collections import Counter
 import hashlib

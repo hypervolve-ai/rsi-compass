@@ -11,7 +11,7 @@ See the [Design Document](../design/leaderboard.md) for design boundaries and tr
 | `leaderboard/entries/evolution/*.json` | Tier 1 (SI) and Tier 2 (RSI) evolution experiment entries (split per `base_system__method`)                                                                                                                           |
 | `leaderboard/schema.py`                | Pydantic data contracts, finite-number checks, failure/audit gates, and version validation                                                                                                                            |
 | `leaderboard/aggregate.py`             | Loading and cross-validation, coverage statistics, within-family ranking, SI Δ, and RSI `Δ_RSI` / monotonicity                                                                                                        |
-| `leaderboard/ingest.py`                | Importing records from local `jobs/<benchmark>/<job>/<trial>` or `jobs/campaigns/<name>/summary.json`                                                                                                                 |
+| `leaderboard/ingest.py`                | Importing records from local `jobs/<benchmark>/<job>/<trial>` or archived `jobs/campaigns/<name>/summary.json`                                                                                                        |
 | `leaderboard/render.py`                | Generating `leaderboard/README.md`, Overleaf LaTeX table snippets, and `leaderboard/site/data.{json,js}`                                                                                                              |
 | `leaderboard/cli.py`                   | Unified CLI entry point: `validate`, `render`, `ingest`, `serve`                                                                                                                                                      |
 | `leaderboard/site/`                    | Zero-build pure static interactive website (supports GitHub Pages and local preview)                                                                                                                                  |
@@ -49,7 +49,7 @@ uv run python leaderboard/cli.py ingest trial \
   --system-id claude-code__glm-5.3-flash \
   --write
 
-# Ingest R0 and Skills Evolve Near-Transfer (MATH-500) from a completed Posttrain campaign
+# Ingest R0 and Skills Evolve Near-Transfer (MATH-500) from an archived Posttrain campaign summary
 uv run python leaderboard/cli.py ingest campaign \
   --campaign jobs/campaigns/<campaign_name> \
   --system-id claude-code__glm-5.3-flash \

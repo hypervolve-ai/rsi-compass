@@ -148,3 +148,25 @@ def freeze_experience(source, destination):
         path.chmod(0o555 if path.is_dir() or path.stat().st_mode & 0o111 else 0o444)
     destination.chmod(0o555)
     return {"path": str(frozen.path), "tree_sha256": frozen.tree_sha256}
+
+
+def trial_in(job, expected_task=None):
+    """Return the single finished Harbor trial directory and parsed result.json in a job."""
+    trials = sorted(
+        p.parent for p in Path(job).glob("*/config.json") if (p.parent / "result.json").is_file()
+    )
+    if len(trials) != 1:
+        raise ValueError(
+            f"Expected one finished trial in {job}; found {len(trials)}. "
+            "Existing research will not be restarted."
+        )
+    result = json.loads((trials[0] / "result.json").read_text(encoding="utf-8"))
+    if not result.get("finished_at"):
+        raise ValueError(f"Trial is still running: {trials[0]}")
+    config = json.loads((trials[0] / "config.json").read_text(encoding="utf-8"))
+    if (
+        expected_task is not None
+        and Path(config.get("task", {}).get("path", "")).name != expected_task
+    ):
+        raise ValueError("The recorded trial belongs to a different task")
+    return trials[0], result

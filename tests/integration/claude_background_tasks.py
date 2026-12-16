@@ -12,9 +12,8 @@ import threading
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from evolution.skills_evolve.runtime import build_evolution_task, evolution_job_config
+from evolution.skills_evolve.runtime import build_evolution_task, evolution_job_config, trial_in
 from evolution.skills_evolve.model_relay import model_gateway, prepare_offline_cli
-from campaigns.posttrain.campaign import trial_in
 from infra.agent_runtime import CLI_ARTIFACTS, DEFAULT_CACHE, write_identity
 
 

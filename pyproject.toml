@@ -40,5 +40,5 @@ line-length = 100
 "tasks/*/regrade.py" = ["E402"]
 "tasks/*/prepare_assets.py" = ["E402"]
 "tests/integration/*.py" = ["E402"]
-"campaigns/**/*.py" = ["E402"]
+"evolution/families/**/*.py" = ["E402"]
 "leaderboard/*.py" = ["E402"]

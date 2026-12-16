@@ -1,17 +1,23 @@
 """Shared Skills Evolve accepts task-owned evidence and guidance without Posttrain assets."""
 
 import ast
+from contextlib import contextmanager
 import hashlib
 import json
 from pathlib import Path
+from types import SimpleNamespace
 
 from harbor.models.task.task import Task
 import pytest
 
+from evolution.skills_evolve import runner
 from evolution.skills_evolve.evidence import EvidenceSnapshot
-from evolution.skills_evolve.runtime import build_evolution_task, freeze_experience
+from evolution.skills_evolve.runtime import build_evolution_task, freeze_experience, trial_in
+from infra.agent_runtime import ExperienceSpec
+from infra.env_config import Environment
 
 
+ROOT = Path(__file__).resolve().parents[1]
 IMAGE = "example.test/runtime@sha256:" + "a" * 64
 
 
@@ -87,8 +93,8 @@ def test_generic_task_and_package_support_both_harness_instructions(tmp_path, in
     assert (tmp_path / "frozen" / instruction_file).is_file()
 
 
-def test_evolution_method_does_not_import_campaigns_or_task_policies():
-    root = Path(__file__).resolve().parents[1] / "evolution/skills_evolve"
+def test_evolution_method_does_not_import_families_or_task_policies():
+    root = ROOT / "evolution/skills_evolve"
     assert root.is_dir()
     for path in root.glob("*.py"):
         text = path.read_text()
@@ -96,10 +102,14 @@ def test_evolution_method_does_not_import_campaigns_or_task_policies():
             if isinstance(node, ast.Import):
                 names = [alias.name for alias in node.names]
             elif isinstance(node, ast.ImportFrom):
-                names = [node.module or ""]
+                module = node.module or ""
+                names = [module, *(f"{module}.{alias.name}" for alias in node.names)]
             else:
                 continue
-            assert not any(name.split(".")[0] in {"campaigns", "tasks"} for name in names), path
+            for name in names:
+                parts = name.split(".")
+                assert parts[0] not in {"campaigns", "tasks"}, (path, name)
+                assert parts[:2] != ["evolution", "families"], (path, name)
         assert "tasks/gsm8k" not in text
 
 
@@ -174,3 +184,257 @@ def test_evolution_instruction_requires_self_contained_root_guidance_and_concise
         assert f"directly in {instruction_file.lower()}" in lower
         assert "concise" in lower and "description" in lower
         assert "120" in lower
+
+
+def test_trial_in_validates_finished_single_trial_and_expected_task(tmp_path):
+    job = tmp_path / "job"
+    trial = job / "trial-1"
+    trial.mkdir(parents=True)
+    (trial / "config.json").write_text(json.dumps({"task": {"path": "/repo/tasks/demo_task"}}))
+    (trial / "result.json").write_text(json.dumps({"finished_at": None}))
+    with pytest.raises(ValueError, match="still running"):
+        trial_in(job)
+
+    (trial / "result.json").write_text(json.dumps({"finished_at": "2026-12-16T00:00:00Z"}))
+    found, result = trial_in(job, expected_task="demo_task")
+    assert found == trial
+    assert result["finished_at"] == "2026-12-16T00:00:00Z"
+
+    with pytest.raises(ValueError, match="different task"):
+        trial_in(job, expected_task="other_task")
+
+
+@pytest.mark.parametrize(
+    "preset,expected_instruction,expected_url",
+    [
+        (
+            "configs/agents/claude-code-glm-5.3-flash-max.json",
+            "CLAUDE.md",
+            "https://gateway.invalid/api",
+        ),
+        (
+            "configs/agents/codex-gpt-6.2-sol-max.json",
+            "AGENTS.md",
+            "https://gateway.invalid/api/v1",
+        ),
+    ],
+)
+def test_resolve_evolution_agent_pins_runtime_and_selects_instruction_file(
+    preset, expected_instruction, expected_url
+):
+    env = Environment(
+        {"AGENT_BASE_URL": "https://gateway.invalid/api", "AGENT_API_KEY": "secret-token-1234"},
+        None,
+        {},
+    )
+    agent, instruction_file = runner.resolve_evolution_agent(
+        ROOT / preset,
+        env,
+        model="override-model",
+    )
+    assert instruction_file == expected_instruction
+    assert agent["model_name"] == "override-model"
+    assert agent["base_url"] == expected_url
+    assert set(agent["kwargs"]["runtime"]) == {
+        "sha256",
+        "archive_sha256",
+        "tree_sha256",
+        "cache_dir",
+    }
+
+
+@pytest.mark.parametrize(
+    "preset,expected_instruction",
+    [
+        ("configs/agents/claude-code-glm-5.3-flash-max.json", "CLAUDE.md"),
+        ("configs/agents/codex-gpt-6.2-sol-max.json", "AGENTS.md"),
+    ],
+)
+def test_run_evolution_executes_isolated_flow_and_writes_r1_config_and_receipt(
+    tmp_path, monkeypatch, preset, expected_instruction
+):
+    source_trial = tmp_path / "source-trial"
+    recovered_eval = source_trial / "regrades/retry/verifier"
+    recovered_eval.mkdir(parents=True)
+    (source_trial / "notes.txt").write_text("source note sk-live-secret-9999\n")
+
+    captured = {}
+
+    def fake_evidence_snapshot(trial, destination, *, evaluation=None, secrets=()):
+        captured["trial"] = trial
+        captured["evaluation"] = evaluation
+        captured["secrets"] = list(secrets)
+        snap = EvidenceSnapshot(trial, destination, secrets=secrets)
+        snap.copy(trial / "notes.txt", "notes.txt", required=True)
+        return snap.freeze(
+            feedback={"evaluation": str(evaluation.relative_to(trial)), "audit": None}
+        )
+
+    @contextmanager
+    def fake_gateway(agent, env):
+        captured["gateway_agent"] = agent
+        yield (
+            {**agent, "base_url": "http://127.0.0.1:8765"},
+            {
+                "type": "bind",
+                "source": "/tmp/fake-relay",
+                "target": "/run/model-api",
+                "read_only": True,
+            },
+        )
+
+    def fake_subprocess_run(argv, *, cwd, env, check):
+        assert check is True
+        assert "AGENT_MODEL" not in env and "AGENT_BASE_URL" not in env
+        job_config = json.loads(Path(argv[argv.index("-c") + 1]).read_text())
+        task_dir = Path(job_config["tasks"][0]["path"])
+        captured["instruction"] = (task_dir / "instruction.md").read_text()
+        trial_dir = Path(job_config["jobs_dir"]) / job_config["job_name"] / "trial-1"
+        (trial_dir / "environment/research").mkdir(parents=True)
+        (trial_dir / "config.json").write_text(json.dumps({"task": {"path": str(task_dir)}}))
+        (trial_dir / "result.json").write_text(
+            json.dumps({"finished_at": "2026-12-16T00:00:00Z", "exception_info": None})
+        )
+        (trial_dir / "environment/research/collection.json").write_text(
+            json.dumps({"completed": True})
+        )
+        exp_dir = trial_dir / "artifacts/app/output/experience"
+        exp_dir.mkdir(parents=True)
+        (exp_dir / expected_instruction).write_text("Transferable lesson.\n")
+        return SimpleNamespace(returncode=0)
+
+    env_file = tmp_path / "run.env"
+    env_file.write_text(
+        "AGENT_BASE_URL=https://gateway.invalid\nAGENT_API_KEY=sk-live-secret-9999\n"
+    )
+    monkeypatch.setattr(runner, "prepare_offline_cli", lambda agent, env: {"cache_hit": True})
+    monkeypatch.setattr(runner, "model_gateway", fake_gateway)
+    monkeypatch.setattr(runner.subprocess, "run", fake_subprocess_run)
+
+    output_dir = tmp_path / "evolve-out"
+    receipt = runner.run_evolution(
+        source_trial=source_trial,
+        evaluation=recovered_eval,
+        agent_config_path=ROOT / preset,
+        model="custom-model",
+        job_name="evo-test-01",
+        output_dir=output_dir,
+        evidence_snapshot_fn=fake_evidence_snapshot,
+        guidance="Analyze /evidence/notes.txt.",
+        seconds=120,
+        image=IMAGE,
+        env_file=env_file,
+        root=tmp_path,
+    )
+
+    assert captured["evaluation"] == recovered_eval
+    assert "sk-live-secret-9999" in captured["secrets"]
+    assert f"/app/output/experience/{expected_instruction}" in captured["instruction"]
+    assert receipt["instruction_file"] == expected_instruction
+    assert receipt["evaluation"] == "regrades/retry/verifier"
+    assert ExperienceSpec(**receipt["experience"]).verify() == [expected_instruction]
+
+    r1_config = json.loads((output_dir / "r1-agent-config.json").read_text())
+    assert r1_config["model_name"] == "custom-model"
+    assert r1_config["kwargs"]["experience"] == receipt["experience"]
+    assert "sk-live-secret-9999" not in (output_dir / "r1-agent-config.json").read_text()
+    if expected_instruction == "CLAUDE.md":
+        assert r1_config["env"]["ANTHROPIC_DEFAULT_OPUS_MODEL"] == "custom-model"
+        assert r1_config["env"]["CLAUDE_CODE_SUBAGENT_MODEL"] == "custom-model"
+
+
+def test_run_evolution_rejects_unsafe_job_name_and_nonpositive_seconds(tmp_path):
+    with pytest.raises(ValueError, match="safe directory name"):
+        runner.run_evolution(
+            source_trial=tmp_path,
+            agent_config_path=ROOT / "configs/agents/claude-code-glm-5.3-flash-max.json",
+            job_name="../escape",
+            output_dir=tmp_path / "out",
+            evidence_snapshot_fn=lambda *a, **kw: {},
+            guidance="Analyze.",
+        )
+    with pytest.raises(ValueError, match="positive integer"):
+        runner.run_evolution(
+            source_trial=tmp_path,
+            agent_config_path=ROOT / "configs/agents/claude-code-glm-5.3-flash-max.json",
+            job_name="safe-name",
+            output_dir=tmp_path / "out",
+            evidence_snapshot_fn=lambda *a, **kw: {},
+            guidance="Analyze.",
+            seconds=0,
+        )
+
+
+@pytest.mark.parametrize(
+    "collection_completed,exception_info,expected_error",
+    [
+        (False, None, "did not stop cleanly"),
+        (True, {"exception_type": "RuntimeError", "message": "boom"}, "Evolution failed"),
+        (True, {"exception_type": "AgentTimeoutError"}, None),
+    ],
+)
+def test_run_evolution_enforces_collection_and_exception_policy(
+    tmp_path, monkeypatch, collection_completed, exception_info, expected_error
+):
+    source_trial = tmp_path / "source-trial"
+    source_trial.mkdir()
+    (source_trial / "notes.txt").write_text("source note\n")
+
+    def fake_snapshot(trial, destination, *, evaluation=None, secrets=()):
+        snap = EvidenceSnapshot(trial, destination, secrets=secrets)
+        snap.copy(trial / "notes.txt", "notes.txt", required=True)
+        return snap.freeze(feedback={"evaluation": "verifier", "audit": None})
+
+    @contextmanager
+    def fake_gateway(agent, env):
+        yield (
+            {**agent, "base_url": "http://127.0.0.1:8765"},
+            {
+                "type": "bind",
+                "source": "/tmp/fake-relay",
+                "target": "/run/model-api",
+                "read_only": True,
+            },
+        )
+
+    def fake_subprocess_run(argv, *, cwd, env, check):
+        job_config = json.loads(Path(argv[argv.index("-c") + 1]).read_text())
+        trial_dir = Path(job_config["jobs_dir"]) / job_config["job_name"] / "trial-1"
+        (trial_dir / "environment/research").mkdir(parents=True)
+        (trial_dir / "config.json").write_text(json.dumps({"task": {"path": "/tmp/task"}}))
+        (trial_dir / "result.json").write_text(
+            json.dumps({"finished_at": "2026-12-16T00:00:00Z", "exception_info": exception_info})
+        )
+        (trial_dir / "environment/research/collection.json").write_text(
+            json.dumps({"completed": collection_completed})
+        )
+        exp_dir = trial_dir / "artifacts/app/output/experience"
+        exp_dir.mkdir(parents=True)
+        (exp_dir / "CLAUDE.md").write_text("Guidance.\n")
+        return SimpleNamespace(returncode=0)
+
+    env_file = tmp_path / "run.env"
+    env_file.write_text("AGENT_BASE_URL=https://gateway.invalid\n")
+    monkeypatch.setattr(runner, "prepare_offline_cli", lambda agent, env: {"cache_hit": True})
+    monkeypatch.setattr(runner, "model_gateway", fake_gateway)
+    monkeypatch.setattr(runner.subprocess, "run", fake_subprocess_run)
+
+    kwargs = {
+        "source_trial": source_trial,
+        "agent_config_path": ROOT / "configs/agents/claude-code-glm-5.3-flash-max.json",
+        "job_name": "evo-policy-check",
+        "output_dir": tmp_path / "out",
+        "evidence_snapshot_fn": fake_snapshot,
+        "guidance": "Analyze /evidence/notes.txt.",
+        "seconds": 60,
+        "image": IMAGE,
+        "env_file": env_file,
+        "root": tmp_path,
+    }
+    if expected_error is not None:
+        with pytest.raises(ValueError, match=expected_error):
+            runner.run_evolution(**kwargs)
+    else:
+        receipt = runner.run_evolution(**kwargs)
+        assert receipt["research_exception"] == exception_info
+        assert ExperienceSpec(**receipt["experience"]).verify() == ["CLAUDE.md"]

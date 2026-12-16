@@ -26,7 +26,7 @@ flowchart LR
     A --> S["leaderboard/site/ (static web site)"]
 ```
 
-- `leaderboard/` is a standalone top-level package alongside `campaigns/` and `evolution/`; **`tasks/` and `infra/` must not import `leaderboard/`**.
+- `leaderboard/` is a standalone top-level package alongside `evolution/`; **`tasks/` and `infra/` must not import `leaderboard/`**.
 - Single-task execution, scoring, recovery, auditing, and the isolated tests in `tests/test_standalone_task_runtime.py` are unaffected by `leaderboard/`.
 - Task topology, metric scales, baseline anchors, and audit policies are declared centrally in `leaderboard/registry.json` rather than hardcoded in `infra/`.
 

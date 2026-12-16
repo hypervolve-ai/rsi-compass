@@ -6,7 +6,7 @@ import json
 
 import pytest
 
-from campaigns.posttrain.feedback import compact_gsm8k_results
+from evolution.families.posttrain.feedback import compact_gsm8k_results
 
 
 def inspect_log(count=2):

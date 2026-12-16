@@ -17,10 +17,9 @@ Read only the documents required for the current change scope to avoid unnecessa
 - **Single-task edits (`tasks/<task>/`)**: read only that task's `README.md`, `instruction.md`, and
   `task.toml`; consult [Task Format](docs/task-format.md) or [Auditing](docs/auditing.md) when
   changing task contracts or audit logic.
-- **Shared infrastructure, campaigns, or evolution (`infra/`, `campaigns/`, `evolution/`)**: read
-  the matching `docs/design/` and `docs/dev/` pair plus
-  [Environment Configuration](docs/dev/env-configuration.md) as needed; see [README](README.md) for
-  the full task catalog and versions.
+- **Shared infrastructure or evolution (`infra/`, `evolution/`)**: read the matching `docs/design/`
+  and `docs/dev/` pair plus [Environment Configuration](docs/dev/env-configuration.md) as needed;
+  see [README](README.md) for the full task catalog and versions.
 
 ## Scope & Architecture Boundaries
 
@@ -32,11 +31,12 @@ scoring rules live in each task's `task.toml` and `README.md`.
   post-training or single-GPU.
 - Distinguish the research agent's model/harness, the trained model, task services invoked by an
   optimized harness, and verifier/judge models.
-- Enforce one-way layering: `campaigns` calls tasks and `evolution`; tasks and `evolution` use
-  `infra` and never depend back on `campaigns` or `leaderboard`. Single-task execution, scoring,
-  recovery, auditing, and loading existing experience packages must remain independent of
-  `campaigns`, `evolution`, and `leaderboard`. Experience-package format, hashing, and loading live
-  in `infra`; generating packages from evidence lives in `evolution`.
+- Enforce one-way layering: `evolution/families/` calls `evolution/<method>/`; `tasks` and
+  `evolution` use `infra` and never depend back on `leaderboard`; `evolution/<method>/` never
+  depends on `evolution/families/` or `tasks`. Single-task execution, scoring, recovery, auditing,
+  and loading existing experience packages must remain independent of `evolution` and
+  `leaderboard`. Experience-package format, hashing, and loading live in `infra`; generating
+  packages from evidence lives in `evolution`.
 - Treat current source code, config, and verified runs as the source of truth—never design drafts,
   stale memory entries, or historical run logs. Preserve unrelated uncommitted changes.
 - Published external task trees are strictly read-only; never modify, publish, or write caches
@@ -47,12 +47,11 @@ scoring rules live in each task's `task.toml` and `README.md`.
 | Directory                   | Purpose                                                                         |
 | --------------------------- | ------------------------------------------------------------------------------- |
 | `tasks/<task>/`             | Standalone task definition, research environment, verifier, and provenance      |
-| `campaigns/<group>/`        | Experiment-group orchestration, evidence selection, and stage handoffs          |
-| `evolution/<method>/`       | Reusable evolution methods (Skills Evolve in `skills_evolve/`)                  |
+| `evolution/`                | Outer evolution methods (`skills_evolve/`) and family adapters (`families/`)    |
 | `leaderboard/`              | Registry, structured entries, ingest/render CLI, and static web site            |
 | `infra/`                    | Shared validation, evaluation, auditing, and runtime utilities                  |
 | `scripts/`                  | Deterministic repository check and public asset-fetching scripts                |
-| `configs/`                  | Research agent presets (`agents/`) and experiment-group configs (`campaigns/`)  |
+| `configs/`                  | Shared research agent presets (`configs/agents/`)                               |
 | `tests/`                    | Repository-level test suite (distinct from each task's `tests/` verifier)       |
 | `docs/design/`, `docs/dev/` | Reusable architecture/decisions (`design/`) and dev/maintenance guides (`dev/`) |
 | `jobs/`, `.runs/`           | Formal runs (`jobs/`, gitignored) and temporary preflight/debug work (`.runs/`) |
@@ -107,9 +106,9 @@ scoring rules live in each task's `task.toml` and `README.md`.
 
 ## Experiments & Artifacts
 
-- Store formal runs under `jobs/` via each task's launcher with `--job-name` (`jobs/campaigns/` for
-  orchestration, `jobs/evolution/` for evolution); never redirect `jobs_dir` into `.runs/` and
-  never move historical job directories without explicit user request.
+- Store formal runs under `jobs/` via each task's launcher with `--job-name` (`jobs/evolution/`
+  for outer evolution); never redirect `jobs_dir` into `.runs/` and never move historical job
+  directories without explicit user request.
 - Keep regrades, recoveries, and audits inside the job directory with original failures, budgets,
   deadlines, and intervention logs preserved (no silent extensions or overwrites).
 - Stay in scope: doc edits or read-only checks must never start training, restart runs, or alter

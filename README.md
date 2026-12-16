@@ -179,7 +179,7 @@ uv run python tasks/post_training_task_b/run.py \
   go under `.runs/`. Follow each task card's post-run audit instructions (see also
   [auditing guide](docs/auditing.md)) before aggregating results.
 
-## Research Agents & Campaigns
+## Research Agents & Evolution
 
 All ten task launchers share unified Harbor `AgentConfig` resolution (`--agent`, `--agent-config`,
 `--model`, `--base-url`, `--api-key-name`, `--agent-kwarg`). Optional presets in `configs/agents/`
@@ -206,10 +206,12 @@ whereas Dualbrain Harness tasks additionally require a configured slow-brain end
 (`SLOW_BRAIN_MODEL`) and the Jev typed-decision API (and DualBrain-Retrieval uses its fixed grading
 model).
 
-For multi-stage evolution experiments (R<sub>0</sub> → Skills Evolve → R<sub>1</sub>), see the
-[Posttrain campaign guide](docs/dev/ptb-skills-campaign.md) (`campaigns/posttrain/`, presets in
-`configs/campaigns/posttrain/`) and the reusable [Skills Evolve method](docs/dev/skills-evolve.md)
-(`evolution/skills_evolve/`).
+For Tier 1 experience evolution (R<sub>0</sub> → Skills Evolve → R<sub>1</sub>), run each task
+directly with its `run.py` and invoke the matching family runner under
+`evolution/families/<family>/evolve.py` (`posttrain`, `dualbrain`, or `proteingym`) on a completed
+Task B trial to produce a frozen experience package and `r1-agent-config.json`. See the
+[Skills Evolve guide](docs/dev/skills-evolve.md) (`evolution/skills_evolve/` and
+`evolution/families/`).
 
 ## Repository Layout
 
@@ -218,17 +220,16 @@ For multi-stage evolution experiments (R<sub>0</sub> → Skills Evolve → R<sub
 | `tasks/<task>/`              | Standalone task definition (`task.toml`, `instruction.md`, `run.py`, `environment/`, `tests/`, `provenance.json`, plus optional `regrade.py` / `audit.py`) |
 | `tasks/proteingym_common/`   | Shared science task library for ProteinGym Task B / Task N                                                                                                 |
 | `tasks/terminus2opt_common/` | Shared target-harness engine for Terminus2OPT Task B / Task N                                                                                              |
-| `campaigns/posttrain/`       | Multi-run scheduling, evidence selection, and paired R<sub>0</sub>/R<sub>1</sub> reporting                                                                 |
-| `evolution/skills_evolve/`   | Reusable isolated experience-generation method                                                                                                             |
+| `evolution/`                 | Reusable isolated evolution methods (`skills_evolve/`) and per-family evidence adapters (`families/`)                                                      |
 | `leaderboard/`               | Leaderboard registry, validated entries, ingestion/render CLI, and static web UI                                                                           |
 | `infra/`                     | Shared launcher, environment isolation, source snapshots, evaluation/recovery, audit, and agent preparation                                                |
-| `configs/`                   | Research agent presets (`configs/agents/`) and campaign presets (`configs/campaigns/`)                                                                     |
+| `configs/`                   | Shared research agent presets (`configs/agents/`)                                                                                                          |
 | `tests/`                     | Repository CPU contracts and container integration probes                                                                                                  |
 | `docs/`                      | Technical report (`docs/paper/rsi-compass.pdf`), task format, auditing, designs (`docs/design/`), and dev records (`docs/dev/`)                            |
 | `jobs/`, `.runs/`            | Uncommitted formal run artifacts (`jobs/`) and temporary probes/caches (`.runs/`)                                                                          |
 
 Single-task execution, scoring, recovery, auditing, and loading an existing experience package depend
-only on `tasks/` and `infra/`, never on `campaigns/`, `evolution/`, or `leaderboard/`.
+only on `tasks/` and `infra/`, never on `evolution/` or `leaderboard/`.
 
 ## Development
 

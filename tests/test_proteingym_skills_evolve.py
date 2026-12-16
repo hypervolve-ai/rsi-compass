@@ -7,7 +7,7 @@ import sys
 
 import pytest
 
-from campaigns.proteingym.evolve import (
+from evolution.families.proteingym.evolve import (
     DEFAULT_IMAGE,
     DEFAULT_SECONDS,
     ROOT,
@@ -15,7 +15,7 @@ from campaigns.proteingym.evolve import (
     evidence_snapshot,
     harbor_subprocess_env,
 )
-from campaigns.proteingym.feedback import compact_proteingym_b_results
+from evolution.families.proteingym.feedback import compact_proteingym_b_results
 
 
 def _make_task_b_trial(tmp_path, *, secret="sk-live-secret-token-12345"):
@@ -201,7 +201,7 @@ def test_proteingym_evolve_cli_help_works_outside_checkout(tmp_path):
     env = dict(os.environ)
     env.pop("PYTHONPATH", None)
     result = subprocess.run(
-        [sys.executable, "-B", str(ROOT / "campaigns/proteingym/evolve.py"), "--help"],
+        [sys.executable, "-B", str(ROOT / "evolution/families/proteingym/evolve.py"), "--help"],
         cwd=tmp_path,
         env=env,
         capture_output=True,
@@ -210,4 +210,5 @@ def test_proteingym_evolve_cli_help_works_outside_checkout(tmp_path):
     )
     assert result.returncode == 0, f"{result.stdout}\n{result.stderr}"
     assert "--source-trial" in result.stdout
+    assert "--evaluation" in result.stdout
     assert "--output-dir" in result.stdout
