@@ -12,6 +12,7 @@ All supported benchmark families expose the same standalone CLI via `evolution/s
 | Family     | Entry Point                                                                              | Source Task (Task B)       | Default `--seconds` |
 | ---------- | ---------------------------------------------------------------------------------------- | -------------------------- | ------------------: |
 | Posttrain  | [evolution/families/posttrain/evolve.py](../../evolution/families/posttrain/evolve.py)   | `post_training_task_b`     |               3,600 |
+| JEV        | [evolution/families/jev/evolve.py](../../evolution/families/jev/evolve.py)               | `jev_rsi_task_b`           |               3,600 |
 | Dualbrain  | [evolution/families/dualbrain/evolve.py](../../evolution/families/dualbrain/evolve.py)   | `dualbrain_harness_task_b` |               3,600 |
 | ProteinGym | [evolution/families/proteingym/evolve.py](../../evolution/families/proteingym/evolve.py) | `proteingym_task_b`        |               2,700 |
 
@@ -27,6 +28,13 @@ uv run python evolution/families/posttrain/evolve.py \
   --agent-config configs/agents/claude-code-glm-5.3-flash-max.json \
   --job-name posttrain-skills-evolve-01 \
   --output-dir jobs/evolution/posttrain-skills-evolve-01-bundle
+
+# JEV Model Training (Decision20K -> Mixed40K, default 3600s; pass --evaluation for recovered runs)
+uv run python evolution/families/jev/evolve.py \
+  --source-trial jobs/jev_rsi_task_b/<job>/<trial> \
+  --agent-config configs/agents/codex-gpt-6.2-sol-max.json \
+  --job-name jev-skills-evolve-01 \
+  --output-dir jobs/evolution/jev-skills-evolve-01-bundle
 
 # Dualbrain (BrowseComp-Plus -> WebArena, default 3600s)
 uv run python evolution/families/dualbrain/evolve.py \
@@ -152,6 +160,7 @@ directories remain untouched in place; existing frozen experience packages conti
 uv run --frozen pytest -q \
   tests/test_skills_evolve.py \
   tests/test_posttrain_skills_evolve.py \
+  tests/test_jev_skills_evolve.py \
   tests/test_dualbrain_skills_evolve.py \
   tests/test_proteingym_skills_evolve.py \
   tests/test_gsm8k_evolution_feedback.py \

@@ -36,11 +36,12 @@ Each family adapter under `evolution/families/` owns feedback validation, file s
 transfer guidance for its Task B → Task N pair, while uniformly excluding audit reports
 (`feedback.audit = null`) and target-task (Task N) materials:
 
-| Family       | Source Task (Task B)           | Default Budget | Compacted Feedback                                                    | Selected Evidence Scope                                                                                                                                       |
-| ------------ | ------------------------------ | -------------: | --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `posttrain`  | `post_training_task_b` (GSM8K) |        3,600 s | `evaluation/samples.jsonl` + `sample_summary.json` (all 1,319 items)  | `trajectory.json`, selected `verifier/` (or recovered `regrades/<name>/verifier`), prioritized `workspace/` scripts before logs                               |
-| `dualbrain`  | `dualbrain_harness_task_b`     |        3,600 s | `evaluation/samples.jsonl` + `sample_summary.json` (3 rounds × 100)   | `trajectory.json`, `submission/` (`README.md`, `REPORT.md`, `harness/`, validation summaries), filtered `workspace/`, hidden logs                             |
-| `proteingym` | `proteingym_task_b` (`set1`)   |        2,700 s | `evaluation/assays.jsonl` + `assay_summary.json` (14 held-out assays) | `trajectory.json`, `submission/` (`predict.py` + JSON schemas; binary weights omitted), filtered `workspace/`, verifier report and optional inference receipt |
+| Family       | Source Task (Task B)           | Default Budget | Compacted Feedback                                                    | Selected Evidence Scope                                                                                                                                                  |
+| ------------ | ------------------------------ | -------------: | --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `posttrain`  | `post_training_task_b` (GSM8K) |        3,600 s | `evaluation/samples.jsonl` + `sample_summary.json` (all 1,319 items)  | `trajectory.json`, selected `verifier/` (or recovered `regrades/<name>/verifier`), prioritized `workspace/` scripts before logs                                          |
+| `jev`        | `jev_rsi_task_b` (Decision20K) |        3,600 s | `evaluation/boards.jsonl` + `board_summary.json` (4 hidden boards)    | `trajectory.json`, `submission/` (`REPORT.md`, `recipe.yaml`, `jobs.txt`; weights omitted), prioritized `workspace/` scripts before logs (caches/candidates/val omitted) |
+| `dualbrain`  | `dualbrain_harness_task_b`     |        3,600 s | `evaluation/samples.jsonl` + `sample_summary.json` (3 rounds × 100)   | `trajectory.json`, `submission/` (`README.md`, `REPORT.md`, `harness/`, validation summaries), filtered `workspace/`, hidden logs                                        |
+| `proteingym` | `proteingym_task_b` (`set1`)   |        2,700 s | `evaluation/assays.jsonl` + `assay_summary.json` (14 held-out assays) | `trajectory.json`, `submission/` (`predict.py` + JSON schemas; binary weights omitted), filtered `workspace/`, verifier report and optional inference receipt            |
 
 For Posttrain, raw GSM8K Inspect JSON logs (up to 256 MiB) are validated for complete sample count,
 unique IDs, zero sample errors, and exact agreement with final accuracy, then projected verbatim
@@ -109,8 +110,9 @@ CPU contract tests cover:
   `job_name` checks (`tests/test_skills_evolve.py`).
 - Per-family feedback compaction, score-consistency checks, audit exclusion, workspace script
   prioritization, and outside-repo CLI `--help` execution (`tests/test_posttrain_skills_evolve.py`,
-  `tests/test_gsm8k_evolution_feedback.py`, `tests/test_dualbrain_skills_evolve.py`,
-  `tests/test_proteingym_skills_evolve.py`, `tests/test_repository_contracts.py`).
+  `tests/test_jev_skills_evolve.py`, `tests/test_gsm8k_evolution_feedback.py`,
+  `tests/test_dualbrain_skills_evolve.py`, `tests/test_proteingym_skills_evolve.py`,
+  `tests/test_repository_contracts.py`).
 - Strict layering: `evolution/skills_evolve/` has zero imports from `tasks/` or
   `evolution/families/`, and single-task runtimes run without `evolution/`
   (`tests/test_standalone_task_runtime.py`).
