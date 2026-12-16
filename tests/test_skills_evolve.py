@@ -101,3 +101,60 @@ def test_evolution_method_does_not_import_campaigns_or_task_policies():
                 continue
             assert not any(name.split(".")[0] in {"campaigns", "tasks"} for name in names), path
         assert "tasks/gsm8k" not in text
+
+
+def test_freeze_experience_ignores_python_bytecode_and_still_rejects_binaries_and_links(tmp_path):
+    source = tmp_path / "experience"
+    skill = source / "skills/probe"
+    pycache = skill / "__pycache__"
+    pycache.mkdir(parents=True)
+    (source / "CLAUDE.md").write_text("Always probe the scorer first.\n")
+    (skill / "SKILL.md").write_text("---\nname: probe\ndescription: Probe scorer.\n---\n")
+    (skill / "probe.py").write_text("print('ok')\n")
+    # Simulate python3 -m py_compile bytecode created when the evolution agent verifies scripts.
+    (pycache / "probe.cpython-312.pyc").write_bytes(b"\xcb\x0d\x0d\x0a\x00\x00\x00\x00")
+
+    frozen = tmp_path / "frozen"
+    record = freeze_experience(source, frozen)
+    assert record["tree_sha256"]
+    assert (frozen / "skills/probe/probe.py").is_file()
+    assert not (frozen / "skills/probe/__pycache__").exists()
+
+    # Non-bytecode binary files must still be rejected cleanly without leaving partial output.
+    bad_bin = tmp_path / "bad_bin"
+    (bad_bin / "skills/probe").mkdir(parents=True)
+    (bad_bin / "CLAUDE.md").write_text("Guidance\n")
+    (bad_bin / "skills/probe/weights.bin").write_bytes(b"\xff\xfe\x00\x01")
+    bad_bin_dest = tmp_path / "frozen_bad_bin"
+    with pytest.raises(UnicodeDecodeError):
+        freeze_experience(bad_bin, bad_bin_dest)
+    assert not bad_bin_dest.exists()
+
+    # Symlinks named __pycache__ must never bypass link rejection.
+    bad_link = tmp_path / "bad_link"
+    (bad_link / "skills/probe").mkdir(parents=True)
+    (bad_link / "CLAUDE.md").write_text("Guidance\n")
+    (bad_link / "skills/probe/__pycache__").symlink_to(tmp_path)
+    bad_link_dest = tmp_path / "frozen_bad_link"
+    with pytest.raises(ValueError, match="link"):
+        freeze_experience(bad_link, bad_link_dest)
+    assert not bad_link_dest.exists()
+
+
+def test_evolution_container_disables_bytecode_and_collector_prunes_pycache(tmp_path):
+    from evolution.skills_evolve import finish_research
+
+    task_dir = tmp_path / "task"
+    build_evolution_task(task_dir, IMAGE, 60, guidance="Analyze /evidence.")
+    dockerfile = (task_dir / "environment/Dockerfile").read_text()
+    assert "PYTHONDONTWRITEBYTECODE=1" in dockerfile
+
+    exp = tmp_path / "experience"
+    (exp / "skills/demo/__pycache__").mkdir(parents=True)
+    (exp / "CLAUDE.md").write_text("Guidance\n")
+    (exp / "skills/demo/tool.py").write_text("print(1)\n")
+    (exp / "skills/demo/__pycache__/tool.cpython-312.pyc").write_bytes(b"\xcb\x0d\x0d\x0a")
+    pruned = finish_research.prune_bytecode(exp)
+    assert pruned["removed_dirs"] == ["skills/demo/__pycache__"]
+    assert not (exp / "skills/demo/__pycache__").exists()
+    assert (exp / "skills/demo/tool.py").is_file()

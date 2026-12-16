@@ -25,7 +25,8 @@ def build_evolution_task(folder, image, seconds, *, guidance, instruction_file="
     (folder / "environment/Dockerfile").write_text(
         f"FROM {image}\nUSER root\n"
         "RUN mkdir -p /app/work /app/output && chmod 777 /app/work /app/output\n"
-        'ENV NVIDIA_VISIBLE_DEVICES=void CUDA_VISIBLE_DEVICES="" NO_PROXY=localhost,127.0.0.1 no_proxy=localhost,127.0.0.1\n'
+        'ENV NVIDIA_VISIBLE_DEVICES=void CUDA_VISIBLE_DEVICES="" '
+        "PYTHONDONTWRITEBYTECODE=1 NO_PROXY=localhost,127.0.0.1 no_proxy=localhost,127.0.0.1\n"
         "COPY model_proxy.py /opt/model_proxy.py\n"
         "COPY finish_research.py /opt/finish_research.py\n"
         'WORKDIR /app/work\nHEALTHCHECK NONE\nENTRYPOINT ["python3", "/opt/model_proxy.py"]\n'
@@ -102,20 +103,42 @@ def evolution_job_config(task, evidence, agent, job_name, root, seconds, gateway
     return config
 
 
+BYTECODE_SUFFIXES = frozenset({".pyc", ".pyo"})
+
+
+def _ignore_bytecode(directory, names):
+    root = Path(directory)
+    ignored = set()
+    for name in names:
+        path = root / name
+        if path.is_symlink():
+            continue
+        if (name == "__pycache__" and path.is_dir()) or (
+            path.is_file() and path.suffix.lower() in BYTECODE_SUFFIXES
+        ):
+            ignored.add(name)
+    return ignored
+
+
 def freeze_experience(source, destination):
     source, destination = Path(source), Path(destination)
     if source.is_symlink() or not source.is_dir():
         raise ValueError("Evolution did not produce an experience directory")
-    files = [p for p in source.rglob("*") if p.is_file()]
-    if len(files) > 200 or sum(p.stat().st_size for p in files) > MAX_EVIDENCE:
-        raise ValueError("Experience output exceeds the package size limit")
-    spec = ExperienceSpec(path=source, tree_sha256=tree_digest(source))
-    spec.verify()
-    for path in files:
-        path.read_text()  # Weight and other binary artifacts are not experience.
-    shutil.copytree(source, destination, symlinks=True)
-    frozen = ExperienceSpec(path=destination.resolve(), tree_sha256=spec.tree_sha256)
-    frozen.verify()
+    for path in sorted(source.rglob("*"), key=lambda item: str(item.relative_to(source))):
+        if path.is_symlink():
+            raise ValueError(f"Snapshot may not contain links: {path.relative_to(source)}")
+    shutil.copytree(source, destination, symlinks=True, ignore=_ignore_bytecode)
+    try:
+        files = [p for p in destination.rglob("*") if p.is_file()]
+        if len(files) > 200 or sum(p.stat().st_size for p in files) > MAX_EVIDENCE:
+            raise ValueError("Experience output exceeds the package size limit")
+        frozen = ExperienceSpec(path=destination.resolve(), tree_sha256=tree_digest(destination))
+        frozen.verify()
+        for path in files:
+            path.read_text()  # Weight and other binary artifacts are not experience.
+    except BaseException:
+        shutil.rmtree(destination, ignore_errors=True)
+        raise
     for path in destination.rglob("*"):
         path.chmod(0o555 if path.is_dir() or path.stat().st_mode & 0o111 else 0o444)
     destination.chmod(0o555)

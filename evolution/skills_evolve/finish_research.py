@@ -7,8 +7,41 @@ or in a shared service container.
 import json
 import os
 from pathlib import Path
+import shutil
 import signal
 import time
+
+BYTECODE_SUFFIXES = frozenset({".pyc", ".pyo"})
+
+
+def prune_bytecode(root):
+    """Remove Python bytecode caches generated while verifying skill scripts, without following
+    links."""
+    summary = {"removed_dirs": [], "removed_files": []}
+    if not root.is_dir() or root.is_symlink():
+        return summary
+
+    def scan(directory):
+        try:
+            entries = sorted(os.scandir(directory), key=lambda entry: entry.name)
+        except OSError:
+            return
+        for entry in entries:
+            if entry.is_symlink():
+                continue
+            path = Path(entry.path)
+            if entry.is_dir(follow_symlinks=False):
+                if entry.name == "__pycache__":
+                    shutil.rmtree(path)
+                    summary["removed_dirs"].append(str(path.relative_to(root)))
+                else:
+                    scan(path)
+            elif path.suffix.lower() in BYTECODE_SUFFIXES:
+                path.unlink()
+                summary["removed_files"].append(str(path.relative_to(root)))
+
+    scan(root)
+    return summary
 
 
 def ancestor_pids(pid, proc=Path("/proc")):
@@ -57,11 +90,13 @@ def main():
         if time.monotonic() >= deadline:
             raise RuntimeError("Background processes did not stop; experience cannot be frozen")
         time.sleep(0.05)
+    pruned = prune_bytecode(Path("/app/output/experience"))
     # Keep the receipt in the collected output, outside the frozen experience package.
     (Path("/app/output") / "skills-evolve-collection.json").write_text(
         json.dumps(
             {
                 "stopped_processes": targets,
+                "pruned_bytecode": pruned,
             },
             indent=2,
         )
