@@ -6,9 +6,9 @@ import json
 from pathlib import Path
 
 import pytest
+import yaml
 from harbor.models.job.config import JobConfig
 from harbor.models.task.task import Task
-from tasks.post_training_task_n.configuration import compose
 from tasks.post_training_task_n.run import build_config, validate_output_path
 
 TASK = Path(__file__).resolve().parents[1] / "tasks/post_training_task_n"
@@ -47,8 +47,10 @@ def test_fixed_research_and_scoring_budgets_are_independent_of_agent(agent):
 
 
 def test_math_task_mounts_its_own_sources_and_keeps_audits_out_of_research():
-    for phase in ("research", "test"):
-        mounts = compose(TASK, phase)["services"]["main"]["volumes"]
+    for phase, directory in (("research", "environment"), ("test", "tests")):
+        mounts = yaml.safe_load((TASK / directory / "docker-compose.yaml").read_text())["services"][
+            "main"
+        ]["volumes"]
         assert all(
             v["read_only"] == (phase == "test" or not v["target"].startswith("/app/"))
             for v in mounts

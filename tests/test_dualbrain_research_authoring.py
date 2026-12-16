@@ -1,13 +1,13 @@
-"""Source-lock and rendering contracts; synthetic data only, no model calls."""
+"""Source-lock and published task contracts for Dualbrain Task B; synthetic data only."""
 
 import json
 from pathlib import Path
 import shutil
 
+from harbor.models.task.task import Task
 import pytest
 
 from infra.validate_tasks import validate
-from tasks.dualbrain_harness_task_b import manage
 
 ROOT = Path(__file__).resolve().parents[1]
 TASK = ROOT / "tasks/dualbrain_harness_task_b"
@@ -39,33 +39,22 @@ def test_task_materials_lock_complete_external_subtrees_without_copying_question
             assert source.get("snapshot", True)
     assert not (TASK / "evaluate/hidden/test_100.jsonl").exists()
     assert not (TASK / "assets/infer/tasks/validation_100.jsonl").exists()
-    spec = manage.TASK_SPEC
-    assert spec["data_contract"] == {
-        "public": 100,
-        "hidden": 100,
-        "smoke": 3,
-        "disjoint": True,
-        "corpus_documents": 100195,
-    }
-    assert spec["slow_brain"] == "glm-5.3-flash"
-    assert spec["research_seconds"] == 14400
-    assert spec["evaluation_seconds"] == 21600
-    assert spec["scoring_rounds"] == 3
-    assert spec["reward_divisor"] == 2.0
-    assert "cluster" not in spec and "provider" not in spec
+    task = Task(TASK)
+    meta = task.config.metadata
+    assert meta["slow_brain_model"] == "glm-5.3-flash"
+    assert task.config.agent.timeout_sec == 14400
+    assert task.config.verifier.timeout_sec == 21600
+    assert meta["scoring_rounds"] == 3
+    assert meta["reward_divisor"] == 2.0
+    assert meta["num_samples"] == 100
+    assert meta["public_validation_samples"] == 100
+    assert meta["corpus_documents"] == 100195
+    assert "cluster" not in meta and "provider" not in meta
 
 
-def test_render_preserves_original_instruction_and_task_boundaries():
-    text = manage.instruction()
-    original = (TASK / "authoring/instruction.template.md").read_text()
-    for key, value in {
-        "home": "/app/work",
-        "out": "/app/output",
-        "task_tree": "/opt/task-tree",
-        "num_hours": "4",
-    }.items():
-        original = original.replace("{{" + key + "}}", value)
-    assert text.startswith(original)
+def test_published_instruction_preserves_task_boundaries():
+    text = Task(TASK).instruction
+    assert text == (TASK / "instruction.md").read_text()
     assert "{{" not in text
     assert "glm-5.3-flash" in text and "100,195" in text
     assert "claude-real-sonnet-5" in text and "900-second" in text
@@ -74,13 +63,9 @@ def test_render_preserves_original_instruction_and_task_boundaries():
     assert "may search only `$CORPUS`" in text
 
 
-def test_generated_check_is_readonly_and_rejects_adapter_or_template_drift(tmp_path, monkeypatch):
+def test_validation_is_readonly_and_rejects_locked_file_drift(tmp_path):
     task = tmp_path / "task"
     shutil.copytree(TASK, task, ignore=shutil.ignore_patterns("__pycache__"))
-    monkeypatch.setattr(manage, "ROOT", task)
-    monkeypatch.setattr(
-        manage, "verify_sources", lambda *a: pytest.fail("Local check read external inputs")
-    )
 
     def state():
         return {
@@ -90,81 +75,15 @@ def test_generated_check_is_readonly_and_rejects_adapter_or_template_drift(tmp_p
         }
 
     before = state()
-    manage.main(["generate", "--check"])
+    validate(task)
     assert state() == before
-    adapter = task / "tests/grade.py"
-    adapter.write_text(adapter.read_text() + "\n# unreviewed\n")
-    before = state()
-    with pytest.raises(ValueError, match="adapter drift"):
-        manage.main(["generate", "--check"])
-    assert state() == before
-    template = task / "authoring/instruction.template.md"
-    template.write_text(template.read_text() + "\nunreviewed instruction\n")
-    with pytest.raises(ValueError, match="Generated file is stale"):
-        manage.main(["generate", "--check"])
 
-
-@pytest.fixture
-def split_tree(tmp_path):
-    public = tmp_path / "assets/infer/tasks"
-    hidden = tmp_path / "evaluate/hidden"
-    corpus = tmp_path / "assets/infer/corpus/bm25"
-    for directory in (public, hidden, corpus):
-        directory.mkdir(parents=True)
-
-    def row(i):
-        return {
-            "query_id": str(i),
-            "query": "synthetic",
-            "answer": "fixture",
-            "evidence": [],
-            "gold": [],
-        }
-
-    (public / "validation_100.jsonl").write_text("\n".join(json.dumps(row(i)) for i in range(100)))
-    (hidden / "test_100.jsonl").write_text("\n".join(json.dumps(row(i)) for i in range(100, 200)))
-    (public / "smoke_3.json").write_text(json.dumps({"query_ids": ["0", "1", "2"]}))
-    (corpus / "docids.json").write_text(json.dumps([str(i) for i in range(100195)]))
-    return tmp_path
-
-
-def test_export_split_validation_rejects_hidden_overlap_and_smoke_extras(split_tree):
-    assert manage.validate_splits(split_tree)["disjoint"]
-    hidden = split_tree / "evaluate/hidden/test_100.jsonl"
-    original = hidden.read_text()
-    records = [json.loads(line) for line in original.splitlines()]
-    records[0]["query_id"] = "0"
-    hidden.write_text("\n".join(json.dumps(row) for row in records))
-    with pytest.raises(ValueError, match="split changed"):
-        manage.validate_splits(split_tree)
-    hidden.write_text(original)
-    (split_tree / "assets/infer/tasks/smoke_3.json").write_text(
-        json.dumps({"query_ids": ["0", "1", "199"]})
-    )
-    with pytest.raises(ValueError, match="split changed"):
-        manage.validate_splits(split_tree)
-
-
-def test_manage_check_verifies_split_disjointness(split_tree, monkeypatch):
-    from tasks.dualbrain_harness_task_b import environment
-
-    called = {}
-    monkeypatch.setattr(manage, "generate", lambda check=False: called.setdefault("gen", check))
-    monkeypatch.setattr(
-        manage,
-        "verify_sources",
-        lambda root: {
-            "public_tasks": split_tree / "assets/infer/tasks",
-            "scorer": split_tree / "evaluate",
-        },
-    )
-    monkeypatch.setattr(environment, "verify_runtime", lambda root: called.setdefault("rt", root))
-    manage.main(["check"])
-    assert called == {"gen": True, "rt": manage.ROOT}
-
-    hidden = split_tree / "evaluate/hidden/test_100.jsonl"
-    records = [json.loads(line) for line in hidden.read_text().splitlines()]
-    records[0]["query_id"] = "0"
-    hidden.write_text("\n".join(json.dumps(row) for row in records))
-    with pytest.raises(ValueError, match="split changed"):
-        manage.main(["check"])
+    for locked in ("instruction.md", "task.toml", "source-manifests/scorer.json"):
+        copy = tmp_path / locked.replace("/", "_")
+        shutil.copytree(TASK, copy, ignore=shutil.ignore_patterns("__pycache__"))
+        target = copy / locked
+        changed = target.read_bytes() + b"\n"
+        target.write_bytes(changed)
+        with pytest.raises(ValueError, match="Upstream asset changed"):
+            validate(copy)
+        assert target.read_bytes() == changed

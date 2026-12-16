@@ -19,7 +19,8 @@ from harbor.models.task.task import Task
 from harbor.models.trial.paths import TrialPaths
 
 from infra.task_sources import inventory
-from tasks.dualbrain_harness_task_n import audit, environment, manage, run
+from infra.validate_tasks import validate
+from tasks.dualbrain_harness_task_n import audit, environment, run
 from tasks.dualbrain_harness_task_n.environment import CUAEnvironment
 from tasks.dualbrain_harness_task_n.tests import grade
 
@@ -46,7 +47,8 @@ def test_selected_source_model_budgets_and_agent_are_independent():
     assert task.config.environment.gpus == 0
     assert task.config.verifier.environment.gpus == 0
     assert task.config.verifier.environment_mode == "separate"
-    text = manage.instruction()
+    text = task.instruction
+    assert text == (TASK / "instruction.md").read_text()
     assert "{{" not in text and "glm-5.3-flash" in text and "claude-opus-5-5" not in text
     assert "1200-second" in text and "$4 / million" in text
     assert task.config.metadata["aggregation"] == "gate"
@@ -108,13 +110,9 @@ def test_local_cli_mount_is_scoped_to_research_config(tmp_path, capsys):
     assert "mounts" not in config["verifier"]
 
 
-def test_generate_check_is_readonly_and_detects_stale_template(tmp_path, monkeypatch):
+def test_validation_is_readonly_and_detects_published_file_drift(tmp_path):
     task = tmp_path / "task"
     shutil.copytree(TASK, task, ignore=shutil.ignore_patterns("__pycache__"))
-    monkeypatch.setattr(manage, "ROOT", task)
-    monkeypatch.setattr(
-        manage, "verify_sources", lambda *a: pytest.fail("Local check read external data")
-    )
 
     def state():
         return {
@@ -124,18 +122,13 @@ def test_generate_check_is_readonly_and_detects_stale_template(tmp_path, monkeyp
         }
 
     before = state()
-    manage.main(["generate", "--check"])
+    validate(task)
     assert state() == before
-    (task / "instruction.md").write_text("stale")
+    (task / "instruction.md").write_text("stale\n")
     before = state()
-    with pytest.raises(ValueError, match="stale"):
-        manage.main(["generate", "--check"])
+    with pytest.raises(ValueError, match="Upstream asset changed"):
+        validate(task)
     assert state() == before
-    (task / "instruction.md").write_text(manage.instruction())
-    with (task / "authoring/instruction.template.md").open("a") as f:
-        f.write("\nunreviewed change")
-    with pytest.raises(ValueError, match="stale"):
-        manage.main(["generate", "--check"])
 
 
 @pytest.mark.parametrize("slow_model", ["glm-5.3-flash", "selected-slow"])

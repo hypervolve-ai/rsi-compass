@@ -18,7 +18,7 @@ Proxy values exist only in the subprocess environment; the shared forwarding hel
 
 ## PTB Implementation Ownership
 
-GSM8K and MATH-500 each maintain their own `configuration.py`, `environment.py`, `instructions.py`, `manage.py`, `regrade.py`, `run.py`, and `audit.py`, declaring budgets and environments in their own modules just like other tasks. `infra/ptb/` has been removed, and configs and presets reference class paths inside each task directly. The two tasks do not import each other. Historical job configs and provenance snapshots remain untouched in place, with no forwarding or automatic translation for old class paths. Output locations, generated materials, scoring, and audit protocols remain unchanged.
+GSM8K and MATH-500 each maintain their own `environment.py`, `regrade.py`, `run.py`, and `audit.py` (with shared host helpers under `tasks/post_training_common/`), declaring budgets and environments directly in `task.toml` and their own modules just like other tasks. `infra/ptb/` has been removed, and configs and presets reference class paths inside each task directly. The two tasks do not import each other. Historical job configs and provenance snapshots remain untouched in place, with no forwarding or automatic translation for old class paths. Output locations, locked task definitions, scoring, and audit protocols remain unchanged.
 
 ## Shared Audit and Recovery Boundaries
 

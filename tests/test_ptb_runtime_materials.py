@@ -22,7 +22,7 @@ TASKS = ("post_training_task_b", "post_training_task_n")
 
 
 @pytest.mark.parametrize("task", TASKS)
-def test_generated_shared_inputs_match_both_phase_mounts(task):
+def test_declared_shared_inputs_match_both_phase_mounts(task):
     root = ROOT / "tasks" / task
     inputs = Task(root).config.metadata["shared_inputs"]
     assert set(inputs) == {"models", "datasets"}
@@ -41,18 +41,21 @@ def test_generated_shared_inputs_match_both_phase_mounts(task):
 
 
 @pytest.mark.parametrize("task", TASKS)
-def test_generation_rejects_different_shared_input_targets_between_phases(task, tmp_path):
-    root = tmp_path / task
-    shutil.copytree(ROOT / "tasks" / task, root, ignore=shutil.ignore_patterns("__pycache__"))
-    path = root / "authoring/task-spec.json"
-    data = json.loads(path.read_text())
-    read = next(read for read in data["stages"]["test"]["reads"] if read["root"] == "models")
-    read["target"] = "/different/model/path"
-    path.write_text(json.dumps(data))
-    configuration = importlib.import_module(f"tasks.{task}.configuration")
-    manage = importlib.import_module(f"tasks.{task}.manage")
-    with pytest.raises(ValueError, match="same target"):
-        configuration.task_toml(root, **manage.TASK_OPTIONS)
+@pytest.mark.parametrize(
+    "compose_file", ["environment/docker-compose.yaml", "tests/docker-compose.yaml"]
+)
+def test_ptb_validation_detects_compose_drift(task, compose_file, tmp_path):
+    from infra.validate_tasks import validate
+
+    target = tmp_path / task
+    shutil.copytree(ROOT / "tasks" / task, target, ignore=shutil.ignore_patterns("__pycache__"))
+    validate(target)
+    path = target / compose_file
+    changed = path.read_bytes() + b"\n"
+    path.write_bytes(changed)
+    with pytest.raises(ValueError, match="Upstream asset changed"):
+        validate(target)
+    assert path.read_bytes() == changed
 
 
 @pytest.fixture(params=TASKS)

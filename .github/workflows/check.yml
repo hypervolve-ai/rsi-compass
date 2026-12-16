@@ -42,11 +42,6 @@ jobs:
         run: uv run --frozen pre-commit run --all-files --show-diff-on-failure
       - name: Validate task definitions and provenance
         run: uv run --frozen python infra/validate_tasks.py
-      - name: Check generated task files
-        run: |
-          for task in tasks/*/manage.py; do
-            uv run --frozen python "$task" generate --check
-          done
       - name: Run CPU and repository contract tests
         run: uv run --frozen pytest -q
       - name: Check all tracked Shell scripts

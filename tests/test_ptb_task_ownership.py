@@ -48,7 +48,7 @@ def test_host_modules_import_without_the_other_task(task):
 import importlib
 import sys
 task = sys.argv[1]
-for name in ('audit', 'configuration', 'environment', 'instructions', 'manage', 'regrade', 'run'):
+for name in ('audit', 'environment', 'regrade', 'run'):
     importlib.import_module(f'tasks.{task}.{name}')
 other = 'post_training_task_n' if task == 'post_training_task_b' else 'post_training_task_b'
 assert not any(name == f'tasks.{other}' or name.startswith(f'tasks.{other}.') for name in sys.modules)

@@ -6,7 +6,7 @@
   "upstream": {
     "repository": "phylobio/BiomniBench-DA",
     "revision": "main",
-    "gated": false,
+    "gated": true,
     "selection_scope": "Paper-disjoint biomedical data analysis subset across 19 independent studies (9 Dev papers / 14 cases; 10 Val papers / 18 cases; 5 oversized single-cell cases excluded)."
   },
   "development_papers": [
