@@ -21,7 +21,19 @@ receipt = snapshot.freeze(feedback={"source": "science"})
 - By default, optional files are capped at 2 MiB and total evidence at 32 MiB; required files may exceed the optional per-file cap but must stay within the total budget.
 - `freeze()` writes the manifest and marks the snapshot read-only. It returns `tree_sha256`, `files`, `omitted`, and caller metadata; caller metadata must not overwrite these identity fields or contain credentials.
 
-The campaign owns the correctness of feedback sources, sample coverage, metrics, and derived content; the shared evolution method does not interpret scoring protocols on its behalf. See [evolve.py](../../campaigns/posttrain/evolve.py) and [feedback.py](../../campaigns/posttrain/feedback.py) for the Posttrain integration.
+The campaign owns the correctness of feedback sources, sample coverage, metrics, and derived content; the shared evolution method does not interpret scoring protocols on its behalf. See [campaigns/posttrain/evolve.py](../../campaigns/posttrain/evolve.py) and [campaigns/posttrain/feedback.py](../../campaigns/posttrain/feedback.py) for the Posttrain integration, and [campaigns/proteingym/evolve.py](../../campaigns/proteingym/evolve.py) and [campaigns/proteingym/feedback.py](../../campaigns/proteingym/feedback.py) for the standalone ProteinGym Task B evolution integration.
+
+### ProteinGym Task B Standalone Runner
+
+`campaigns/proteingym/evolve.py` distills a frozen experience package (`CLAUDE.md` or `AGENTS.md` plus optional `skills/`) from a verified ProteinGym Task B trial (`set1`, 45-minute default CPU-only evolution budget) without reading audit reports or Task N materials, and writes an `r1-agent-config.json` with verified `kwargs.experience` for downstream Task N runs:
+
+```bash
+uv run python campaigns/proteingym/evolve.py \
+  --source-trial jobs/proteingym_task_b/<job>/<trial> \
+  --agent-config configs/agents/claude-code-glm-5.3-flash-max.json \
+  --job-name proteingym-skills-evolve-01 \
+  --output-dir jobs/campaigns/proteingym-skills-01/evolve
+```
 
 ## Building, Running, and Freezing
 
@@ -49,8 +61,8 @@ Posttrain command execution, original-budget recovery, failure recording, and ex
 
 ```bash
 uv run --frozen pytest -q tests/test_skills_evolve.py tests/test_ptb_skills_campaign.py \
-  tests/test_gsm8k_evolution_feedback.py tests/test_evolution_model_relay.py \
-  tests/test_standalone_task_runtime.py
+  tests/test_proteingym_skills_evolve.py tests/test_gsm8k_evolution_feedback.py \
+  tests/test_evolution_model_relay.py tests/test_standalone_task_runtime.py
 uv run --frozen python tests/integration/ptb_skills_evolution.py \
   --output .runs/skills-evolve-probe-unique --image '<digest-pinned-image>'
 ```
