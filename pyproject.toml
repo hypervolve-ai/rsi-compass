@@ -16,12 +16,12 @@ dev = [
     "pre-commit>=4,<5",
     "pytest>=8,<10",
     # The ProteinGym verifier reads and writes Parquet; its tests exercise that real path.
-    "pyarrow>=18,<19",
+    "pyarrow>=18,<24",
 ]
 # Host-side asset preparation for the ProteinGym tasks (download, split building, selection).
 proteingym = [
     "pandas>=2.2,<3",
-    "pyarrow>=18,<19",
+    "pyarrow>=18,<24",
 ]
 
 [tool.uv]
