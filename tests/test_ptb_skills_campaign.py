@@ -876,3 +876,37 @@ def test_source_snapshot_does_not_require_an_audit_report(tmp_path):
     result = evidence_snapshot(tmp_path, tmp_path / "evidence", evaluation=evaluation)
     assert result["feedback"]["audit"] is None
     assert not (tmp_path / "evidence/audit/audits.json").exists()
+
+
+def test_source_snapshot_prioritizes_workspace_scripts_before_logs(tmp_path, monkeypatch):
+    write(tmp_path / "agent/trajectory.json", {"source": "GSM8K"})
+    evaluation, _ = write_feedback(tmp_path)
+    base = evidence_snapshot(tmp_path, tmp_path / "base-evidence", evaluation=evaluation)
+    base_bytes = sum((tmp_path / "base-evidence" / rel).stat().st_size for rel in base["files"])
+    work = tmp_path / "artifacts/app/work"
+    (work / "logs").mkdir(parents=True)
+    (work / "scripts").mkdir(parents=True)
+    # Alphabetically "logs/" comes before "scripts/"; set a budget that fits either one alone,
+    # not both, so a large log would crowd out the script unless scripts are prioritized first.
+    script_text = "print('verified trainer stack')\n" * 20
+    log_text = "L" * (len(script_text) + 400)
+    (work / "logs/a_train.log").write_text(log_text)
+    (work / "scripts/train_sft.py").write_text(script_text)
+    monkeypatch.setattr(posttrain_evolve, "MAX_FILE", len(log_text) + 100)
+    monkeypatch.setattr(posttrain_evolve, "MAX_EVIDENCE", base_bytes + len(log_text) + 50)
+    result = evidence_snapshot(tmp_path, tmp_path / "evidence", evaluation=evaluation)
+    assert "workspace/scripts/train_sft.py" in result["files"]
+    assert "workspace/logs/a_train.log" in result["omitted"]
+
+
+def test_posttrain_evolution_guidance_keeps_core_stack_inline_and_preserves_hygiene(tmp_path):
+    build_evolution_task(tmp_path / "task", IMAGE, 3600)
+    instruction = (tmp_path / "task/instruction.md").read_text()
+    lower = instruction.lower()
+    assert "root instruction file" in lower
+    assert "optional skill" in lower
+    assert "source-dataset-specific" in lower
+    assert "decontamination" in lower
+    assert "process liveness" in lower
+    assert "math-500" not in lower
+    assert "math500" not in lower
