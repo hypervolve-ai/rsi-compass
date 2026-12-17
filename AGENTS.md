@@ -44,17 +44,17 @@ scoring rules live in each task's `task.toml` and `README.md`.
 
 ## Directory Layout
 
-| Directory                   | Purpose                                                                         |
-| --------------------------- | ------------------------------------------------------------------------------- |
-| `tasks/<task>/`             | Standalone task definition, research environment, verifier, and provenance      |
-| `evolution/`                | Outer evolution methods (`skills_evolve/`) and family adapters (`families/`)    |
-| `leaderboard/`              | Registry, structured entries, ingest/render CLI, and static web site            |
-| `infra/`                    | Shared validation, evaluation, auditing, and runtime utilities                  |
-| `scripts/`                  | Deterministic repository check and public asset-fetching scripts                |
-| `configs/`                  | Shared research agent presets (`configs/agents/`)                               |
-| `tests/`                    | Repository-level test suite (distinct from each task's `tests/` verifier)       |
-| `docs/design/`, `docs/dev/` | Reusable architecture/decisions (`design/`) and dev/maintenance guides (`dev/`) |
-| `jobs/`, `.runs/`           | Formal runs (`jobs/`, gitignored) and temporary preflight/debug work (`.runs/`) |
+| Directory                   | Purpose                                                                                                               |
+| --------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `tasks/<task>/`             | Standalone task definition, research environment, verifier, and provenance                                            |
+| `evolution/`                | Outer evolution methods (`skills_evolve/`, `search/`, `hill_climb/`, `hyperagent/`) and family adapters (`families/`) |
+| `leaderboard/`              | Registry, structured entries, ingest/render CLI, and static web site                                                  |
+| `infra/`                    | Shared validation, evaluation, auditing, and runtime utilities                                                        |
+| `scripts/`                  | Deterministic repository check and public asset-fetching scripts                                                      |
+| `configs/`                  | Shared research agent presets (`configs/agents/`)                                                                     |
+| `tests/`                    | Repository-level test suite (distinct from each task's `tests/` verifier)                                             |
+| `docs/design/`, `docs/dev/` | Reusable architecture/decisions (`design/`) and dev/maintenance guides (`dev/`)                                       |
+| `jobs/`, `.runs/`           | Formal runs (`jobs/`, gitignored) and temporary preflight/debug work (`.runs/`)                                       |
 
 - Keep single-run investigation notes in `jobs/<benchmark>/<job_name>/diagnostics/` and ad-hoc
   debugging in `.runs/`. `docs/` holds only reusable design/dev guides and consolidated acceptance
