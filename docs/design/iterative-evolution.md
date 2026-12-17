@@ -39,7 +39,9 @@ Each candidate node owns a versioned directory under `jobs/evolution/<job-name>/
   supplied.
 - `genome/improve.md`: present only when `allow_improve_md=True` (`hyperagent`). Kept beside
   `experience/` so it remains completely inert during Task B evaluation while allowing each node to
-  evolve the meta-improvement prompt used to produce its own children.
+  evolve the meta-improvement prompt used to produce its own children. Root node 1 starts with the
+  method's default template unless `--initial-improve` is supplied on a fresh run (validated before
+  resolving symlinks and rejected when combined with `--resume` or `allow_improve_md=False`).
 
 Because `frozen-experience/` is verified by `infra.agent_runtime.ExperienceSpec`, all ten existing
 Harbor tasks and both Claude Code and Codex harnesses work without changing `infra/` contracts.
@@ -92,7 +94,13 @@ Harbor tasks and both Claude Code and Codex harnesses work without changing `inf
   replicate jobs, and preserves RNG draws via `random.Random(f"{seed}:{len(nodes)}")`.
 - **Delivery and optional Stage 2 held-out transfer (`--eval-near`)**: the highest-reward node
   (`best(nodes)`) is written to `selected-experience/`, `experience.json`, `r1-agent-config.json`,
-  `evolution-receipt.json`, and `evolution.html` under `jobs/evolution/<job-name>/`. Audit reports
+  `evolution-receipt.json`, and `evolution.html` under `jobs/evolution/<job-name>/`. When
+  `allow_improve_md=True` and the winning node has a non-symlink `genome/improve.md`, delivery also
+  writes a read-only (`0o444`) `selected-improve.md` beside `selected-experience/` (leaving
+  `experience.json` and `r1-agent-config.json` unchanged, removing any prior read-only export before
+  rewriting or when re-delivering without an `improve.md`) and records `selected_improve`,
+  `selected_improve_sha256`, `initial_experience`, `initial_improve`, and `initial_improve_sha256`
+  in `evolution-receipt.json` (and `--dry-run` plans for the `initial_*` fields). Audit reports
   remain excluded from evolution evidence and Task N remains strictly unreachable throughout Task B
   search. When `--eval-near` is passed, after Task B delivery completes, the host runner launches
   `tasks/<task_n>/run.py --agent-config <store>/r1-agent-config.json` fresh from `T_init` and
@@ -112,7 +120,8 @@ CPU unit and contract tests verify:
   (`tests/test_evolution_hill_climb_hyperagent.py`).
 - All four family adapters (`posttrain`, `jev`, `dualbrain`, `proteingym`): outcome parsing across
   `completed` / `invalid_submission` / `broken`, GPU slot validation, `--seed-trial` root seeding,
-  dry-run plans, and outside-repo CLI `--help` (`tests/test_family_iterative_search.py`,
+  `--initial-improve` validation/seeding and read-only `selected-improve.md` delivery, dry-run
+  plans, and outside-repo CLI `--help` (`tests/test_family_iterative_search.py`,
   `tests/test_repository_contracts.py`).
 
 CPU and mock tests do not prove real Docker/GPU container execution or empirical score gains from

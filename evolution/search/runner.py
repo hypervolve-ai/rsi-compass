@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import hashlib
 import json
 from pathlib import Path
 import shutil
@@ -25,7 +26,11 @@ from evolution.search.evaluator import (
     build_candidate_agent_config,
     parse_gpu_slots,
 )
-from evolution.search.genome import freeze_node_experience
+from evolution.search.genome import (
+    IMPROVE_FILE,
+    freeze_node_experience,
+    validate_improve_template,
+)
 from evolution.search.mutator import IsolatedContainerMutator
 from evolution.search.plot import write_plot
 from evolution.search.store import EVALUATED, Node, Store
@@ -161,6 +166,22 @@ def deliver_selected(
         if experience is not None:
             write_identity(store.root / "experience.json", experience)
 
+    selected_improve_path: Path | None = None
+    selected_improve_sha256: str | None = None
+    selected_improve_dest = store.root / "selected-improve.md"
+    if selected_improve_dest.exists() or selected_improve_dest.is_symlink():
+        # --eval-near invokes deliver_selected twice, and prior exports are 0o444; remove before
+        # rewriting so re-delivery succeeds and never leaves a stale template behind.
+        _remove_readonly_file(selected_improve_dest)
+    if selected is not None and selected.genome_dir and bool(meta.get("allow_improve_md", False)):
+        improve_src = Path(selected.genome_dir) / IMPROVE_FILE
+        if improve_src.is_file() and not improve_src.is_symlink():
+            improve_bytes = improve_src.read_bytes()
+            selected_improve_dest.write_bytes(improve_bytes)
+            selected_improve_dest.chmod(0o444)
+            selected_improve_path = selected_improve_dest.resolve()
+            selected_improve_sha256 = hashlib.sha256(improve_bytes).hexdigest()
+
     r1_config_path: Path | None = None
     if selected is not None:
         r1_agent = build_candidate_agent_config(
@@ -192,11 +213,16 @@ def deliver_selected(
         "instruction_file": meta.get("instruction_file"),
         "inherit": bool(meta.get("inherit", False)),
         "allow_improve_md": bool(meta.get("allow_improve_md", False)),
+        "initial_experience": meta.get("initial_experience"),
+        "initial_improve": meta.get("initial_improve"),
+        "initial_improve_sha256": meta.get("initial_improve_sha256"),
         "root_node": root_node.id if root_node else None,
         "root_reward": root_node.reward if root_node else None,
         "selected_node": selected.id if selected else None,
         "selected_reward": selected.reward if selected else None,
         "selected_genome_sha": selected.genome_sha if selected else None,
+        "selected_improve": str(selected_improve_path) if selected_improve_path else None,
+        "selected_improve_sha256": selected_improve_sha256,
         "experience": experience,
         "r1_agent_config": str(r1_config_path) if r1_config_path else None,
         "near_evaluation": near_evaluation,
@@ -212,6 +238,12 @@ def deliver_selected(
     }
     write_identity(store.root / "evolution-receipt.json", receipt)
     return receipt
+
+
+def _remove_readonly_file(path: Path) -> None:
+    if not path.is_symlink() and path.is_file():
+        path.chmod(0o644)
+    path.unlink()
 
 
 def _rmtree_readonly(path: Path) -> None:
@@ -245,6 +277,7 @@ def run_search(
     seed_trial: Path | None = None,
     seed_evaluation: Path | None = None,
     initial_experience: Path | None = None,
+    initial_improve: Path | None = None,
     eval_near: bool = False,
     near_replicates: int = 1,
     near_task_hours: int | None = None,
@@ -331,6 +364,38 @@ def run_search(
     if effective_turn_seconds <= 0:
         raise ValueError("turn_seconds must be positive")
 
+    config_probe = method_builder(
+        hours=hours,
+        max_nodes=max_nodes,
+        parallel=parallel,
+        replicates=replicates,
+        patience=patience,
+        poll=poll,
+        seed=seed,
+        mutator=None,
+    )
+
+    initial_improve_text: str | None = None
+    initial_improve_sha256: str | None = None
+    initial_improve_resolved: str | None = None
+    if initial_improve is not None:
+        if resume:
+            raise ValueError("--initial-improve cannot be used with --resume")
+        if not config_probe.allow_improve_md:
+            raise ValueError(
+                "--initial-improve is only supported by methods with allow_improve_md=True "
+                f"(not {method_name!r})"
+            )
+        improve_path = Path(initial_improve)
+        # Validate before resolving so symlinks are rejected consistently with genome gates.
+        improve_error = validate_improve_template(improve_path)
+        if improve_error is not None:
+            raise ValueError(f"Invalid --initial-improve: {improve_error}")
+        improve_bytes = improve_path.read_bytes()
+        initial_improve_text = improve_bytes.decode("utf-8")
+        initial_improve_sha256 = hashlib.sha256(improve_bytes).hexdigest()
+        initial_improve_resolved = str(improve_path.resolve())
+
     plan = {
         "dry_run": True,
         "algorithm": method_name,
@@ -352,6 +417,11 @@ def run_search(
         "task_hours": task_hours if task_hours is not None else spec.default_task_hours,
         "task_gpus": task_gpus,
         "seed_trial": str(Path(seed_trial).resolve()) if seed_trial else None,
+        "initial_experience": (
+            str(Path(initial_experience).resolve()) if initial_experience else None
+        ),
+        "initial_improve": initial_improve_resolved,
+        "initial_improve_sha256": initial_improve_sha256,
         "eval_near": eval_near,
         "near_task": (
             {
@@ -373,16 +443,6 @@ def run_search(
 
     mutator = mutator_override
     if mutator is None:
-        config_probe = method_builder(
-            hours=hours,
-            max_nodes=max_nodes,
-            parallel=parallel,
-            replicates=replicates,
-            patience=patience,
-            poll=poll,
-            seed=seed,
-            mutator=None,
-        )
         mutator = IsolatedContainerMutator(
             base_agent=agent,
             env=env,
@@ -430,14 +490,23 @@ def run_search(
         )
 
     with Store(store_root) as store:
+        root_improve_template = (
+            initial_improve_text
+            if initial_improve_text is not None
+            else (algo_config.initial_improve_template if algo_config.allow_improve_md else None)
+        )
         root_node = store.start(
             instruction_file=instruction_file,
             allow_improve_md=algo_config.allow_improve_md,
             initial_experience=initial_experience,
-            improve_template=(
-                algo_config.initial_improve_template if algo_config.allow_improve_md else None
-            ),
+            improve_template=root_improve_template,
         )
+        if not resume:
+            if initial_experience is not None:
+                store.write_meta("initial_experience", str(Path(initial_experience).resolve()))
+            if initial_improve_resolved is not None:
+                store.write_meta("initial_improve", initial_improve_resolved)
+                store.write_meta("initial_improve_sha256", initial_improve_sha256)
         if not resume and seed_trial is not None:
             _seed_root_from_trial(
                 store,
@@ -618,6 +687,15 @@ def build_search_cli_parser(
         default=None,
         help="Optional initial experience directory to seed the root node instead of empty baseline",
     )
+    parser.add_argument(
+        "--initial-improve",
+        type=Path,
+        default=None,
+        help=(
+            "Optional initial improve.md template file to seed the root node instead of the method "
+            "default (hyperagent / allow_improve_md methods only; incompatible with --resume)"
+        ),
+    )
     if spec.gpus_per_trial > 0:
         parser.add_argument(
             "--gpu-devices",
@@ -713,6 +791,7 @@ def run_search_cli(
         seed_trial=args.seed_trial,
         seed_evaluation=args.seed_evaluation,
         initial_experience=args.initial_experience,
+        initial_improve=args.initial_improve,
         eval_near=getattr(args, "eval_near", False),
         near_replicates=getattr(args, "near_replicates", 1),
         near_task_hours=getattr(args, "near_task_hours", None),

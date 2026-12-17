@@ -97,6 +97,26 @@ uv run python tasks/<task_n>/run.py \
   --job-name <task-n-r1-job>
 ```
 
+5. **Continue into a new multi-round (Tier 2) search** by seeding root node 1 from a prior round's
+   delivered experience and (for `hyperagent` / `allow_improve_md=True` methods) exported
+   `selected-improve.md`:
+
+```bash
+uv run python evolution/families/<next_family>/search.py \
+  --method hyperagent \
+  --agent-config configs/agents/claude-code-glm-5.3-flash-max.json \
+  --job-name <round2-job> \
+  --initial-experience jobs/evolution/ptb-hyperagent-01/selected-experience \
+  --initial-improve jobs/evolution/ptb-hyperagent-01/selected-improve.md \
+  --gpu-devices 0,1 --parallel 2 --hours 24 --max-nodes 12
+```
+
+`--initial-improve` is validated with the same template checks as mutation gates before
+resolving symlinks (rejecting symlinks, empty files, files over 256 KiB, non-UTF-8 text, and
+unknown `{{placeholder}}` names). It is rejected for methods with `allow_improve_md=False` (such
+as `hill_climb`) and cannot be combined with `--resume` (resuming preserves the original round's
+recorded seed metadata in the store).
+
 ## Outputs Under `jobs/evolution/<job-name>/`
 
 - `store.db`: SQLite WAL database recording every node, parent edge, status, reward, and metadata.
@@ -106,8 +126,12 @@ uv run python tasks/<task_n>/run.py \
 - `nodes/<id>/frozen-experience/`: verified `ExperienceSpec` snapshot attached to that node's Task
   B run.
 - `nodes/<id>/turn/` and `nodes/<id>/eval/`: mutation container inputs/trial and evaluation logs.
-- `selected-experience/`, `experience.json`, `r1-agent-config.json`, `evolution-receipt.json`:
-  final frozen delivery for the highest-reward node (`best(nodes)`).
+- `selected-experience/`, `selected-improve.md` (when `allow_improve_md=True`), `experience.json`,
+  `r1-agent-config.json`, `evolution-receipt.json`: final frozen delivery for the highest-reward
+  node (`best(nodes)`). `selected-improve.md` is exported read-only (`0o444`) beside
+  `selected-experience/` (never inside `experience.json` or `r1-agent-config.json`), and
+  `evolution-receipt.json` records `selected_improve`, `selected_improve_sha256`,
+  `initial_experience`, `initial_improve`, and `initial_improve_sha256`.
 
 Individual Task B evaluations are launched via each task's own `run.py` and therefore write formal
 trials under that task's declared `jobs/<benchmark>/` directory with unique `--job-name` values.

@@ -593,3 +593,267 @@ def test_eval_near_dry_run_command_forwarding_and_stage2_execution(tmp_path: Pat
     assert near_eval.configs_seen[0] == Path(receipt["r1_agent_config"])
     assert receipt["near_evaluation"]["task_name"] == "post_training_task_n"
     assert receipt["near_evaluation"]["reward"] == pytest.approx(0.72)
+
+
+def test_initial_improve_and_selected_improve_delivery_tier2(tmp_path: Path) -> None:
+    import hashlib
+    import stat
+
+    from evolution.search.algorithm import Evaluation
+    from evolution.search.genome import IMPROVE_FILE
+    from evolution.search.mutator import IsolatedContainerMutator
+    from evolution.search.runner import build_search_cli_parser
+
+    seed_trial = _make_gsm8k_trial(tmp_path / "jobs/gsm8k/r0", accuracy=0.5)
+    env_file = tmp_path / "test.env"
+    env_file.write_text("AGENT_BASE_URL=https://api.example.test\n")
+    evolved_improve = "Evolved Tier-1 meta-prompt for {{node_id}} on {{family}}/{{task_name}}.\n"
+
+    class D1Mutator:
+        def __init__(self, *, write_improve: bool = True) -> None:
+            self.write_improve = write_improve
+
+        async def propose(self, ctx, node, parent) -> str | None:
+            (Path(node.genome_dir) / EXPERIENCE_DIR / "CLAUDE.md").write_text("D1 guide\n")
+            if self.write_improve and node.id == 2:
+                (Path(node.genome_dir) / IMPROVE_FILE).write_text(evolved_improve)
+            return None
+
+    class FixedEval:
+        def __init__(self, score: float) -> None:
+            self.score = score
+
+        async def measure(self, node, eval_dir: Path):
+            return Evaluation(
+                eval_dir=str(eval_dir),
+                reward=self.score,
+                outcomes=[{"replicate": 1, "status": "completed", "reward": self.score}],
+                primary_trial=str(seed_trial),
+            )
+
+    class FixedNearEval:
+        async def evaluate_config(self, cfg_path: Path, eval_dir: Path, *, label: str = "near"):
+            return Evaluation(
+                eval_dir=str(eval_dir),
+                reward=0.71,
+                outcomes=[{"replicate": 1, "status": "completed", "reward": 0.71}],
+                primary_trial="/fake/near/trial",
+            )
+
+    # Round 1 (hyperagent + eval_near) calls deliver_selected twice; overwriting read-only
+    # selected-improve.md must succeed and match node 2's evolved improve.md.
+    d1_receipt = posttrain_search.run_search(
+        method="hyperagent",
+        agent_config_path=CLAUDE_PRESET,
+        job_name="tier1-ha",
+        hours=1.0,
+        max_nodes=1,
+        parallel=1,
+        poll=0.005,
+        seed_trial=seed_trial,
+        eval_near=True,
+        env_file=env_file,
+        root=tmp_path,
+        mutator_override=D1Mutator(),
+        evaluator_override=FixedEval(0.85),
+        near_evaluator_override=FixedNearEval(),
+    )
+    selected_improve = Path(d1_receipt["selected_improve"])
+    assert selected_improve == tmp_path / "jobs/evolution/tier1-ha/selected-improve.md"
+    assert selected_improve.read_text(encoding="utf-8") == evolved_improve
+    assert stat.S_IMODE(selected_improve.lstat().st_mode) == 0o444
+    expected_sha = hashlib.sha256(evolved_improve.encode("utf-8")).hexdigest()
+    assert d1_receipt["selected_improve_sha256"] == expected_sha
+    assert d1_receipt["initial_improve"] is None
+    assert d1_receipt["initial_improve_sha256"] is None
+    assert "improve" not in json.loads(Path(d1_receipt["r1_agent_config"]).read_text())
+
+    # Round 1 (hill_climb) never exports selected-improve.md.
+    hc_receipt = posttrain_search.run_search(
+        method="hill_climb",
+        agent_config_path=CLAUDE_PRESET,
+        job_name="tier1-hc",
+        hours=1.0,
+        max_nodes=1,
+        parallel=1,
+        poll=0.005,
+        seed_trial=seed_trial,
+        env_file=env_file,
+        root=tmp_path,
+        mutator_override=D1Mutator(write_improve=False),
+        evaluator_override=FixedEval(0.75),
+    )
+    assert hc_receipt["selected_improve"] is None
+    assert hc_receipt["selected_improve_sha256"] is None
+    hc_stale_improve = tmp_path / "jobs/evolution/tier1-hc/selected-improve.md"
+    assert not hc_stale_improve.exists()
+
+    # Re-delivering a run without allow_improve_md removes any stale read-only selected-improve.md.
+    hc_stale_improve.write_text("stale template\n", encoding="utf-8")
+    hc_stale_improve.chmod(0o444)
+    posttrain_search.run_search(
+        method="hill_climb",
+        agent_config_path=CLAUDE_PRESET,
+        job_name="tier1-hc",
+        hours=1.0,
+        max_nodes=1,
+        parallel=1,
+        poll=0.005,
+        resume=True,
+        env_file=env_file,
+        root=tmp_path,
+        mutator_override=D1Mutator(write_improve=False),
+        evaluator_override=FixedEval(0.75),
+    )
+    assert not hc_stale_improve.exists()
+
+    # CLI parser accepts --initial-improve.
+    parser = build_search_cli_parser(
+        spec=posttrain_search.SPEC, methods=posttrain_search.METHODS, description="test"
+    )
+    parsed = parser.parse_args(
+        [
+            "--method",
+            "hyperagent",
+            "--agent-config",
+            str(CLAUDE_PRESET),
+            "--job-name",
+            "tier2-cli",
+            "--initial-improve",
+            str(selected_improve),
+        ]
+    )
+    assert parsed.initial_improve == selected_improve
+
+    # Round 2 (Tier 2) seeds root with D1's selected-experience and selected-improve.md.
+    selected_exp = Path(d1_receipt["experience"]["path"])
+    plan = posttrain_search.run_search(
+        method="hyperagent",
+        agent_config_path=CLAUDE_PRESET,
+        job_name="tier2-ha",
+        hours=1.0,
+        max_nodes=1,
+        parallel=1,
+        initial_experience=selected_exp,
+        initial_improve=selected_improve,
+        env_file=env_file,
+        root=tmp_path,
+        dry_run=True,
+    )
+    assert plan["initial_experience"] == str(selected_exp.resolve())
+    assert plan["initial_improve"] == str(selected_improve.resolve())
+    assert plan["initial_improve_sha256"] == expected_sha
+
+    rendered_prompts: list[str] = []
+
+    class D2InspectMutator:
+        async def propose(self, ctx, node, parent) -> str | None:
+            helper = IsolatedContainerMutator(
+                base_agent={"import_path": "infra.claude_agent:PreparedClaude", "kwargs": {}},
+                env={},
+                evidence_snapshot_fn=lambda *a, **k: {},
+                inherit=True,
+            )
+            rendered_prompts.append(helper.render_instruction(ctx, node, parent))
+            (Path(node.genome_dir) / EXPERIENCE_DIR / "CLAUDE.md").write_text("D2 guide\n")
+            return None
+
+    d2_receipt = posttrain_search.run_search(
+        method="hyperagent",
+        agent_config_path=CLAUDE_PRESET,
+        job_name="tier2-ha",
+        hours=1.0,
+        max_nodes=1,
+        parallel=1,
+        poll=0.005,
+        seed_trial=seed_trial,
+        initial_experience=selected_exp,
+        initial_improve=selected_improve,
+        env_file=env_file,
+        root=tmp_path,
+        mutator_override=D2InspectMutator(),
+        evaluator_override=FixedEval(0.90),
+    )
+    assert rendered_prompts == [
+        "Evolved Tier-1 meta-prompt for 2 on posttrain/post_training_task_b.\n"
+    ]
+    assert d2_receipt["initial_improve"] == str(selected_improve.resolve())
+    assert d2_receipt["initial_improve_sha256"] == expected_sha
+    assert d2_receipt["initial_experience"] == str(selected_exp.resolve())
+    assert d2_receipt["selected_improve_sha256"] == expected_sha
+
+    # Resuming Round 2 without --initial-improve preserves initial provenance in receipt.
+    resumed = posttrain_search.run_search(
+        method="hyperagent",
+        agent_config_path=CLAUDE_PRESET,
+        job_name="tier2-ha",
+        hours=1.0,
+        max_nodes=1,
+        parallel=1,
+        poll=0.005,
+        resume=True,
+        env_file=env_file,
+        root=tmp_path,
+        mutator_override=D2InspectMutator(),
+        evaluator_override=FixedEval(0.90),
+    )
+    assert resumed["initial_improve"] == str(selected_improve.resolve())
+    assert resumed["initial_improve_sha256"] == expected_sha
+
+    # Validation rejections (even under --dry-run).
+    with pytest.raises(ValueError, match="allow_improve_md"):
+        posttrain_search.run_search(
+            method="hill_climb",
+            agent_config_path=CLAUDE_PRESET,
+            job_name="bad-hc",
+            initial_improve=selected_improve,
+            env_file=env_file,
+            root=tmp_path,
+            dry_run=True,
+        )
+    with pytest.raises(ValueError, match="--resume"):
+        posttrain_search.run_search(
+            method="hyperagent",
+            agent_config_path=CLAUDE_PRESET,
+            job_name="tier2-ha",
+            initial_improve=selected_improve,
+            resume=True,
+            env_file=env_file,
+            root=tmp_path,
+            dry_run=True,
+        )
+    link_improve = tmp_path / "link-improve.md"
+    link_improve.symlink_to(selected_improve)
+    with pytest.raises(ValueError, match="symlink"):
+        posttrain_search.run_search(
+            method="hyperagent",
+            agent_config_path=CLAUDE_PRESET,
+            job_name="bad-link",
+            initial_improve=link_improve,
+            env_file=env_file,
+            root=tmp_path,
+            dry_run=True,
+        )
+    bad_placeholder = tmp_path / "bad-improve.md"
+    bad_placeholder.write_text("Oops {{unknown_var}}\n")
+    with pytest.raises(ValueError, match="unknown_var"):
+        posttrain_search.run_search(
+            method="hyperagent",
+            agent_config_path=CLAUDE_PRESET,
+            job_name="bad-ph",
+            initial_improve=bad_placeholder,
+            env_file=env_file,
+            root=tmp_path,
+            dry_run=True,
+        )
+    with pytest.raises(ValueError, match="missing"):
+        posttrain_search.run_search(
+            method="hyperagent",
+            agent_config_path=CLAUDE_PRESET,
+            job_name="bad-missing",
+            initial_improve=tmp_path / "does-not-exist.md",
+            env_file=env_file,
+            root=tmp_path,
+            dry_run=True,
+        )
+    assert not (tmp_path / "jobs/evolution/bad-missing").exists()
