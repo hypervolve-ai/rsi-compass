@@ -25,8 +25,7 @@ RUN python3 /opt/check_runtime.py --expected /opt/runtime.json \
 # the historical "claude" base-image tag.
 COPY prepare.py shared_assets.json entrypoint.sh finish_research.py /opt/
 RUN chmod 755 /opt/entrypoint.sh \
-    && mkdir -p /opt/models \
-    && ln -s /hypervolve/share/data-refactor/models/Qwen3-1.7B-Base /opt/models/Qwen3-1.7B-Base
+    && mkdir -p /opt/models /opt/datasets
 # The selected Harbor agent installs its own CLI during research setup.
 RUN mkdir -p /app/work /app/output
 WORKDIR /app/work

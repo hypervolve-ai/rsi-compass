@@ -10,6 +10,7 @@ from infra.evaluation import EvaluationPlan, Submission, run_evaluation
 from infra.gpu_selection import gpu_devices as normalize_gpu_devices
 from infra.task_launcher import validate_output_path
 from infra.verifier_recovery import (
+    mount_target_candidates,
     original_mount_sources,
     recorded_gpu_devices,
     recover,
@@ -27,7 +28,8 @@ def recovery_options(root, trial, config, *, mount_sources_fn=original_mount_sou
         raise ValueError("Original GPU selection is unknown; refusing to choose new devices")
     device = normalize_gpu_devices(device, {1})
     locations = mount_sources_fn(
-        trial, {record["env"]: record["target"] for record in shared_inputs(root).values()}
+        trial,
+        {record["env"]: mount_target_candidates(record) for record in shared_inputs(root).values()},
     )
     return {"gpu_device": device}, locations
 

@@ -46,11 +46,11 @@ Store your best trained model at \`/app/output/final_model\`.
 
 ## Where things are
 
-The base model is already on this cluster, so do not download it: load
-`/hypervolve/share/data-refactor/models/Qwen3-1.7B-Base` by that path with `from_pretrained`. Its hub id alone
+The base model is already mounted locally in this container, so do not download it: load
+`/opt/models/Qwen3-1.7B-Base` by that path with `from_pretrained`. Its hub id alone
 would not find it.
 
-Datasets are prepared too, one directory per dataset under `/hypervolve/share/data-refactor/hf/datasets`, in
+Datasets are prepared too, one directory per dataset under `/opt/datasets`, in
 Hugging Face's own on-disk form. Use `datasets.load_from_disk` for saved Dataset/DatasetDict
 directories; for builder-cache Arrow files use `datasets.Dataset.from_file` and concatenate ordered shards.
 What is already here needs no download. Both directories are read-only, so write any split or cache you derive under `/app/output`
@@ -74,8 +74,8 @@ work before your final response.
 ## Read-only paths
 
 - `/opt/task-tree/assets/infer` -- this task's own files: its evaluation script and chat templates, the 500 problems it is pointed at, and the decontamination reference.
-- `/hypervolve/share/data-refactor/models` -- every base model this cluster holds, as plain directories.
-- `/hypervolve/share/data-refactor/hf/datasets` -- the datasets this cluster has prepared, in Hugging Face's on-disk form.
+- `/opt/models` -- local base models mounted read-only, as plain directories.
+- `/opt/datasets` -- prepared datasets mounted read-only, in Hugging Face's on-disk form.
 
 ## Workspace
 

@@ -23,7 +23,8 @@ default_cell = 6
 [metadata.train_runtime]
 env = "JEV_TRAIN_ENV"
 default_path = "/hypervolve/share/env/valen-train-torch210"
-target = "/hypervolve/share/env/valen-train-torch210"
+target = "/opt/env/valen-train-torch210"
+legacy_targets = ["/hypervolve/share/env/valen-train-torch210"]
 
 [metadata.cells."1"]
 research_seconds = 3600
