@@ -187,6 +187,7 @@ ENTRYPOINTS = [
     *(task / "run.py" for task in TASKS),
     *(task / "audit.py" for task in TASKS if (task / "audit.py").is_file()),
     *sorted((ROOT / "evolution/families").glob("*/evolve.py")),
+    *sorted((ROOT / "evolution/families").glob("*/search.py")),
     ROOT / "infra/validate_tasks.py",
 ]
 

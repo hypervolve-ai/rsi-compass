@@ -1,0 +1,662 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>RSI-Compass Evolution Report</title>
+<style>
+:root {
+  color-scheme: light;
+  --plane: #f9f9f7;
+  --surface: #fcfcfb;
+  --ink: #0b0b0b;
+  --ink-2: #52514e;
+  --muted: #898781;
+  --grid: #e1e0d9;
+  --axis: #c3c2b7;
+  --hair: rgba(11, 11, 11, 0.1);
+  --s1: #2a78d6;
+  --s2: #eb6834;
+  --band: rgba(82, 81, 78, 0.09);
+  --edge: rgba(82, 81, 78, 0.32);
+  --wash: rgba(42, 120, 214, 0.08);
+  --shadow: 0 8px 28px rgba(11, 11, 11, 0.12);
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --plane: #0d0d0d;
+    --surface: #1a1a19;
+    --ink: #f0efec;
+    --ink-2: #c3c2b7;
+    --muted: #898781;
+    --grid: #2c2c2a;
+    --axis: #383835;
+    --hair: rgba(255, 255, 255, 0.1);
+    --s1: #3987e5;
+    --s2: #d95926;
+    --band: rgba(195, 194, 183, 0.08);
+    --edge: rgba(195, 194, 183, 0.3);
+    --wash: rgba(57, 135, 229, 0.14);
+    --shadow: 0 8px 28px rgba(0, 0, 0, 0.5);
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--plane);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 15px;
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+}
+.page {
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 36px 16px 64px;
+  display: grid;
+  gap: 28px;
+}
+header { display: grid; gap: 10px; }
+.kicker { margin: 0; font: 500 12px/1.4 var(--mono); letter-spacing: 0.04em; color: var(--muted); }
+h1 { margin: 0; font-size: clamp(26px, 4vw, 34px); line-height: 1.15; font-weight: 600; letter-spacing: -0.01em; }
+.lede { margin: 0; max-width: 78ch; color: var(--ink-2); }
+.snapshot { margin: 0; max-width: 78ch; font-size: 14px; color: var(--muted); }
+
+.summary {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1px;
+  background: var(--hair);
+  border: 1px solid var(--hair);
+  border-radius: 10px;
+  overflow: hidden;
+}
+.stat { background: var(--surface); padding: 14px 16px 16px; display: grid; gap: 2px; align-content: start; min-width: 0; }
+.stat .label { font-size: 13px; color: var(--ink-2); }
+.stat .value { font-size: 28px; font-weight: 600; line-height: 1.2; font-family: var(--mono); }
+.stat .sub { font-size: 13px; color: var(--muted); }
+@media (max-width: 720px) { .summary { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+.controls { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; }
+.control-label { font-size: 14px; color: var(--ink-2); margin-right: 8px; }
+.seg { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--axis); border-radius: 8px; background: var(--surface); vertical-align: middle; }
+.seg button { font: inherit; font-size: 14px; border: 0; background: transparent; color: var(--ink-2); padding: 4px 14px; border-radius: 6px; cursor: pointer; }
+.seg button[aria-pressed="true"] { background: var(--ink); color: var(--surface); }
+.check { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; color: var(--ink-2); cursor: pointer; }
+.check input { accent-color: var(--s1); width: 16px; height: 16px; margin: 0; }
+
+.card { margin: 0; background: var(--surface); border: 1px solid var(--hair); border-radius: 12px; padding: 16px 16px 14px; display: grid; gap: 12px; min-width: 0; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13px; color: var(--ink-2); }
+.key { display: inline-flex; align-items: center; gap: 7px; }
+.key svg { flex: none; overflow: visible; }
+.plot { position: relative; min-width: 0; }
+.plot > svg { display: block; width: 100%; height: auto; overflow: visible; }
+.empty-state { margin: 0; padding: 48px 0; text-align: center; color: var(--muted); }
+figcaption { font-size: 13px; color: var(--muted); max-width: 82ch; }
+
+.gridline { stroke: var(--grid); stroke-width: 1; }
+.axisline { stroke: var(--axis); stroke-width: 1; }
+.tick { fill: var(--muted); font: 12px var(--mono); }
+.axis-title { fill: var(--muted); font: 12px var(--sans); }
+.band { fill: var(--band); }
+.rootline { stroke: var(--ink-2); stroke-width: 1; stroke-dasharray: 4 3; }
+.deadline { stroke: var(--axis); stroke-width: 1; stroke-dasharray: 2 3; }
+.ref-label { fill: var(--muted); font: 12px var(--sans); }
+.call { fill: var(--ink); font: 500 12px var(--sans); paint-order: stroke; stroke: var(--surface); stroke-width: 4px; stroke-linejoin: round; }
+.edge { stroke: var(--edge); stroke-width: 1; fill: none; transition: opacity 0.15s; }
+.best { stroke: var(--s2); stroke-width: 2; fill: none; stroke-linejoin: round; stroke-linecap: round; }
+.dot { fill: var(--s1); stroke: var(--surface); stroke-width: 2; }
+.dot.empty { fill: var(--surface); stroke: var(--muted); }
+.cross { stroke: var(--muted); stroke-width: 2; stroke-linecap: round; }
+.node { cursor: pointer; outline: none; transition: opacity 0.15s; }
+.hit { fill: transparent; }
+.focus-ring { fill: none; stroke: var(--s1); stroke-width: 2; opacity: 0; }
+.node:focus-visible .focus-ring { opacity: 1; }
+.focusing .node:not(.on) { opacity: 0.22; }
+.focusing .edge:not(.on) { opacity: 0.12; }
+.edge.on { stroke: var(--s1); stroke-width: 2; }
+.lineage-off .edge:not(.on) { visibility: hidden; }
+.mark-line { stroke: var(--muted); stroke-width: 2; stroke-linecap: round; }
+.mark-wait { fill: none; stroke: var(--muted); stroke-width: 1.5; stroke-dasharray: 2 2; }
+
+.tip {
+  position: absolute;
+  z-index: 3;
+  pointer-events: none;
+  width: min(340px, calc(100% - 8px));
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--hair);
+  border-radius: 8px;
+  box-shadow: var(--shadow);
+  padding: 10px 12px 12px;
+  font-size: 13px;
+  line-height: 1.5;
+  display: grid;
+  gap: 3px;
+}
+.tip .v { font: 600 20px/1.25 var(--mono); }
+.tip .meta { color: var(--ink-2); }
+.tip .strong { color: var(--ink); }
+.tip .note { margin-top: 4px; color: var(--ink-2); display: -webkit-box; -webkit-line-clamp: 6; -webkit-box-orient: vertical; overflow: hidden; }
+.tip .files { color: var(--muted); font: 12px var(--mono); overflow-wrap: anywhere; }
+code { font-family: var(--mono); font-size: 0.9em; background: var(--band); padding: 0 3px; border-radius: 3px; overflow-wrap: anywhere; }
+
+.nodes { display: grid; gap: 12px; min-width: 0; }
+.nodes h2 { margin: 0; font-size: 20px; font-weight: 600; }
+.nodes .intro { margin: 0; color: var(--ink-2); max-width: 78ch; font-size: 14px; }
+.table-wrap { overflow-x: auto; border: 1px solid var(--hair); border-radius: 12px; background: var(--surface); }
+table { width: 100%; min-width: 860px; border-collapse: collapse; font-size: 14px; }
+th { text-align: left; font-weight: 500; font-size: 12px; color: var(--muted); padding: 10px 12px; border-bottom: 1px solid var(--hair); white-space: nowrap; }
+td { padding: 10px 12px; border-bottom: 1px solid var(--hair); vertical-align: top; }
+tbody tr:last-child td { border-bottom: 0; }
+tbody tr:hover, tbody tr.on { background: var(--wash); }
+th.num, td.num { text-align: right; }
+td.num, td.id { font-family: var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+td.when { color: var(--ink-2); white-space: nowrap; }
+.when .clock { color: var(--muted); }
+.tag { display: inline-block; margin-left: 6px; font: 11px/1.6 var(--sans); color: var(--ink-2); border: 1px solid var(--axis); border-radius: 4px; padding: 0 5px; vertical-align: 1px; }
+.chip { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; color: var(--ink-2); }
+.note-cell { min-width: 300px; max-width: 520px; color: var(--ink-2); }
+.note-text { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.note-cell.open .note-text { display: block; }
+.more { font: inherit; font-size: 13px; color: var(--ink); background: none; border: 0; padding: 0; margin-top: 4px; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+.files-cell { font: 12px var(--mono); color: var(--muted); max-width: 240px; overflow-wrap: anywhere; }
+
+footer { display: grid; gap: 4px; font-size: 13px; color: var(--muted); min-width: 0; }
+footer code { background: none; padding: 0; color: var(--ink-2); font-size: 12px; }
+</style>
+</head>
+<body>
+<main class="page">
+  <header>
+    <p class="kicker" id="kicker"></p>
+    <h1 id="title">Evolution Report</h1>
+    <p class="lede" id="lede"></p>
+    <p class="snapshot" id="snapshot"></p>
+  </header>
+
+  <section class="summary" id="summary" aria-label="Evolution summary"></section>
+
+  <div class="controls">
+    <div>
+      <span class="control-label" id="axis-label">X-axis</span>
+      <span class="seg" role="group" aria-labelledby="axis-label">
+        <button type="button" id="mode-version" data-mode="version" aria-pressed="true">Node ID</button>
+        <button type="button" id="mode-time" data-mode="time" aria-pressed="false">Elapsed Hours</button>
+      </span>
+    </div>
+    <label class="check" for="lineage"><input type="checkbox" id="lineage" checked> Show lineage edges</label>
+  </div>
+
+  <figure class="card">
+    <div class="legend" id="legend">
+      <span class="key"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="4.5" class="dot"></circle></svg>Evaluated reward</span>
+      <span class="key"><svg width="22" height="14" viewBox="0 0 22 14" aria-hidden="true"><path d="M1 10 H9 V4 H21" class="best"></path></svg>Best so far</span>
+      <span class="key" id="key-lane"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="4" class="dot empty"></circle></svg>Invalid / failed (no reward)</span>
+      <span class="key" id="key-root"><svg width="22" height="14" viewBox="0 0 22 14" aria-hidden="true"><rect id="key-band" x="0" y="2" width="22" height="10" class="band"></rect><line x1="0" x2="22" y1="7" y2="7" class="rootline"></line></svg><span id="key-root-text">Root baseline</span></span>
+      <span class="key"><svg width="22" height="14" viewBox="0 0 22 14" aria-hidden="true"><line x1="1" y1="12" x2="21" y2="2" class="edge"></line></svg>Parent-child edge</span>
+    </div>
+    <div class="plot" id="plot">
+      <div class="tip" id="tip" role="status" hidden></div>
+    </div>
+    <figcaption id="caption"></figcaption>
+  </figure>
+
+  <section class="nodes" aria-labelledby="nodes-title">
+    <h2 id="nodes-title">Nodes</h2>
+    <p class="intro">Ordered by creation ID. Hover a row or point to highlight its ancestor lineage from the root.</p>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Node</th>
+            <th scope="col">Parents</th>
+            <th scope="col">Status</th>
+            <th scope="col" class="num">Reward</th>
+            <th scope="col">Updated</th>
+            <th scope="col">Changed Files</th>
+            <th scope="col">Note</th>
+          </tr>
+        </thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <footer>
+    <div>store <code id="store"></code></div>
+  </footer>
+</main>
+
+<script type="application/json" id="evolution">__EVOLUTION__</script>
+<script>
+(() => {
+  "use strict";
+  const DATA = JSON.parse(document.getElementById("evolution").textContent);
+  const run = DATA.run;
+  const nodes = DATA.nodes;
+  const SVG_NS = "http://www.w3.org/2000/svg";
+
+  const byId = new Map(nodes.map((n) => [n.id, n]));
+  const root = byId.get(run.root) || null;
+  const start = root ? root.created : Math.min(run.generated, ...nodes.map((n) => n.created));
+  const hoursSince = (epoch) => Math.max(0, (epoch - start) / 3600);
+  for (const n of nodes) {
+    n.done_h = (n.status === "evaluated" || n.status === "invalid" || n.status === "failed")
+      ? hoursSince(n.updated)
+      : null;
+  }
+
+  const isNumber = (v) => typeof v === "number" && Number.isFinite(v);
+  const scored = nodes.filter((n) => n.status === "evaluated" && isNumber(n.reward));
+  const lane = nodes.filter((n) => n.status === "invalid" || n.status === "failed" || (n.status === "evaluated" && !isNumber(n.reward)));
+  const waiting = nodes.filter((n) => n.status === "pending" || n.status === "evaluating");
+  const drafts = nodes.filter((n) => n.status === "draft");
+  const rejected = nodes.filter((n) => n.status === "rejected");
+  const rootScored = root && isNumber(root.reward) ? root : null;
+  const best = scored.length ? scored.reduce((a, n) => (n.reward > a.reward ? n : a), scored[0]) : null;
+  const running = waiting.length > 0 || drafts.length > 0;
+  const rootRuns = rootScored ? (rootScored.runs || []).map((r) => r.reward).filter(isNumber) : [];
+  const band = rootRuns.length >= 2 ? [Math.min(...rootRuns), Math.max(...rootRuns)] : null;
+
+  const fmtReward = (v) => (Math.abs(v) >= 100 ? v.toFixed(1) : Math.abs(v) >= 10 ? v.toFixed(2) : v.toFixed(4));
+  const fmtClock = (epoch) => new Date(epoch * 1000).toISOString().slice(0, 16).replace("T", " ") + "Z";
+
+  const rowEls = new Map();
+  const state = { mode: "version" };
+  let current = null;
+
+  const title = run.algorithm ? `${run.algorithm} evolution` : "Evolution Report";
+  document.title = `${title} · RSI-Compass`;
+  document.getElementById("title").textContent = title;
+  const parts = ["evolution.search", `started ${fmtClock(start)}`];
+  if (run.family) parts.push(`family: ${run.family}`);
+  if (run.inherit) parts.push("inherit: true");
+  document.getElementById("kicker").textContent = parts.join(" · ");
+
+  const ledeBits = [];
+  if (run.task_name) ledeBits.push(`Evaluated on ${run.task_name}`);
+  if (run.metric_key) ledeBits.push(`metric ${run.metric_key}`);
+  if (run.model) ledeBits.push(`research model ${run.model}`);
+  if (run.instruction_file) ledeBits.push(`instruction ${run.instruction_file}`);
+  document.getElementById("lede").textContent = ledeBits.length ? ledeBits.join(" · ") + "." : "Closed-loop outer evolution run.";
+
+  const snapBits = [`Generated ${fmtClock(run.generated)}.`];
+  if (waiting.length) snapBits.push(`In flight: node(s) ${waiting.map((n) => n.id).join(", ")}.`);
+  if (run.stopped) snapBits.push(`Stopped producing: ${run.stopped}`);
+  document.getElementById("snapshot").textContent = snapBits.join(" ");
+  document.getElementById("store").textContent = run.store || "";
+
+  const summary = document.getElementById("summary");
+  const addStat = (label, value, sub) => {
+    const box = document.createElement("div");
+    box.className = "stat";
+    for (const [cls, text] of [["label", label], ["value", value], ["sub", sub]]) {
+      const div = document.createElement("div");
+      div.className = cls;
+      div.textContent = text;
+      box.append(div);
+    }
+    summary.append(box);
+  };
+  const children = scored.filter((n) => !rootScored || n.id !== rootScored.id);
+  const above = rootScored ? children.filter((n) => n.reward > rootScored.reward).length : 0;
+  let bestSub = "No scored node yet";
+  if (best) {
+    bestSub = `Node ${best.id}`;
+    if (rootScored && best.id !== rootScored.id) {
+      const delta = best.reward - rootScored.reward;
+      bestSub += ` (${delta >= 0 ? "+" : ""}${fmtReward(delta)} vs root)`;
+    }
+  }
+  addStat("Root baseline", rootScored ? fmtReward(rootScored.reward) : "—", rootScored ? `Node ${rootScored.id}` : "Not evaluated");
+  addStat("Best reward", best ? fmtReward(best.reward) : "—", bestSub);
+  addStat("Evaluated", String(scored.length), [lane.length ? `${lane.length} invalid/failed` : "", rootScored ? `${above} above root` : ""].filter(Boolean).join(" · ") || "—");
+  addStat("Queued / rejected", `${waiting.length + drafts.length} / ${rejected.length}`, [waiting.length ? `${waiting.length} queued` : "", drafts.length ? `${drafts.length} draft` : ""].filter(Boolean).join(" · ") || "Complete");
+
+  document.getElementById("key-lane").hidden = lane.length === 0;
+  document.getElementById("key-root").hidden = !rootScored;
+  document.getElementById("key-band").setAttribute("visibility", band ? "visible" : "hidden");
+  if (rootScored) {
+    document.getElementById("key-root-text").textContent = band
+      ? `Root ${fmtReward(rootScored.reward)} (replicates ${fmtReward(band[0])}–${fmtReward(band[1])})`
+      : `Root ${fmtReward(rootScored.reward)}`;
+  }
+  document.getElementById("caption").textContent = lane.length
+    ? "Each filled circle shows a node's completed evaluation reward. Invalid submissions and failed runs sit in the separate bottom lane rather than being plotted as 0.0."
+    : "Each filled circle shows a node's completed evaluation reward; the step curve tracks the running incumbent.";
+
+  const plot = document.getElementById("plot");
+  const tip = document.getElementById("tip");
+  const svgEl = (tag, attrs, parent) => {
+    const e = document.createElementNS(SVG_NS, tag);
+    for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, String(v));
+    if (parent) parent.appendChild(e);
+    return e;
+  };
+  const svgText = (parent, x, y, str, cls, anchor) => {
+    const t = svgEl("text", { x, y, class: cls, "text-anchor": anchor || "start" }, parent);
+    t.textContent = str;
+    return t;
+  };
+  const niceStep = (raw) => {
+    const power = 10 ** Math.floor(Math.log10(Math.max(raw, 1e-9)));
+    const r = raw / power;
+    return (r <= 1 ? 1 : r <= 2 ? 2 : r <= 2.5 ? 2.5 : r <= 5 ? 5 : 10) * power;
+  };
+  const decimalsOf = (step) => {
+    for (let d = 0; d < 6; d += 1) {
+      if (Math.abs(Math.round(step * 10 ** d) - step * 10 ** d) < 1e-9) return d;
+    }
+    return 4;
+  };
+  const xOf = (n) => (state.mode === "time" ? n.done_h : n.id);
+  const parentText = (n) => (n.parents.length ? `parent ${n.parents.join(", ")}` : "root");
+
+  function chainOf(id) {
+    const chain = new Set();
+    const queue = [id];
+    while (queue.length) {
+      const n = byId.get(queue.shift());
+      if (!n || chain.has(n.id)) continue;
+      chain.add(n.id);
+      queue.push(...n.parents);
+    }
+    return chain;
+  }
+
+  function render() {
+    if (current) current.svg.remove();
+    current = null;
+    const positioned = [...scored, ...lane];
+    if (!positioned.length) {
+      if (!plot.querySelector(".empty-state")) {
+        const p = document.createElement("p");
+        p.className = "empty-state";
+        p.textContent = "No evaluated nodes yet.";
+        plot.prepend(p);
+      }
+      return;
+    }
+
+    const width = Math.max(320, Math.floor(plot.clientWidth || 960));
+    const height = Math.round(Math.min(440, Math.max(280, width * 0.46)));
+    const laneSpace = lane.length ? 26 : 0;
+    const m = { top: 28, right: 20, bottom: 48 + laneSpace, left: 60 };
+    const iw = width - m.left - m.right;
+    const ih = height - m.top - m.bottom;
+    const laneY = m.top + ih + 18;
+
+    const values = scored.map((n) => n.reward);
+    if (band) values.push(band[0], band[1]);
+    const lo = values.length ? Math.min(0, ...values) : 0;
+    let hi = values.length ? Math.max(0, ...values) : 1;
+    if (hi - lo < 1e-12) hi = lo + (Math.abs(lo) || 1);
+    const step = niceStep((hi - lo) / 6);
+    const yLo = Math.floor(lo / step + 1e-9) * step;
+    const yHi = Math.ceil((hi + step * 0.25) / step - 1e-9) * step;
+    const yCount = Math.round((yHi - yLo) / step);
+    const decimals = decimalsOf(step);
+    const sy = (v) => m.top + (1 - (v - yLo) / (yHi - yLo)) * ih;
+
+    let x0 = 0;
+    let x1 = 1;
+    const xTicks = [];
+    if (state.mode === "time") {
+      const ends = positioned.map((n) => n.done_h);
+      if (run.deadline) ends.push(hoursSince(run.deadline));
+      const last = Math.max(0.5, ...ends);
+      const xStep = [0.5, 1, 2, 4, 6, 12, 24, 48].find((s) => last / s <= 7) || 72;
+      x1 = Math.ceil((last * 1.05) / xStep) * xStep;
+      for (let t = 0; t <= x1 + 1e-9; t += xStep) xTicks.push(Number(t.toFixed(2)));
+    } else {
+      const maxId = Math.max(...positioned.map((n) => n.id));
+      x0 = 0.5;
+      x1 = maxId + 0.5;
+      const xStep = [1, 2, 5, 10, 20, 50].find((s) => maxId / s <= 8) || 100;
+      if (xStep === 1) {
+        for (let t = 1; t <= maxId; t += 1) xTicks.push(t);
+      } else {
+        xTicks.push(1);
+        for (let t = xStep; t <= maxId; t += xStep) xTicks.push(t);
+      }
+    }
+    const sx = (v) => m.left + ((v - x0) / Math.max(1e-9, x1 - x0)) * iw;
+
+    const svg = svgEl("svg", { viewBox: `0 0 ${width} ${height}`, width, height, role: "group", "aria-label": "Node rewards" });
+    const back = svgEl("g", {}, svg);
+    const lines = svgEl("g", {}, svg);
+    const front = svgEl("g", {}, svg);
+
+    for (let i = 0; i <= yCount; i += 1) {
+      const v = yLo + i * step;
+      const y = sy(v);
+      svgEl("line", { x1: m.left, x2: m.left + iw, y1: y, y2: y, class: Math.abs(v) < step * 1e-6 ? "axisline" : "gridline" }, back);
+      svgText(back, m.left - 8, y + 4, v.toFixed(decimals), "tick", "end");
+    }
+    svgText(back, 6, m.top - 12, run.metric_key || "reward", "axis-title", "start");
+    if (lane.length) svgText(back, m.left - 8, laneY + 4, "no score", "tick", "end");
+
+    const tickY = m.top + ih + laneSpace;
+    svgEl("line", { x1: m.left, x2: m.left + iw, y1: tickY, y2: tickY, class: "axisline" }, back);
+    for (const t of xTicks) {
+      const x = sx(t);
+      svgEl("line", { x1: x, x2: x, y1: tickY, y2: tickY + 4, class: "axisline" }, back);
+      svgText(back, x, tickY + 18, state.mode === "time" ? `${t}h` : String(t), "tick", "middle");
+    }
+    svgText(back, m.left + iw / 2, height - 8, state.mode === "time" ? "Hours since root creation" : "Node ID", "axis-title", "middle");
+
+    if (band) {
+      svgEl("rect", { x: m.left, y: sy(band[1]), width: iw, height: sy(band[0]) - sy(band[1]), class: "band" }, back);
+    }
+    if (rootScored) {
+      const ry = sy(rootScored.reward);
+      svgEl("line", { x1: m.left, x2: m.left + iw, y1: ry, y2: ry, class: "rootline" }, back);
+    }
+
+    const pos = new Map();
+    for (const n of scored) pos.set(n.id, [sx(xOf(n)), sy(n.reward)]);
+    for (const n of lane) pos.set(n.id, [sx(xOf(n)), laneY]);
+
+    const edgeEls = [];
+    for (const n of positioned) {
+      for (const p of n.parents) {
+        if (!pos.has(p)) continue;
+        const [ax, ay] = pos.get(p);
+        const [bx, by] = pos.get(n.id);
+        const line = svgEl("line", { x1: ax, y1: ay, x2: bx, y2: by, class: "edge" }, lines);
+        edgeEls.push({ parent: p, child: n.id, line });
+      }
+    }
+
+    if (scored.length) {
+      const order = [...scored].sort((a, b) => xOf(a) - xOf(b) || a.id - b.id);
+      const steps = [];
+      for (const n of order) {
+        if (!steps.length || n.reward > steps[steps.length - 1].reward) steps.push(n);
+      }
+      let d = `M${sx(xOf(steps[0]))},${sy(steps[0].reward)}`;
+      for (let i = 1; i < steps.length; i += 1) {
+        d += `H${sx(xOf(steps[i]))}V${sy(steps[i].reward)}`;
+      }
+      d += `H${sx(xOf(order[order.length - 1]))}`;
+      svgEl("path", { d, class: "best" }, lines);
+    }
+
+    const nodeEls = new Map();
+    for (const n of [...positioned].sort((a, b) => xOf(a) - xOf(b) || a.id - b.id)) {
+      const [cx, cy] = pos.get(n.id);
+      const r = root && n.id === root.id ? 6 : 4.5;
+      const g = svgEl("g", { class: "node", tabindex: 0, "data-id": n.id }, front);
+      svgEl("circle", { cx, cy, r: 12, class: "hit" }, g);
+      svgEl("circle", { cx, cy, r: r + 3, class: "focus-ring" }, g);
+      if (n.status === "failed") {
+        svgEl("path", { d: `M${cx - 4},${cy - 4}L${cx + 4},${cy + 4}M${cx + 4},${cy - 4}L${cx - 4},${cy + 4}`, class: "cross" }, g);
+      } else {
+        svgEl("circle", { cx, cy, r, class: isNumber(n.reward) ? "dot" : "dot empty" }, g);
+      }
+      g.addEventListener("pointerenter", () => show(n));
+      g.addEventListener("pointerleave", (ev) => { if (ev.pointerType !== "touch") hide(); });
+      g.addEventListener("focus", () => show(n));
+      g.addEventListener("blur", hide);
+      nodeEls.set(n.id, g);
+    }
+
+    const empty = plot.querySelector(".empty-state");
+    if (empty) empty.remove();
+    plot.prepend(svg);
+    if (!document.getElementById("lineage").checked) svg.classList.add("lineage-off");
+    current = { svg, nodeEls, edgeEls, pos };
+  }
+
+  function applyFocus(chartId, rowId) {
+    if (!current) return;
+    const chain = chainOf(chartId);
+    current.svg.classList.add("focusing");
+    for (const [nid, g] of current.nodeEls) g.classList.toggle("on", chain.has(nid));
+    for (const edge of current.edgeEls) edge.line.classList.toggle("on", chain.has(edge.parent) && chain.has(edge.child));
+    for (const [rid, tr] of rowEls) tr.classList.toggle("on", rid === rowId);
+  }
+
+  function clearFocus() {
+    for (const tr of rowEls.values()) tr.classList.remove("on");
+    if (!current) return;
+    current.svg.classList.remove("focusing");
+    for (const g of current.nodeEls.values()) g.classList.remove("on");
+    for (const edge of current.edgeEls) edge.line.classList.remove("on");
+  }
+
+  function show(n) {
+    if (!current || !current.pos.has(n.id)) return;
+    applyFocus(n.id, n.id);
+    tip.replaceChildren();
+    const line = (cls, str) => {
+      const div = document.createElement("div");
+      div.className = cls;
+      div.textContent = str;
+      tip.append(div);
+    };
+    line("v", isNumber(n.reward) ? fmtReward(n.reward) : n.status);
+    line("meta", `Node ${n.id} · ${parentText(n)}`);
+    if (n.done_h !== null) line("meta", `t+${n.done_h.toFixed(2)}h · ${fmtClock(n.updated)}`);
+    if (n.error) line("meta strong", n.error);
+    if (n.turn_failure) line("meta strong", `Turn failure: ${n.turn_failure}`);
+    if (root && n.id === root.id) line("note", "Unmodified root baseline.");
+    else if (n.note) line("note", n.note);
+    if (n.changed.length) line("files", `Changed: ${n.changed.join(", ")}`);
+    tip.hidden = false;
+
+    const [cx, cy] = current.pos.get(n.id);
+    const pw = plot.clientWidth || 800;
+    const ph = plot.clientHeight || 360;
+    const tw = tip.offsetWidth;
+    const th = tip.offsetHeight;
+    let left = cx + 16;
+    if (left + tw > pw - 4) left = cx - 16 - tw;
+    tip.style.left = `${Math.max(4, left)}px`;
+    tip.style.top = `${Math.max(-4, cy < ph / 2 ? cy + 12 : cy - th - 12)}px`;
+  }
+
+  function hide() {
+    tip.hidden = true;
+    clearFocus();
+  }
+
+  function marker(kind) {
+    const s = svgEl("svg", { width: 12, height: 12, viewBox: "0 0 12 12", "aria-hidden": "true" });
+    if (kind === "dot") svgEl("circle", { cx: 6, cy: 6, r: 4.5, class: "dot" }, s);
+    else if (kind === "empty") svgEl("circle", { cx: 6, cy: 6, r: 4, class: "dot empty" }, s);
+    else if (kind === "cross") svgEl("path", { d: "M2,2L10,10M10,2L2,10", class: "cross" }, s);
+    else if (kind === "dash") svgEl("line", { x1: 2, x2: 10, y1: 6, y2: 6, class: "mark-line" }, s);
+    else svgEl("circle", { cx: 6, cy: 6, r: 4, class: "mark-wait" }, s);
+    return s;
+  }
+
+  function outcome(n) {
+    if (n.status === "evaluated") return isNumber(n.reward) ? ["dot", "evaluated"] : ["empty", "no reward"];
+    if (n.status === "invalid") return ["empty", `invalid: ${n.error || "invalid submission"}`];
+    if (n.status === "failed") return ["cross", `failed: ${n.error || "evaluation error"}`];
+    if (n.status === "rejected") return ["dash", `rejected: ${n.reason || "gate failed"}`];
+    return ["wait", n.status];
+  }
+
+  const tbody = document.getElementById("rows");
+  for (const n of nodes) {
+    const tr = document.createElement("tr");
+    const cell = (cls, content) => {
+      const td = document.createElement("td");
+      if (cls) td.className = cls;
+      if (content !== undefined) td.append(content);
+      tr.append(td);
+      return td;
+    };
+    const idCell = cell("id", String(n.id));
+    const addTag = (str) => {
+      const tag = document.createElement("span");
+      tag.className = "tag";
+      tag.textContent = str;
+      idCell.append(tag);
+    };
+    if (root && n.id === root.id) addTag("root");
+    if (n.id === run.selected) addTag("selected");
+    cell("id", n.parents.length ? n.parents.join(", ") : "—");
+
+    const [kind, label] = outcome(n);
+    const chip = document.createElement("span");
+    chip.className = "chip";
+    chip.append(marker(kind), document.createTextNode(label));
+    cell("", chip);
+
+    cell("num", isNumber(n.reward) ? fmtReward(n.reward) : "—");
+    cell("when", n.done_h !== null ? `t+${n.done_h.toFixed(2)}h · ${fmtClock(n.updated)}` : "—");
+    cell("files-cell", n.changed.length ? n.changed.join(", ") : "—");
+
+    const noteCell = cell("note-cell");
+    const text = document.createElement("div");
+    text.className = "note-text";
+    text.textContent = (root && n.id === root.id) ? "Unmodified baseline root." : (n.note || n.reason || n.error || "—");
+    noteCell.append(text);
+    if ((n.note || "").length > 180) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "more";
+      btn.textContent = "Expand";
+      btn.addEventListener("click", () => {
+        const open = noteCell.classList.toggle("open");
+        btn.textContent = open ? "Collapse" : "Expand";
+      });
+      noteCell.append(btn);
+    }
+
+    tr.addEventListener("pointerenter", () => applyFocus(n.id, n.id));
+    tr.addEventListener("pointerleave", clearFocus);
+    tbody.append(tr);
+    rowEls.set(n.id, tr);
+  }
+
+  for (const btn of document.querySelectorAll(".seg button")) {
+    btn.addEventListener("click", () => {
+      state.mode = btn.dataset.mode;
+      for (const other of document.querySelectorAll(".seg button")) {
+        other.setAttribute("aria-pressed", String(other === btn));
+      }
+      render();
+    });
+  }
+  document.getElementById("lineage").addEventListener("change", (event) => {
+    if (current) current.svg.classList.toggle("lineage-off", !event.target.checked);
+  });
+
+  render();
+  if (typeof ResizeObserver !== "undefined") {
+    new ResizeObserver(() => render()).observe(plot);
+  }
+})();
+</script>
+</body>
+</html>
