@@ -20,12 +20,14 @@ upstream_revision = "3ed1d32ff1ec1f41282be6f8ebbcec07b19fc3d1"
 [metadata.shared_inputs.models]
 env = "PTB_SHARED_MODELS"
 default_path = "/hypervolve/share/data-refactor/models"
-target = "/hypervolve/share/data-refactor/models"
+target = "/opt/models"
+legacy_targets = ["/hypervolve/share/data-refactor/models"]
 
 [metadata.shared_inputs.datasets]
 env = "PTB_SHARED_DATASETS"
 default_path = "/hypervolve/share/data-refactor/hf/datasets"
-target = "/hypervolve/share/data-refactor/hf/datasets"
+target = "/opt/datasets"
+legacy_targets = ["/hypervolve/share/data-refactor/hf/datasets"]
 
 [agent]
 timeout_sec = 18000

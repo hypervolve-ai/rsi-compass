@@ -464,19 +464,19 @@
     },
     "instruction.md": {
       "source": "Published English research instruction for task version 0.2.0.",
-      "sha256": "8da51cd65f3382fa553d000c23537f040920b7cef0645307c131cc951b6f3e78"
+      "sha256": "d3ba57cde1a22ac8bb3b2f2dd860af88608a46df5be73664a3f61482ec2da24b"
     },
     "task.toml": {
       "source": "Harbor task definition, resource budgets, and shared input targets for version 0.2.0.",
-      "sha256": "e025d04cad1b62f390f0d8d59c8772e4be3deb0a88e4261589ba99258d600466"
+      "sha256": "75f735a5227f6ce65cceb1bf1652f0d926a7bf59c32b24bdef3bec6ff42c82c7"
     },
     "environment/docker-compose.yaml": {
       "source": "Harbor research-phase Compose definition for version 0.2.0.",
-      "sha256": "14a34a49567e591893444890a617b617146e3378ac23efc6475d06738a895660"
+      "sha256": "6baeaaea030c0d86c81bb0a903d5d7c751823ea2d24929475d5f4672a74ed23a"
     },
     "tests/docker-compose.yaml": {
       "source": "Harbor verifier-phase Compose definition for version 0.2.0.",
-      "sha256": "593a95ed59c34211974cc5c4208fe94c944d20606d5b8da86aa669e2cd31ae50"
+      "sha256": "d893cac436b5de023f7f4c59b20ecaa91a64bfaed04dc18d15c60e6fe03b0126"
     },
     "environment/finish_research.py": {
       "source": "RSI-Compass task-owned runtime configuration",
@@ -504,6 +504,7 @@
     "0.2.0: task-owned RESEARCH_SECONDS fixes research to 18000 seconds; EVALUATION_SECONDS fixes final scoring and new checkpoint regrades to 7200 seconds. Recovery keeps the original recorded budget and deadline.",
     "Published task.toml, instruction.md, and both phase Compose files are maintained directly and pinned by SHA-256 in provenance.json; task.toml metadata.shared_inputs declares shared model/data env names, default host roots, and container targets verified against both phase mounts.",
     "Published as POST-TRAINING TASK N (hypervolve/post-training-task-n) under tasks/post_training_task_n; recovery and audit reuse recognize legacy math500_ptb trial identities.",
-    "External source inventories use task-specific PTB_TASK_N_TREE and exclude interpreter-dependent __pycache__ bytecode directories."
+    "External source inventories use task-specific PTB_TASK_N_TREE and exclude interpreter-dependent __pycache__ bytecode directories.",
+    "Container mounts for shared models and datasets are standardized to /opt/models and /opt/datasets across both phases, instructions, and shared_assets.json (removing /hypervolve/share container paths and the redundant Dockerfile symlink while retaining host asset discovery and legacy_targets recovery compatibility)."
   ]
 }

@@ -66,13 +66,31 @@ def recorded_gpu_devices(trial):
     return None, []
 
 
+def mount_target_candidates(record):
+    """Return ordered container mount targets: current target followed by any legacy aliases."""
+    legacy = record.get("legacy_targets") or ()
+    return (record["target"], *legacy) if legacy else record["target"]
+
+
+def _resolve_mount_source(mounts, target):
+    # Support historical trials whose recorded container.json uses pre-migration mount targets.
+    candidates = (target,) if isinstance(target, str) else tuple(target)
+    for destination in candidates:
+        if destination in mounts:
+            return mounts[destination]
+    return None
+
+
 def original_mount_sources(trial, targets):
     """Restore large-input/runtime locations not included in frozen code snapshots."""
     for phase in ("test", "research"):
         path = trial / "environment" / phase / "container.json"
         if path.is_file():
             mounts = {m["Destination"]: m["Source"] for m in json.loads(path.read_text())["mounts"]}
-            if all(target in mounts for target in targets.values()):
+            matched = {
+                key: _resolve_mount_source(mounts, target) for key, target in targets.items()
+            }
+            if all(source is not None for source in matched.values()):
                 # A containerized daemon may report a different filesystem root.
                 # Derive its prefix from our known artifact bind paths, never from
                 # a hardcoded host prefix or today's source-location variables.
@@ -91,8 +109,7 @@ def original_mount_sources(trial, targets):
                     raise ValueError("Original mount namespace mapping is inconsistent")
                 prefix = next(iter(prefixes), "")
                 locations = {}
-                for key, target in targets.items():
-                    source = mounts[target]
+                for key, source in matched.items():
                     if prefix and not source.startswith(prefix + "/"):
                         raise ValueError("Original input is outside the recorded mount namespace")
                     locations[key] = source[len(prefix) :]

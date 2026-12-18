@@ -31,13 +31,13 @@ services:
         create_host_path: false
     - type: bind
       source: ${HB_TASK_SOURCE_MODELS:?Use the task launcher}
-      target: /hypervolve/share/data-refactor/models
+      target: /opt/models
       read_only: true
       bind:
         create_host_path: false
     - type: bind
       source: ${HB_TASK_SOURCE_DATASETS:?Use the task launcher}
-      target: /hypervolve/share/data-refactor/hf/datasets
+      target: /opt/datasets
       read_only: true
       bind:
         create_host_path: false

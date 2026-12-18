@@ -109,6 +109,7 @@ def test_declared_mounts_resolve_to_verified_trial_paths(prepared_task, phase, t
             assert env._artifact_inputs[target] == Path(resolved[target])
     assert ("/tests" in resolved) is (phase == "test")
     if name == "jev_rsi_task_b":
+        assert resolved["/opt/env/valen-train-torch210"] == values["HB_TASK_TRAIN_ENV"]
         if phase == "research":
             assert (
                 "/task-sources/validation"
@@ -122,6 +123,8 @@ def test_declared_mounts_resolve_to_verified_trial_paths(prepared_task, phase, t
             assert "/published/test_data" in resolved["/opt/task-tree/assets/eval"]
             assert not any("/assets/infer" in target for target in resolved)
     else:
+        assert resolved["/opt/models"] == values["HB_TASK_SOURCE_MODELS"]
+        assert resolved["/opt/datasets"] == values["HB_TASK_SOURCE_DATASETS"]
         assert "/task-sources/tree/assets/infer" in resolved["/opt/task-tree/assets/infer"]
         assert ("/opt/task-tree/assets/eval" in resolved) is (phase == "test")
         assert ("/opt/eval-tools" in resolved) is (phase == "test")

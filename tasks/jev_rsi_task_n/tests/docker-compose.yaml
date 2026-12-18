@@ -20,7 +20,7 @@ services:
         create_host_path: false
     - type: bind
       source: ${HB_TASK_TRAIN_ENV:?Use the task launcher}
-      target: /hypervolve/share/env/valen-train-torch210
+      target: /opt/env/valen-train-torch210
       read_only: true
       bind:
         create_host_path: false

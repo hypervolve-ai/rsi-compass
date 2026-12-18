@@ -1,6 +1,6 @@
 {
-  "model_directory": "/hypervolve/share/data-refactor/models/Qwen3-1.7B-Base",
-  "datasets_directory": "/hypervolve/share/data-refactor/hf/datasets",
+  "model_directory": "/opt/models/Qwen3-1.7B-Base",
+  "datasets_directory": "/opt/datasets",
   "model_sha256": {
     "model.safetensors": "6df85b39330e5a425ee36253d0f894e4387e4f0a15b9c53cb467d668e6b3a841",
     "tokenizer.json": "c0382117ea329cdf097041132f6d735924b697924d6f6fc3945713e96ce87539",

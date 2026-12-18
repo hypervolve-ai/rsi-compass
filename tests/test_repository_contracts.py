@@ -138,6 +138,51 @@ def test_container_commands_have_local_files_or_declared_mounts(task, phase):
     assert checked, f"No container script references checked: {task.name}/{phase}"
 
 
+@pytest.mark.parametrize("task", TASKS, ids=lambda task: task.name)
+def test_container_definitions_do_not_expose_cluster_share_paths(task):
+    # Container mount targets and in-container task materials must stay portable (e.g. under /opt)
+    # instead of embedding host cluster paths such as /hypervolve/share.
+    cluster_prefix = "/hypervolve/share"
+    for phase in ("environment", "tests"):
+        compose_path = task / phase / "docker-compose.yaml"
+        volumes = yaml.safe_load(compose_path.read_text())["services"]["main"].get("volumes", [])
+        for volume in volumes:
+            target = volume["target"]
+            assert not target.startswith(cluster_prefix), (
+                f"{compose_path.relative_to(ROOT)} mounts cluster path inside container: {target}"
+            )
+
+    config = tomllib.loads((task / "task.toml").read_text())
+    metadata = config.get("metadata", {})
+    for name, record in (metadata.get("shared_inputs") or {}).items():
+        target = record.get("target", "")
+        assert not target.startswith(cluster_prefix), (
+            f"{task.name}/task.toml shared_inputs.{name}.target uses cluster path: {target}"
+        )
+    train_runtime = metadata.get("train_runtime") or {}
+    if "target" in train_runtime:
+        target = train_runtime["target"]
+        assert not target.startswith(cluster_prefix), (
+            f"{task.name}/task.toml train_runtime.target uses cluster path: {target}"
+        )
+
+    container_files = [
+        task / "instruction.md",
+        task / "environment/Dockerfile",
+        task / "environment/shared_assets.json",
+        *(task / "environment").glob("*.sh"),
+        *(task / "environment").glob("*.py"),
+        *(task / "tests").glob("*.sh"),
+        *(task / "tests").glob("*.py"),
+        *(task / "solution").glob("*.sh"),
+        *(task / "solution").glob("*.py"),
+    ]
+    for path in sorted({p for p in container_files if p.is_file()}):
+        assert cluster_prefix not in path.read_text(encoding="utf-8"), (
+            f"{path.relative_to(ROOT)} references {cluster_prefix} inside container"
+        )
+
+
 ENTRYPOINTS = [
     *(task / "run.py" for task in TASKS),
     *(task / "audit.py" for task in TASKS if (task / "audit.py").is_file()),

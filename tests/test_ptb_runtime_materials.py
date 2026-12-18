@@ -206,3 +206,58 @@ def test_recovery_uses_generated_mount_targets_and_original_sources_without_expo
     options, locations = regrade.recovery_options(tmp_path / "trial", {"environment": {}})
     assert options == {"gpu_device": "GPU-original"}
     assert locations == {record["env"]: "/original/" + key for key, record in inputs.items()}
+
+
+@pytest.mark.parametrize("task", TASKS)
+@pytest.mark.parametrize(
+    "destinations",
+    [
+        {"models": "/opt/models", "datasets": "/opt/datasets"},
+        {
+            "models": "/hypervolve/share/data-refactor/models",
+            "datasets": "/hypervolve/share/data-refactor/hf/datasets",
+        },
+    ],
+    ids=["current-opt", "legacy-share"],
+)
+@pytest.mark.parametrize("daemon_prefix", ["", "/daemon-root"])
+def test_recovery_accepts_current_and_legacy_mount_targets(
+    task, destinations, daemon_prefix, tmp_path, monkeypatch
+):
+    regrade = importlib.import_module(f"tasks.{task}.regrade")
+    trial = tmp_path / "trial"
+    phase = trial / "environment/test"
+    phase.mkdir(parents=True)
+    (phase / "gpu.txt").write_text("NVIDIA H100 80GB HBM3, GPU-original\n")
+    (phase / "container.json").write_text(
+        json.dumps(
+            {
+                "mounts": [
+                    {
+                        "Destination": destinations["models"],
+                        "Source": daemon_prefix + "/original/models",
+                    },
+                    {
+                        "Destination": destinations["datasets"],
+                        "Source": daemon_prefix + "/original/datasets",
+                    },
+                    {
+                        "Destination": "/app/output",
+                        "Source": daemon_prefix + str(trial.resolve() / "verifier-inputs/output"),
+                    },
+                    {
+                        "Destination": "/app/work",
+                        "Source": daemon_prefix + str(trial.resolve() / "verifier-inputs/work"),
+                    },
+                ]
+            }
+        )
+    )
+    monkeypatch.setenv("PTB_SHARED_MODELS", "/wrong/models")
+    monkeypatch.setenv("PTB_SHARED_DATASETS", "/wrong/datasets")
+    options, locations = regrade.recovery_options(trial, {"environment": {}})
+    assert options == {"gpu_device": "GPU-original"}
+    assert locations == {
+        "PTB_SHARED_MODELS": "/original/models",
+        "PTB_SHARED_DATASETS": "/original/datasets",
+    }

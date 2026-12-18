@@ -64,11 +64,11 @@
   },
   "files": {
     "instruction.md": {
-      "sha256": "05cb096d7e975e317c8368c0335f0e5e08f29ee8fd56a67f3f957f4cc1c096d4",
+      "sha256": "a791e1500c0d07bd668331b0caba91ab6a08361dd5d3ae9a53ae39573bdf8ee5",
       "source": "Published English research instruction for task version 0.2.0."
     },
     "task.toml": {
-      "sha256": "7526755d1919fb5b26a2c9a8619a876c68713ac3c871ef2a51ce2258171f3ac5",
+      "sha256": "0ddd59a3afd92d53ae52c9760053025a35271b47c14e953e5047ff87f82b3ce1",
       "source": "Harbor task definition and resource budgets for version 0.2.0."
     },
     "source-manifests/audit.json": {
@@ -100,5 +100,5 @@
       "source": "Python binary SHA-256 and installed package versions from the declared read-only Valen environment."
     }
   },
-  "adaptation": "Published task tree valen_0p8b_training_recipe_1111_v2 with 400-record VisualDecisionBench validation split (1,002 hidden records / 1,205 hard-label questions) and two_block_mean reward over four boards. Scores are not comparable with retired hypervolve/jev-rsi. Original evaluator, four boards, checkpoint gate, and audit policy are preserved; local GPU execution, phase visibility, and Harbor artifact handoff are adapted. Budget cells are {1h, 3h} (default 3h) on 1 GPU with 3h scoring."
+  "adaptation": "Published task tree valen_0p8b_training_recipe_1111_v2 with 400-record VisualDecisionBench validation split (1,002 hidden records / 1,205 hard-label questions) and two_block_mean reward over four boards. Scores are not comparable with retired hypervolve/jev-rsi. Original evaluator, four boards, checkpoint gate, and audit policy are preserved; local GPU execution, phase visibility, and Harbor artifact handoff are adapted. Budget cells are {1h, 3h} (default 3h) on 1 GPU with 3h scoring. Shared Valen training runtime mounts at /opt/env/valen-train-torch210 inside both phases while retaining host asset discovery and legacy_targets recovery compatibility."
 }
