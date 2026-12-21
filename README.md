@@ -211,7 +211,10 @@ directly with its `run.py` and invoke the matching family runner under
 `evolution/families/<family>/evolve.py` (`posttrain`, `jev`, `dualbrain`, or `proteingym`) on a
 completed Task B trial to produce a frozen experience package and `r1-agent-config.json`. See the
 [Skills Evolve guide](docs/dev/skills-evolve.md) (`evolution/skills_evolve/` and
-`evolution/families/`).
+`evolution/families/`). For closed-loop multi-iteration outer evolution (`hill_climb` and
+DGM-H `hyperagent`), use `evolution/families/<family>/search.py`; see the
+[iterative evolution guide](docs/dev/iterative-evolution.md) (`evolution/search/`,
+`evolution/hill_climb/`, `evolution/hyperagent/`).
 
 ## Repository Layout
 
@@ -220,7 +223,7 @@ completed Task B trial to produce a frozen experience package and `r1-agent-conf
 | `tasks/<task>/`              | Standalone task definition (`task.toml`, `instruction.md`, `run.py`, `environment/`, `tests/`, `provenance.json`, plus optional `regrade.py` / `audit.py`) |
 | `tasks/proteingym_common/`   | Shared science task library for ProteinGym Task B / Task N                                                                                                 |
 | `tasks/terminus2opt_common/` | Shared target-harness engine for Terminus2OPT Task B / Task N                                                                                              |
-| `evolution/`                 | Reusable isolated evolution methods (`skills_evolve/`) and per-family evidence adapters (`families/`)                                                      |
+| `evolution/`                 | Reusable isolated evolution methods (`skills_evolve/`, `search/`, `hill_climb/`, `hyperagent/`) and per-family adapters (`families/`)                      |
 | `leaderboard/`               | Leaderboard registry, validated entries, ingestion/render CLI, and static web UI                                                                           |
 | `infra/`                     | Shared launcher, environment isolation, source snapshots, evaluation/recovery, audit, and agent preparation                                                |
 | `configs/`                   | Shared research agent presets (`configs/agents/`)                                                                                                          |
