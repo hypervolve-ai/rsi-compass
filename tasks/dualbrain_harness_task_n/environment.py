@@ -9,6 +9,7 @@ from pathlib import Path
 import subprocess
 import tomllib
 import tempfile
+from typing import Literal
 
 from harbor.models.task.config import NetworkMode
 from pydantic import Field
@@ -17,7 +18,7 @@ from infra.env_config import service_credentials
 from infra.evaluation import write_report as write
 from harbor.environments.docker.docker import DockerOptions
 from harbor.environments.options import EnvironmentOptions
-from infra.task_environment import TaskDockerEnvironment
+from infra.task_environment import PhaseRuntimeSpec, RuntimeMount, TaskDockerEnvironment
 
 ROOT = Path(__file__).resolve().parent
 
@@ -77,6 +78,8 @@ class CUATaskOptions(EnvironmentOptions):
     disk_reserve_gib: float = Field(default=12, ge=1.5, le=12, allow_inf_nan=False)
     site_storage_root: str | None = None
     preloaded_images_only: bool = False
+    site_backend: Literal["auto", "docker", "gateway"] = "auto"
+    site_tags: dict[str, str] | None = None
 
 
 class CUAOptions(CUATaskOptions, DockerOptions):
@@ -85,6 +88,8 @@ class CUAOptions(CUATaskOptions, DockerOptions):
 
 async def guarded(env, awaitable, report_dir):
     """Abort this evaluation and clean only its sites if free space becomes critical."""
+    if not hasattr(env, "_site_backend") or env._site_backend is None:
+        return await awaitable
     operation = asyncio.create_task(awaitable)
     try:
         while not operation.done():
@@ -125,6 +130,8 @@ class CUATaskMixin:
         site_storage_root=None,
         preloaded_images_only=False,
         service_models=None,
+        site_backend="auto",
+        site_tags=None,
         **kwargs,
     ):
         self.evaluation_instances = checked_instances(
@@ -136,6 +143,10 @@ class CUATaskMixin:
         self.site_storage_root = Path(site_storage_root).resolve() if site_storage_root else None
         self.preloaded_images_only = preloaded_images_only
         self._requested_service_models = service_models
+        self._requested_site_backend = site_backend
+        self._requested_site_tags = dict(site_tags) if site_tags else None
+        self._site_backend = None
+        self._site_catalog = None
         super().__init__(
             *args,
             instances=instances,
@@ -143,32 +154,46 @@ class CUATaskMixin:
             disk_reserve_gib=disk_reserve_gib,
             site_storage_root=str(self.site_storage_root) if self.site_storage_root else None,
             preloaded_images_only=preloaded_images_only,
+            site_backend=site_backend,
+            site_tags=site_tags,
             **kwargs,
         )
+
+    def _resolved_site_backend(self) -> str:
+        requested = getattr(self, "_requested_site_backend", "auto")
+        if requested in ("docker", "gateway"):
+            return requested
+        if isinstance(self, TaskDockerEnvironment):
+            return "docker"
+        if hasattr(self, "_get_profile"):
+            return "gateway"
+        return "docker"
 
     def _prepare_task_phase_sources(self, sources):
         sources = dict(super()._prepare_task_phase_sources(sources))
         task = self.environment_dir.parent
         receipt = self.trial_paths.trial_dir / "runtime-inputs.json"
+        expected_backend = self._resolved_site_backend()
         if receipt.exists():
             paths = json.loads(receipt.read_text())
         else:
             provenance = json.loads((task / "provenance.json").read_text())
-            tree = resolve_asset_path(
-                provenance["external_sources"]["evaluator"]["default_path"],
-                env_keys=("CUA_TASK_TREE",),
-            )
             paths = {
-                "site_backend": "docker",
-                "images": str(
+                "site_backend": expected_backend,
+                "runtime": str(runtime_path(task)),
+            }
+            if expected_backend == "docker":
+                tree = resolve_asset_path(
+                    provenance["external_sources"]["evaluator"]["default_path"],
+                    env_keys=("CUA_TASK_TREE",),
+                )
+                paths["images"] = str(
                     resolve_asset_path(
                         tree / "assets/infer/webarena-verified/images",
                         env_keys=("CUA_DOCKER_IMAGES",),
                     )
-                ),
-                "runtime": str(runtime_path(task)),
-            }
-        if paths.get("site_backend") != "docker":
+                )
+        if paths.get("site_backend") != expected_backend:
             raise ValueError("This trial used another website backend; start a new versioned trial")
         runtime = Path(paths["runtime"])
         verify_runtime(task, runtime)
@@ -195,7 +220,7 @@ class CUATaskMixin:
         if not receipt.exists():
             receipt.write_text(json.dumps(paths, indent=2) + "\n")
         self._runtime_path = runtime
-        self._image_path = Path(paths["images"])
+        self._image_path = Path(paths["images"]) if paths.get("images") else None
         # Pin the local scoring adaptation for both phases of this trial too.
         # Harbor jobs_dir may be relative; Compose resolves bind sources against
         # its environment directory, so every host adapter mount must be absolute.
@@ -254,8 +279,145 @@ class CUATaskMixin:
             HB_TASK_SITES_DIR=str(site_adapter),
         )
         if self._site_manager:
-            sources["HB_TASK_SITE_CONTROL"] = self._site_manager.socket_dir.name
+            if hasattr(self._site_manager, "control_path"):
+                sources["HB_TASK_SITE_CONTROL"] = str(self._site_manager.control_path)
+            else:
+                sources["HB_TASK_SITE_CONTROL"] = self._site_manager.socket_dir.name
         return sources
+
+    def _build_phase_spec(self, *, source_vars=None):
+        spec = super()._build_phase_spec(source_vars=source_vars)
+        if self._resolved_site_backend() == "gateway":
+            # Gateway site control exchanges atomic JSON files inside /run/cua-sites.
+            adjusted = tuple(
+                RuntimeMount(
+                    source=m.source,
+                    target=m.target,
+                    read_only=False if m.target == "/run/cua-sites" else m.read_only,
+                )
+                for m in spec.mounts
+            )
+            return PhaseRuntimeSpec(
+                phase=spec.phase,
+                source_vars=spec.source_vars,
+                mounts=adjusted,
+                env=spec.env,
+                gpu=spec.gpu,
+                network_mode=spec.network_mode,
+                force_no_network=spec.force_no_network,
+                build_args=spec.build_args,
+            )
+        return spec
+
+    def _phase_bootstrap_extra_commands(self):
+        if self._resolved_site_backend() != "gateway":
+            return ()
+        # Prebuilt generic images may omit Chromium's shared libraries installed in CUA's Dockerfile.
+        # Check with ldd and install only missing libs idempotently before entrypoint runs.
+        return (
+            "CHROME=/opt/task-tree/assets/infer/envs/ms-playwright/chromium-1117/chrome-linux/chrome; "
+            'if [ -x "$CHROME" ] && [ "$(ldd "$CHROME" 2>/dev/null | grep -c "not found")" -gt 0 ]; then '
+            "rm -f /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources 2>/dev/null || true; "
+            'MIRROR="${APT_MIRROR:-http://mirrors.tuna.tsinghua.edu.cn/ubuntu}"; '
+            'printf "deb %s noble main universe\\ndeb %s noble-updates main universe\\n'
+            'deb %s noble-security main universe\\n" "$MIRROR" "$MIRROR" "$MIRROR" > /etc/apt/sources.list; '
+            "apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends "
+            "libnss3 libnspr4 libatk1.0-0t64 libatk-bridge2.0-0t64 libcups2t64 libdrm2 libxkbcommon0 "
+            "libatspi2.0-0t64 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libgbm1 libpango-1.0-0 "
+            "libcairo2 libasound2t64 libx11-6 libxcb1 libxext6; fi",
+        )
+
+    async def prepare_evaluation_sites(self):
+        for instance in self.evaluation_instances:
+            await asyncio.to_thread(
+                self._site_manager.reset, instance, list(self._site_catalog["sites"])
+            )
+
+    async def start(self, force_build=False):
+        if self._resolved_site_backend() == "gateway" and not isinstance(
+            self, TaskDockerEnvironment
+        ):
+            from tasks.dualbrain_harness_task_n.gateway_sites import GatewaySiteManager
+
+            await asyncio.to_thread(self._prepare_phase_sources)
+            catalog = json.loads((self._site_adapter / "site-images.json").read_text())
+            self._site_catalog = catalog
+            self._site_manager = GatewaySiteManager(
+                self.trial_paths.trial_dir,
+                self.phase,
+                catalog,
+                profile=self._get_profile(),
+                site_tags=self._requested_site_tags,
+            )
+            if self.phase == "test":
+                self._site_manager.allowed = self.evaluation_instances
+            try:
+                await super().start(force_build=force_build)
+            except BaseException:
+                try:
+                    await asyncio.shield(self.stop())
+                except Exception:
+                    pass
+                raise
+            return
+        await super().start(force_build=force_build)
+
+    async def stop(self, delete=True):
+        if self._resolved_site_backend() == "gateway" and not isinstance(
+            self, TaskDockerEnvironment
+        ):
+            cleanup_error = None
+            try:
+                if self._site_manager is not None and getattr(self, "_mailbox", None) is not None:
+                    try:
+                        result = await super().exec(
+                            command=self.COLLECT_COMMAND, timeout_sec=200, user="root"
+                        )
+                        if result.return_code:
+                            raise RuntimeError("CUA processes or websites did not clean up")
+                    except Exception as exc:
+                        cleanup_error = exc
+                        report = (
+                            self.trial_paths.trial_dir
+                            / "environment"
+                            / self.phase
+                            / "cleanup-error.json"
+                        )
+                        report.parent.mkdir(parents=True, exist_ok=True)
+                        report.write_text(
+                            json.dumps({"error_type": type(exc).__name__, "completed": False})
+                            + "\n"
+                        )
+            finally:
+                if self._site_manager is not None:
+                    try:
+                        await asyncio.to_thread(self._site_manager.close)
+                    except Exception as exc:
+                        cleanup_error = exc
+                        report = (
+                            self.trial_paths.trial_dir
+                            / "environment"
+                            / self.phase
+                            / "cleanup-error.json"
+                        )
+                        report.parent.mkdir(parents=True, exist_ok=True)
+                        report.write_text(
+                            json.dumps({"error_type": type(exc).__name__, "completed": False})
+                            + "\n"
+                        )
+                    finally:
+                        self._site_manager = None
+                await super().stop(delete=delete)
+                if hasattr(self, "_runtime_path"):
+                    await asyncio.to_thread(
+                        verify_runtime, self.environment_dir.parent, self._runtime_path
+                    )
+            if cleanup_error:
+                raise RuntimeError(
+                    "CUA cleanup failed; see environment cleanup-error.json"
+                ) from cleanup_error
+            return
+        await super().stop(delete=delete)
 
     def _phase_network_mode(self):
         mode = super()._phase_network_mode()

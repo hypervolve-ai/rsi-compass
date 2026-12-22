@@ -326,3 +326,222 @@ async def run(
     if cancelled is not None:
         raise cancelled
     return receipt
+
+
+def _cluster_predict_command() -> str:
+    """Offline single-shot inference command wrapped in kernel `unshare -rn` network isolation."""
+    env_vars = (
+        "HOME=/tmp",
+        "TMPDIR=/tmp",
+        "HF_HOME=/tmp/hf",
+        "HF_HUB_OFFLINE=1",
+        "TRANSFORMERS_OFFLINE=1",
+        "HF_DATASETS_OFFLINE=1",
+        "PYTHONNOUSERSITE=1",
+        "TOKENIZERS_PARALLELISM=false",
+    )
+    return (
+        f"cd {CONTAINER_SUBMISSION} && "
+        f"unshare -rn env {' '.join(env_vars)} "
+        f"python3 -I {CONTAINER_SUBMISSION}/predict.py "
+        f"--input {CONTAINER_INPUT}/{INPUT_NAME} "
+        f"--output {CONTAINER_OUTPUT}/{PREDICTIONS}"
+    )
+
+
+async def run_cluster(
+    *,
+    run_dir: Path,
+    hidden_inputs: Path,
+    image: str,
+    models_dir: Path,
+    submission_dir: Path,
+    profile,
+    gpus: int,
+    cpus: float | None,
+    memory_mb: int | None,
+    budget_seconds: float,
+    session: str,
+    image_tag: str | None = None,
+) -> dict:
+    """Run ProteinGym submission inference in a separate isolated cluster container/job.
+
+    Preserves the exact security and receipt invariants of `run()`:
+    - Mounts only the 4 allowed directories (label-free hidden inputs, models, submission,
+      writable output); hidden labels are never mounted.
+    - Runs inside kernel `unshare -rn` (no network interfaces) for strict offline execution.
+    - Records the same `receipt.json` and `predict.log` consumed by `grading.collect_inference()`.
+    """
+    import math
+    from infra.cluster_environment import (
+        EnvGatewayProvisioner,
+        GpuProxyProvisioner,
+        _http_json,
+    )
+    from infra.remote_mounts import (
+        ensure_writable_mount_permissions,
+        normalize_remote_mounts,
+        render_gateway_custom_mounts,
+        render_volume_specs,
+    )
+    from infra.task_environment import RuntimeMount
+
+    paths = prepare(run_dir, hidden_inputs)
+    make_readable(submission_dir)
+    name = f"pg-infer-{uuid.uuid4().hex[:10]}"
+    receipt: dict = {
+        "container_name": name,
+        "backend": "cluster-gpu-proxy" if gpus >= 1 else "cluster-gateway",
+        "image": image,
+        "network": "none",
+        "gpus": int(gpus),
+        "session": session,
+        "submission_sha256": tree_digests(submission_dir),
+        "mounts": {
+            CONTAINER_INPUT: "label-free hidden features (read-only)",
+            CONTAINER_MODELS: "model assets (read-only)",
+            CONTAINER_SUBMISSION: "submission snapshot (read-only)",
+            CONTAINER_OUTPUT: "this run's prediction directory (writable)",
+        },
+    }
+    timeout = budget_seconds - REPORTING_RESERVE_SEC
+    started = time.monotonic()
+    cancelled = None
+    resource_id: str | None = None
+    cleanup_report: dict = {"confirmed": False}
+    log_text = ""
+
+    raw_mounts = (
+        RuntimeMount(source=str(paths["input"]), target=CONTAINER_INPUT, read_only=True),
+        RuntimeMount(source=str(models_dir), target=CONTAINER_MODELS, read_only=True),
+        RuntimeMount(source=str(submission_dir), target=CONTAINER_SUBMISSION, read_only=True),
+        RuntimeMount(source=str(paths["output"]), target=CONTAINER_OUTPUT, read_only=False),
+    )
+
+    try:
+        if timeout <= 0:
+            raise RuntimeError("No inference budget remains after the reporting reserve")
+        normalized = normalize_remote_mounts(
+            raw_mounts,
+            storage_root=profile.storage_root,
+            reserved_targets=profile.gateway.reserved_mounts if gpus < 1 else (),
+        )
+        ensure_writable_mount_permissions(normalized)
+        cmd = _cluster_predict_command()
+
+        if gpus >= 1:
+            prov = GpuProxyProvisioner(profile.gpu_proxy)
+            resource = await asyncio.to_thread(
+                prov.submit,
+                image=image,
+                volumes=render_volume_specs(normalized),
+                gpus=int(gpus),
+                cpus=int(math.ceil(cpus)) if cpus else None,
+                memory_gb=int(math.ceil(memory_mb / 1024.0)) if memory_mb else None,
+                shm_gb=8,
+                ttl_seconds=int(math.ceil(timeout)) + 180,
+                job_name=name,
+                worker_command=cmd,
+            )
+            resource_id = resource.resource_id
+            receipt["job_id"] = resource_id
+            deadline = time.monotonic() + timeout
+            while time.monotonic() < deadline:
+                _, data = await asyncio.to_thread(
+                    _http_json,
+                    "POST",
+                    f"{prov.config.url}/v1/jobs/{resource_id}/drain",
+                    key=prov.config.api_key,
+                    timeout_sec=20.0,
+                    use_proxy=prov.config.use_proxy,
+                )
+                job = data.get("job") if isinstance(data.get("job"), dict) else data
+                state = str(job.get("status") or "")
+                if state == "Succeeded":
+                    receipt.update(status="completed", exit_code=0)
+                    break
+                if state in ("Failed", "Stopped"):
+                    receipt.update(status="nonzero_exit", exit_code=1, job_state=state)
+                    break
+                await asyncio.sleep(2.0)
+            else:
+                receipt.update(status="timeout", timeout_seconds=timeout)
+            log_text = await asyncio.to_thread(prov.get_logs, resource_id, lines=2000)
+        else:
+            if not profile.storage_claim or not profile.storage_root:
+                raise ValueError("Gateway inference requires storage_claim and storage_root")
+            tag = image_tag or profile.resolve_gateway_tag(task_name="proteingym", base_image=image)
+            gw = EnvGatewayProvisioner(profile.gateway)
+            custom_mounts = render_gateway_custom_mounts(
+                normalized,
+                claim_name=profile.storage_claim,
+                storage_root=profile.storage_root,
+                mount_type=profile.gateway.mount_type,
+            )
+            resource = await asyncio.to_thread(
+                gw.create,
+                image_tag=tag,
+                custom_mounts=custom_mounts,
+                custom_envs={},
+                network_mode="deny_all",
+                allow_domains=(),
+                ttl_seconds=int(math.ceil(timeout)) + 180,
+                worker_command="true",
+                ready_timeout_sec=300,
+            )
+            resource_id = resource.resource_id
+            receipt["env_id"] = resource_id
+            assert resource.env_url is not None
+            _, exec_resp = await asyncio.to_thread(
+                _http_json,
+                "POST",
+                f"{resource.env_url.rstrip('/')}/exec",
+                key=gw.config.api_key,
+                body={"command": cmd, "cwd": CONTAINER_SUBMISSION, "timeout_sec": int(timeout)},
+                timeout_sec=timeout + 60.0,
+                use_proxy=gw.config.use_proxy,
+            )
+            rc = int(exec_resp.get("return_code", 1))
+            log_text = (exec_resp.get("stdout") or "") + (exec_resp.get("stderr") or "")
+            if rc == 124:
+                receipt.update(status="timeout", timeout_seconds=timeout)
+            elif rc != 0:
+                receipt.update(status="nonzero_exit", exit_code=rc)
+            else:
+                receipt.update(status="completed", exit_code=0)
+    except asyncio.CancelledError as error:
+        cancelled = error
+        receipt.update(status="cancelled", error="Inference was cancelled by its caller")
+    except Exception as error:  # noqa: BLE001 - recorded so grader turns it into an error
+        receipt.update(status="infrastructure_error", error=f"{type(error).__name__}: {error}")
+
+    async def _cleanup_remote() -> dict:
+        if not resource_id:
+            return {"confirmed": True}
+        if gpus >= 1:
+            prov = GpuProxyProvisioner(profile.gpu_proxy)
+            await asyncio.to_thread(prov.stop, resource_id)
+            return {"job_id": resource_id, "confirmed": True}
+        gw = EnvGatewayProvisioner(profile.gateway)
+        await asyncio.to_thread(gw.delete, resource_id)
+        return {"env_id": resource_id, "confirmed": True}
+
+    try:
+        cleanup_report = await asyncio.shield(_cleanup_remote())
+    except Exception as exc:  # noqa: BLE001
+        cleanup_report = {"confirmed": False, "error": f"{type(exc).__name__}: {exc}"}
+
+    (run_dir / LOG).write_text(log_text, encoding="utf-8", errors="replace")
+    os.chmod(run_dir / LOG, 0o644)
+    receipt["cleanup"] = cleanup_report
+    if not cleanup_report.get("confirmed") and receipt.get("status") != "cancelled":
+        receipt["original_status"] = receipt.get("status")
+        receipt["status"] = "infrastructure_error"
+        receipt.setdefault("error", "Could not confirm that the inference job was cleaned up")
+    receipt["seconds"] = time.monotonic() - started
+    receipt["predictions_present"] = (paths["output"] / PREDICTIONS).exists()
+    (run_dir / RECEIPT).write_text(json.dumps(receipt, indent=2) + "\n")
+    os.chmod(run_dir / RECEIPT, 0o644)
+    if cancelled is not None:
+        raise cancelled
+    return receipt

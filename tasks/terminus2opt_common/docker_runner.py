@@ -636,9 +636,11 @@ def run_batch(
     duration_estimates: dict[str, float] | None = None,
     feedback_dir: Path | None = None,
     owner_value: str | None = None,
+    trial_runner: Any | None = None,
 ) -> dict[str, list[dict[str, Any]]]:
-    """Run LPT-ordered interleaved local Docker trials across versions with outage recovery."""
-    _ensure_image_exists(spec.target_image_tag)
+    """Run LPT-ordered interleaved trials across versions with outage recovery."""
+    if trial_runner is None:
+        _ensure_image_exists(spec.target_image_tag)
     output_dir = Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
     owner = owner_value or uuid4().hex
@@ -688,7 +690,12 @@ def run_batch(
             for vname in versions
         }
 
-    subnets = _allocate_subnets(network, max(concurrency, 1))
+    subnets = (
+        _allocate_subnets(network, max(concurrency, 1))
+        if trial_runner is None
+        else [f"remote-slot-{idx}" for idx in range(max(concurrency, 1))]
+    )
+    active_runner = trial_runner or _run_one_trial_docker
     subnet_pool = list(subnets)
     pool_lock = threading.Lock()
     state_lock = threading.Lock()
@@ -735,7 +742,7 @@ def run_batch(
                 output_dir / "trials" / vname / f"repeat-{rep:02d}" / f"{cid}-attempt-{attempt:02d}"
             )
             try:
-                row = _run_one_trial_docker(
+                row = active_runner(
                     spec,
                     case_record=case_records[cid],
                     candidate_dir=versions[vname],

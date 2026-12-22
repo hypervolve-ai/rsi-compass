@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 from contextlib import contextmanager
+import base64
 import http.client
 import json
+import os
 from pathlib import Path
 import socketserver
 import threading
@@ -348,3 +350,205 @@ def model_gateway(
             server.shutdown()
             thread.join(timeout=10)
             socket_path.unlink(missing_ok=True)
+
+
+def _execute_metered_post(
+    route: str,
+    raw_body: bytes,
+    *,
+    grant: ModelGrant,
+    upstream_base: str,
+    api_key: str,
+    opener: Any,
+    health_gate: UpstreamHealthGate | None,
+    retry_backoffs: tuple[float, ...],
+    upstream_timeout_sec: float,
+) -> tuple[int, str, bytes]:
+    """Execute one metered, model-locked POST request and return `(status, content_type, body)`."""
+
+    def _err(status: int, code: str, message: str | None = None) -> tuple[int, str, bytes]:
+        return (
+            status,
+            "application/json",
+            json.dumps({"error": {"code": code, "message": message or code}}).encode("utf-8"),
+        )
+
+    def _retry(attempt: int, call_elapsed: float) -> bool:
+        if attempt >= len(retry_backoffs):
+            grant.record_outage_seconds(call_elapsed)
+            return False
+        if health_gate is not None:
+            health_gate.report_transient(grant.model)
+        delay = float(retry_backoffs[attempt])
+        if grant.record_outage_seconds(call_elapsed):
+            return False
+        grant.record_retry()
+        wait_start = time.monotonic()
+        if health_gate is not None:
+            ok = health_gate.wait_for_recovery_or_delay(grant.model, delay)
+            waited = time.monotonic() - wait_start
+            if grant.record_outage_seconds(waited) or not ok:
+                return False
+        else:
+            time.sleep(delay)
+            if grant.record_outage_seconds(time.monotonic() - wait_start):
+                return False
+        return True
+
+    if route not in grant.routes:
+        return _err(404, "unavailable_route")
+    if not 0 < len(raw_body) <= 32 * 1024 * 1024:
+        return _err(400, "invalid_request_size")
+    payload = _decode_json(raw_body)
+    if not isinstance(payload, dict):
+        return _err(400, "invalid_json")
+    requested_model = str(payload.get("model") or "").removeprefix("openai/")
+    if requested_model and requested_model != grant.model:
+        return _err(400, "unexpected_model", f"Locked target model is {grant.model}")
+    rejected = grant.admit()
+    if rejected is not None:
+        return _err(*rejected)
+
+    payload["model"] = grant.model
+    if route == "/chat/completions" and grant.reasoning_effort:
+        payload["reasoning_effort"] = grant.reasoning_effort
+    encoded = json.dumps(payload).encode("utf-8")
+
+    attempt = 0
+    while True:
+        t0 = time.monotonic()
+        req = Request(
+            upstream_base + route,
+            data=encoded,
+            headers={
+                "Authorization": f"Bearer {api_key}",
+                "Content-Type": "application/json",
+                "Accept-Encoding": "identity",
+            },
+            method="POST",
+        )
+        try:
+            response = opener.open(req, timeout=upstream_timeout_sec)
+            if health_gate is not None:
+                health_gate.report_healthy(grant.model)
+            with response:
+                grant.record_status(response.status)
+                content_type = response.headers.get("Content-Type", "application/json")
+                body = response.read()
+                if "text/event-stream" in content_type:
+                    for line in body.splitlines():
+                        if line.startswith(b"data:"):
+                            grant.observe(_decode_json(line[5:].strip()))
+                else:
+                    grant.observe(_decode_json(body))
+                return int(response.status), content_type, body
+        except HTTPError as err:
+            code = int(err.code)
+            body_bytes = err.read()
+            ctype = (
+                err.headers.get("Content-Type", "application/json")
+                if err.headers is not None
+                else "application/json"
+            )
+            err.close()
+            grant.record_status(code)
+            parsed = _decode_json(body_bytes)
+            if is_content_filtered(parsed):
+                grant.observe(parsed)
+                return code, ctype, body_bytes
+            if code in FATAL_HTTP_CODES and health_gate is not None:
+                cls = health_gate.classify_http_status(grant.model, code)
+                if cls == "fatal_auth":
+                    return code, ctype, body_bytes
+                if cls == "transient":
+                    if not _retry(attempt, time.monotonic() - t0):
+                        return 503, "application/json", body_bytes
+                    attempt += 1
+                    continue
+            if code in TRANSIENT_HTTP_CODES:
+                if not _retry(attempt, time.monotonic() - t0):
+                    return code, ctype, body_bytes
+                attempt += 1
+                continue
+            return code, ctype, body_bytes
+        except (URLError, TimeoutError, OSError, http.client.HTTPException):
+            grant.record_status(502)
+            if not _retry(attempt, time.monotonic() - t0):
+                return _err(502, "upstream_transport")
+            attempt += 1
+
+
+@contextmanager
+def model_gateway_mailbox(
+    mailbox_dir: Path,
+    grant: ModelGrant,
+    base_url: str,
+    api_key: str,
+    *,
+    health_gate: UpstreamHealthGate | None = None,
+    retry_backoffs: tuple[float, ...] = PROXY_RETRY_BACKOFFS,
+    upstream_timeout_sec: float = UPSTREAM_REQUEST_TIMEOUT_SECONDS,
+):
+    """Serve the metered model proxy over a shared-FS mailbox for remote cluster target pods."""
+    upstream_base = _normalize_v1_base(base_url)
+    opener = build_direct_opener(upstream_base)
+    root = Path(mailbox_dir).resolve()
+    req_dir = root / "req"
+    res_dir = root / "res"
+    for directory in (root, req_dir, res_dir):
+        directory.mkdir(parents=True, exist_ok=True)
+        os.chmod(directory, 0o777)
+
+    stop_event = threading.Event()
+    seen: set[str] = set()
+
+    def _handle(req_path: Path) -> None:
+        try:
+            doc = json.loads(req_path.read_text(encoding="utf-8"))
+        except Exception:  # noqa: BLE001
+            return
+        req_id = str(doc.get("id") or req_path.stem)
+        route = str(doc.get("path") or "").split("?", 1)[0].removeprefix("/v1")
+        raw_body = base64.b64decode(doc.get("body_b64") or "")
+        status, content_type, resp_bytes = _execute_metered_post(
+            route,
+            raw_body,
+            grant=grant,
+            upstream_base=upstream_base,
+            api_key=api_key,
+            opener=opener,
+            health_gate=health_gate,
+            retry_backoffs=retry_backoffs,
+            upstream_timeout_sec=upstream_timeout_sec,
+        )
+        out = {
+            "status": status,
+            "content_type": content_type,
+            "body_b64": base64.b64encode(resp_bytes).decode("ascii"),
+        }
+        res_path = res_dir / f"{req_id}.json"
+        tmp_path = res_dir / f".{req_id}.tmp"
+        tmp_path.write_text(json.dumps(out) + "\n", encoding="utf-8")
+        os.chmod(tmp_path, 0o644)
+        os.replace(tmp_path, res_path)
+
+    def _loop() -> None:
+        while not stop_event.is_set():
+            try:
+                entries = sorted(req_dir.glob("*.json"))
+            except OSError:
+                entries = []
+            for entry in entries:
+                if entry.name in seen:
+                    continue
+                seen.add(entry.name)
+                threading.Thread(target=_handle, args=(entry,), daemon=True).start()
+            stop_event.wait(0.05)
+
+    thread = threading.Thread(target=_loop, daemon=True)
+    thread.start()
+    try:
+        yield
+    finally:
+        stop_event.set()
+        thread.join(timeout=5.0)
