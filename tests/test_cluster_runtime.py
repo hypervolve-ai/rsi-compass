@@ -1032,3 +1032,49 @@ def test_local_forward_proxy_in_public_mode_without_mutating_env(tmp_path):
                 proc.wait(timeout=5)
             server.shutdown()
             server_thread.join(timeout=5)
+
+
+def test_terminus2opt_plan_workspace_mounts_handles_reserved_overlap(tmp_path):
+    """When target_workdir overlaps a reserved path (e.g. /app vs /app/results), split cleanly."""
+    from tasks.terminus2opt_common.cluster_runner import _plan_workspace_mounts
+
+    ws = tmp_path / "workspace"
+    (ws / "data").mkdir(parents=True)
+    (ws / "data" / "cohort.csv").write_text("x,y\n1,2\n")
+    (ws / "answer.txt").write_text("")
+    (ws / "trace.md").write_text("")
+
+    # Non-conflicting target mounts workspace directly with no prep command.
+    direct_mounts, direct_prep = _plan_workspace_mounts(
+        ws, "/workspace", ("/app/results",), files_staging_dir=tmp_path / "files1"
+    )
+    assert direct_prep == ""
+    assert len(direct_mounts) == 1
+    assert direct_mounts[0].target == "/workspace"
+
+    # Conflicting /app splits non-conflicting /app/data directly and stages top-level files.
+    split_mounts, split_prep = _plan_workspace_mounts(
+        ws,
+        "/app",
+        ("/app/results", "/hypervolve/share/sandbox"),
+        files_staging_dir=tmp_path / "files2",
+    )
+    targets = {m.target: m for m in split_mounts}
+    assert "/app" not in targets
+    assert "/app/data" in targets
+    assert targets["/app/data"].source == str(ws / "data")
+    assert targets["/app/data"].read_only is False
+    assert "/meta-workspace-files" in targets
+    assert targets["/meta-workspace-files"].read_only is True
+    assert (tmp_path / "files2" / "answer.txt").is_file()
+    assert (tmp_path / "files2" / "trace.md").is_file()
+    assert "cp -a /meta-workspace-files/. /app/" in split_prep
+
+    # Resulting mounts pass normalize_remote_mounts without conflict.
+    normalized = normalize_remote_mounts(
+        split_mounts,
+        storage_root=str(tmp_path),
+        staging_dir=tmp_path / "staged",
+        reserved_targets=("/app/results", "/hypervolve/share/sandbox"),
+    )
+    assert {m.target for m in normalized} == {"/app/data", "/meta-workspace-files"}

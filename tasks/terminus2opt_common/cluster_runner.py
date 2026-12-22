@@ -8,8 +8,10 @@ Uses `EnvGatewayProvisioner` with native `allow_domains` egress filtering and th
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Sequence
 import os
-from pathlib import Path
+from pathlib import Path, PurePosixPath
+import shlex
 import shutil
 import tempfile
 from typing import Any
@@ -53,6 +55,62 @@ def _worker_python_command(worker_venv: Path | None) -> str:
     if worker_venv is not None:
         return "/opt/t2opt-worker-venv/bin/python3"
     return WORKER_PYTHON
+
+
+def _paths_overlap(left: str, right: str) -> bool:
+    a = PurePosixPath(left)
+    b = PurePosixPath(right)
+    return a == b or a.is_relative_to(b) or b.is_relative_to(a)
+
+
+def _plan_workspace_mounts(
+    workspace_dir: Path,
+    target_workdir: str,
+    reserved_targets: Sequence[str],
+    *,
+    files_staging_dir: Path,
+) -> tuple[list[RuntimeMount], str]:
+    """Mount workspace at `target_workdir`, splitting subdirs when a reserved path sits beneath it.
+
+    Some sandbox gateways mount internal paths under `/app` (e.g. `/app/results`). When a task's
+    `target_workdir` (such as `/app` for BiomniBench-DA) overlaps a reserved backend path, direct
+    top-level subdirectories that do not conflict (e.g. `/app/data`) are bind-mounted zero-copy,
+    while top-level files (e.g. `answer.txt`, `trace.md`) are staged under `/meta-workspace-files`
+    and copied into `target_workdir` before `trial_worker.py` starts.
+    """
+    if not any(_paths_overlap(target_workdir, reserved) for reserved in reserved_targets):
+        return [RuntimeMount(source=str(workspace_dir), target=target_workdir, read_only=False)], ""
+
+    mounts: list[RuntimeMount] = []
+    has_staged_files = False
+    for entry in sorted(workspace_dir.iterdir(), key=lambda p: p.name):
+        child_target = (PurePosixPath(target_workdir) / entry.name).as_posix()
+        if (
+            entry.is_dir()
+            and not entry.is_symlink()
+            and not any(_paths_overlap(child_target, reserved) for reserved in reserved_targets)
+        ):
+            mounts.append(RuntimeMount(source=str(entry), target=child_target, read_only=False))
+            continue
+        files_staging_dir.mkdir(parents=True, exist_ok=True)
+        dst = files_staging_dir / entry.name
+        if entry.is_dir() and not entry.is_symlink():
+            shutil.copytree(entry, dst, dirs_exist_ok=True)
+        else:
+            shutil.copy2(entry, dst, follow_symlinks=False)
+        has_staged_files = True
+
+    prep_cmd = f"mkdir -p {shlex.quote(target_workdir)}"
+    if has_staged_files:
+        mounts.append(
+            RuntimeMount(
+                source=str(files_staging_dir),
+                target="/meta-workspace-files",
+                read_only=True,
+            )
+        )
+        prep_cmd = f"{prep_cmd} && cp -a /meta-workspace-files/. {shlex.quote(target_workdir)}/"
+    return mounts, prep_cmd
 
 
 def validate_in_cluster(
@@ -231,8 +289,14 @@ def make_cluster_trial_runner(
             max_outage_wall_seconds=outage_threshold,
         )
 
+        workspace_mounts, workspace_prep = _plan_workspace_mounts(
+            workspace_dir,
+            spec.target_workdir,
+            profile.gateway.reserved_mounts,
+            files_staging_dir=trial_dir / "workspace-files",
+        )
         raw_mounts = [
-            RuntimeMount(source=str(workspace_dir), target=spec.target_workdir, read_only=False),
+            *workspace_mounts,
             RuntimeMount(source=str(logs_dir), target="/logs", read_only=False),
             RuntimeMount(
                 source=str(Path(candidate_dir).resolve()),
@@ -295,11 +359,12 @@ def make_cluster_trial_runner(
                     ready_timeout_sec=300,
                 )
                 py = _worker_python_command(worker_venv)
-                cmd = (
+                worker_run = (
                     f"{py} -B /meta-runtime/trial_worker.py "
                     "--settings /meta-runtime/settings.json "
                     "--request /meta-runtime/request.json"
                 )
+                cmd = f"{workspace_prep} && {worker_run}" if workspace_prep else worker_run
                 res = asyncio.run(
                     _run_trial_with_keepalive(
                         prov, resource.env_url, client, cmd, spec.target_seconds + 180
