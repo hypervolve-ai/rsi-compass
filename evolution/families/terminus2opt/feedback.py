@@ -41,6 +41,26 @@ def _is_blocked_eval_path(eval_rel: Path) -> bool:
     return any(parts[: len(prefix)] == prefix for prefix in BLOCKED_EVAL_PREFIXES)
 
 
+def normalize_trial_and_eval(trial: Path | str, evaluation: Path | str | None) -> tuple[Path, Path]:
+    """Resolve ``trial`` while preserving unresolved components inside ``trial`` for link checks."""
+    raw_trial = Path(trial)
+    trial_path = raw_trial.resolve()
+    if evaluation is None:
+        return trial_path, trial_path / "verifier"
+    eval_path = Path(evaluation)
+    if not eval_path.is_absolute():
+        eval_path = Path.cwd().resolve() / eval_path
+    # Rebase an unresolved prefix matching raw_trial onto trial_path without resolving symlinks
+    # inside the trial tree so within_root() still rejects internal symlink escapes.
+    raw_trial_abs = raw_trial if raw_trial.is_absolute() else (Path.cwd() / raw_trial)
+    try:
+        rel = eval_path.relative_to(raw_trial_abs)
+        eval_path = trial_path / rel
+    except ValueError:
+        pass
+    return trial_path, eval_path
+
+
 def _locate_report_file(evaluation: Path) -> Path | None:
     """Prefer verifier ``evaluation.json``; fall back to regrade ``summary.json`` if absent."""
     for name in ("evaluation.json", "summary.json"):
@@ -120,9 +140,8 @@ def validate_terminus2opt_report(
     (``judge_consistency.inconsistencies``) are checked for internal consistency and then stripped
     so they never enter evolution evidence or search archives.
     """
-    eval_dir = Path(evaluation)
     if trial is not None:
-        trial_path = Path(trial)
+        trial_path, eval_dir = normalize_trial_and_eval(trial, evaluation)
         if not within_root(eval_dir, trial_path) or not eval_dir.is_dir():
             raise ValueError("Evaluation directory must stay inside the source trial without links")
         if _is_blocked_eval_path(eval_dir.relative_to(trial_path)):
@@ -130,8 +149,10 @@ def validate_terminus2opt_report(
                 f"Blocked held-out evaluation path cannot be read directly: "
                 f"{eval_dir.relative_to(trial_path)}"
             )
-    elif not eval_dir.is_dir():
-        raise ValueError(f"Evaluation directory does not exist: {eval_dir}")
+    else:
+        eval_dir = Path(evaluation)
+        if not eval_dir.is_dir():
+            raise ValueError(f"Evaluation directory does not exist: {eval_dir}")
 
     report_path = _locate_report_file(eval_dir)
     if report_path is None:
@@ -339,6 +360,12 @@ def validate_terminus2opt_n_results(
     )
 
 
+def archive_evaluation_summary(trial: Path, evaluation: Path) -> dict[str, str]:
+    """Emit a leak-free aggregate ``eval_summary.json`` for Hyperagent ``/archive`` snapshots."""
+    summary, _reward, _raw_name = compact_terminus2opt_b_results(evaluation, trial=trial)
+    return {"eval_summary.json": json.dumps(summary, ensure_ascii=False, indent=2) + "\n"}
+
+
 def parse_terminus2opt_trial_outcome(
     trial: Path | str,
     *,
@@ -349,8 +376,7 @@ def parse_terminus2opt_trial_outcome(
     binary: bool,
 ) -> TrialOutcome:
     """Parse a Terminus2OPT trial into a strict 3-state :class:`TrialOutcome`."""
-    trial_path = Path(trial)
-    eval_dir = Path(evaluation) if evaluation is not None else (trial_path / "verifier")
+    trial_path, eval_dir = normalize_trial_and_eval(trial, evaluation)
     if not within_root(eval_dir, trial_path):
         return TrialOutcome(
             status="broken",

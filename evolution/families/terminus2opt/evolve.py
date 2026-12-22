@@ -16,6 +16,7 @@ from evolution.families.terminus2opt.feedback import (
     _is_blocked_eval_path,
     compact_dev_rows,
     compact_terminus2opt_b_results,
+    normalize_trial_and_eval,
 )
 from evolution.skills_evolve import runtime
 from evolution.skills_evolve.evidence import EvidenceSnapshot, MAX_EVIDENCE, MAX_FILE, within_root
@@ -192,8 +193,7 @@ def _copy_development_evaluations(snapshot: EvidenceSnapshot, trial: Path) -> No
 
 def evidence_snapshot(trial, destination, *, evaluation=None, secrets=()):
     """Select Task B research, harness code, dev summaries, and aggregate-only held-out stats."""
-    trial = Path(trial)
-    evaluation = Path(evaluation) if evaluation is not None else (trial / "verifier")
+    trial, evaluation = normalize_trial_and_eval(trial, evaluation)
     if not within_root(evaluation, trial) or not evaluation.is_dir():
         raise ValueError("Evolution feedback must come from the source trial without symlinks")
     eval_rel = evaluation.relative_to(trial)

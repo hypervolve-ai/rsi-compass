@@ -23,6 +23,7 @@ from evolution.search.evaluator import (
     FamilySearchSpec,
     HarborTaskEvaluator,
     NearTaskSpec,
+    ResolvedTaskOptions,
     build_candidate_agent_config,
     parse_gpu_slots,
 )
@@ -274,6 +275,7 @@ def run_search(
     gpu_devices: str | None = None,
     task_hours: int | None = None,
     task_gpus: int | None = None,
+    task_options: dict[str, Any] | None = None,
     seed_trial: Path | None = None,
     seed_evaluation: Path | None = None,
     initial_experience: Path | None = None,
@@ -339,6 +341,26 @@ def run_search(
         gpus_per_trial=effective_gpus_per_trial,
         parallel=parallel,
     )
+
+    if spec.resolve_task_options_fn is not None:
+        resolved_options = spec.resolve_task_options_fn(
+            dict(task_options or {}),
+            parallel=parallel,
+            eval_near=eval_near,
+            dry_run=dry_run,
+        )
+    elif task_options:
+        raise ValueError(
+            f"Family {spec.family_name!r} does not accept extra task_options: "
+            f"{sorted(task_options)}"
+        )
+    else:
+        resolved_options = ResolvedTaskOptions()
+    if resolved_options.slot_args is not None and len(resolved_options.slot_args) != parallel:
+        raise ValueError(
+            f"Resolved slot_args count ({len(resolved_options.slot_args)}) must equal "
+            f"parallel ({parallel})"
+        )
 
     root = Path(root).resolve()
     store_root = root / "jobs/evolution" / job_name
@@ -432,12 +454,19 @@ def run_search(
                 "replicates": near_replicates,
                 "task_hours": effective_near_hours,
                 "gpu_slot": gpu_slots[0],
+                **(
+                    {"extra_args": list(resolved_options.near_task_args)}
+                    if resolved_options.near_task_args
+                    else {}
+                ),
             }
             if eval_near and spec.near_task is not None
             else None
         ),
         "resume": resume,
     }
+    if resolved_options.plan_fields:
+        plan["task_options"] = resolved_options.plan_fields
     if dry_run:
         return plan
 
@@ -447,6 +476,7 @@ def run_search(
             base_agent=agent,
             env=env,
             evidence_snapshot_fn=spec.evidence_snapshot_fn,
+            archive_summary_fn=spec.archive_summary_fn,
             instruction_template=None
             if config_probe.inherit
             else config_probe.instruction_template,
@@ -479,6 +509,8 @@ def run_search(
             replicates=replicates,
             max_retries=eval_max_retries,
             gpu_slots=gpu_slots,
+            extra_task_args=resolved_options.task_args,
+            slot_args=resolved_options.slot_args,
             task_hours=task_hours,
             task_gpus=task_gpus,
             model=model,
@@ -567,6 +599,7 @@ def run_search(
                     replicates=near_replicates,
                     max_retries=eval_max_retries,
                     gpu_slots=[gpu_slots[0]] if near_spec.gpus_per_trial > 0 else [None],
+                    extra_task_args=resolved_options.near_task_args,
                     task_hours=effective_near_hours,
                     task_gpus=task_gpus if near_spec.supports_task_gpus else None,
                     model=model,
@@ -743,6 +776,8 @@ def build_search_cli_parser(
                     "--eval-near is set (defaults to --task-hours if valid, else task default)"
                 ),
             )
+    if spec.add_cli_args_fn is not None:
+        spec.add_cli_args_fn(parser)
     parser.add_argument("-m", "--model", help="Optional research model override")
     parser.add_argument("--base-url", help="Optional research endpoint URL override")
     parser.add_argument("--api-key-name", help="Optional research API key env var override")
@@ -771,6 +806,9 @@ def run_search_cli(
     """Parse CLI arguments, run the selected closed-loop evolution method, and print JSON output."""
     parser = build_search_cli_parser(spec=spec, methods=methods, description=description)
     args = parser.parse_args(argv)
+    task_options = (
+        spec.extract_cli_options_fn(args) if spec.extract_cli_options_fn is not None else None
+    )
     result = run_search(
         spec=spec,
         method_name=args.method,
@@ -788,6 +826,7 @@ def run_search_cli(
         gpu_devices=getattr(args, "gpu_devices", None),
         task_hours=getattr(args, "task_hours", None),
         task_gpus=getattr(args, "task_gpus", None),
+        task_options=task_options,
         seed_trial=args.seed_trial,
         seed_evaluation=args.seed_evaluation,
         initial_experience=args.initial_experience,

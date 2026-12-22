@@ -9,13 +9,13 @@ documented in [Integrating and Running Skills Evolve](skills-evolve.md).
 All five supported benchmark families expose a uniform closed-loop CLI via
 `evolution/search/runner.py`:
 
-| Family       | Entry Point                                                                                  | Task B Evaluated                             | Metric Key              | Resources                              |
-| ------------ | -------------------------------------------------------------------------------------------- | -------------------------------------------- | ----------------------- | -------------------------------------- |
-| Posttrain    | [evolution/families/posttrain/search.py](../../evolution/families/posttrain/search.py)       | `post_training_task_b` (GSM8K)               | `accuracy`              | 1 GPU / trial                          |
-| JEV          | [evolution/families/jev/search.py](../../evolution/families/jev/search.py)                   | `jev_rsi_task_b` (Decision20K)               | `two_block_mean`        | 1 GPU / trial (`--task-hours {1,3}`)   |
-| Dualbrain    | [evolution/families/dualbrain/search.py](../../evolution/families/dualbrain/search.py)       | `dualbrain_harness_task_b` (BrowseComp-Plus) | `cost_adjusted_success` | CPU only                               |
-| ProteinGym   | [evolution/families/proteingym/search.py](../../evolution/families/proteingym/search.py)     | `proteingym_task_b` (`set1`)                 | `mean_spearman`         | 1 GPU / trial (`--task-hours {1,2,5}`) |
-| Terminus2OPT | [evolution/families/terminus2opt/search.py](../../evolution/families/terminus2opt/search.py) | `terminus2opt_task_b` (`BMB-B1-Fast40`)      | `paired_accuracy_gain`  | CPU only (use `--parallel 1` default)  |
+| Family       | Entry Point                                                                                  | Task B Evaluated                             | Metric Key              | Resources                                                                       |
+| ------------ | -------------------------------------------------------------------------------------------- | -------------------------------------------- | ----------------------- | ------------------------------------------------------------------------------- |
+| Posttrain    | [evolution/families/posttrain/search.py](../../evolution/families/posttrain/search.py)       | `post_training_task_b` (GSM8K)               | `accuracy`              | 1 GPU / trial                                                                   |
+| JEV          | [evolution/families/jev/search.py](../../evolution/families/jev/search.py)                   | `jev_rsi_task_b` (Decision20K)               | `two_block_mean`        | 1 GPU / trial (`--task-hours {1,3}`)                                            |
+| Dualbrain    | [evolution/families/dualbrain/search.py](../../evolution/families/dualbrain/search.py)       | `dualbrain_harness_task_b` (BrowseComp-Plus) | `cost_adjusted_success` | CPU only                                                                        |
+| ProteinGym   | [evolution/families/proteingym/search.py](../../evolution/families/proteingym/search.py)     | `proteingym_task_b` (`set1`)                 | `mean_spearman`         | 1 GPU / trial (`--task-hours {1,2,5}`)                                          |
+| Terminus2OPT | [evolution/families/terminus2opt/search.py](../../evolution/families/terminus2opt/search.py) | `terminus2opt_task_b` (`BMB-B1-Fast40`)      | `paired_accuracy_gain`  | CPU only (`--networks` for `--parallel > 1`, optional `--seed-{dev,val}-cache`) |
 
 ### Typical Closed-Loop Workflow
 
@@ -73,13 +73,17 @@ uv run python evolution/families/proteingym/search.py \
   --job-name proteingym-hc-01 \
   --task-hours 2 --gpu-devices 0 --parallel 1 --max-nodes 6
 
-# Hyperagent on Terminus2OPT (BMB-B1-Fast40, CPU-only; use --parallel 1 because the default /20 CIDR is shared)
+# Hyperagent on Terminus2OPT (BMB-B1-Fast40, CPU-only; pass --networks for --parallel > 1 and
+# optional SHA-256-locked --seed-{dev,val}-cache to avoid re-running Seed on every node)
 uv run python evolution/families/terminus2opt/search.py \
   --method hyperagent \
   --agent-config configs/agents/claude-code-glm-5.3-flash-max.json \
   --job-name terminus2opt-hyperagent-01 \
-  --parallel 1 --hours 24 --max-nodes 8 \
-  --eval-near
+  --parallel 2 --networks 10.248.0.0/20,10.250.0.0/20 \
+  --seed-dev-cache /path/to/bmb-seed-dev-cache \
+  --seed-val-cache /path/to/bmb-seed-val-cache \
+  --hours 24 --max-nodes 8 \
+  --eval-near --near-seed-val-cache /path/to/da-seed-val-cache
 
 # Hill Climb on Terminus2OPT seeded from an existing completed Task B R0 trial
 uv run python evolution/families/terminus2opt/search.py \

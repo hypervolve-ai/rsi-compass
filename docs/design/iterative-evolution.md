@@ -89,9 +89,13 @@ Harbor tasks and both Claude Code and Codex harnesses work without changing `inf
     attempts; recorded with `reward = null`.
 - **Concurrency and resume**: `Algorithm.evolve()` runs one producer beside `parallel` evaluation
   workers. GPU families partition `--gpu-devices` into mutually exclusive slots via an
-  `asyncio.Queue` and refuse `--parallel > 1` without explicit `--gpu-devices`. `--resume`
-  requeues interrupted `evaluating` nodes, rejects abandoned drafts, reuses finished non-broken
-  replicate jobs, and preserves RNG draws via `random.Random(f"{seed}:{len(nodes)}")`.
+  `asyncio.Queue` and refuse `--parallel > 1` without explicit `--gpu-devices`; families with
+  per-worker launcher resources (such as Terminus2OPT's `--networks` `/20` Docker CIDRs and
+  optional `--seed-{dev,val}-cache` / `--concurrency` pass-through flags) lease non-overlapping
+  per-worker `slot_args` through the same queue and refuse `--parallel > 1` without distinct
+  network slots. `--resume` requeues interrupted `evaluating` nodes, rejects abandoned drafts,
+  reuses finished non-broken replicate jobs, and preserves RNG draws via
+  `random.Random(f"{seed}:{len(nodes)}")`.
 - **Delivery and optional Stage 2 held-out transfer (`--eval-near`)**: the highest-reward node
   (`best(nodes)`) is written to `selected-experience/`, `experience.json`, `r1-agent-config.json`,
   `evolution-receipt.json`, and `evolution.html` under `jobs/evolution/<job-name>/`. When

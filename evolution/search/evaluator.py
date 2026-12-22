@@ -7,9 +7,11 @@ validate its completed verifier outputs. This module never imports ``tasks/`` or
 
 from __future__ import annotations
 
+import argparse
 import asyncio
+from collections.abc import Sequence
 from copy import deepcopy
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import hashlib
 import json
 import math
@@ -30,6 +32,7 @@ __all__ = [
     "FamilySearchSpec",
     "HarborTaskEvaluator",
     "NearTaskSpec",
+    "ResolvedTaskOptions",
     "TrialOutcome",
     "build_candidate_agent_config",
     "parse_gpu_slots",
@@ -66,6 +69,16 @@ class NearTaskSpec:
 
 
 @dataclass(frozen=True)
+class ResolvedTaskOptions:
+    """Family-resolved extra CLI flags and per-worker slot flags for task launchers."""
+
+    task_args: tuple[str, ...] = ()
+    slot_args: tuple[tuple[str, ...], ...] | None = None
+    near_task_args: tuple[str, ...] = ()
+    plan_fields: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
 class FamilySearchSpec:
     """Task-family contract supplied by ``evolution/families/<family>/`` to closed-loop search."""
 
@@ -84,6 +97,10 @@ class FamilySearchSpec:
     default_task_hours: int | None = None
     supports_task_gpus: bool = False
     near_task: NearTaskSpec | None = None
+    archive_summary_fn: Callable[[Path, Path], dict[str, str]] | None = None
+    add_cli_args_fn: Callable[[argparse.ArgumentParser], None] | None = None
+    extract_cli_options_fn: Callable[[argparse.Namespace], dict[str, Any]] | None = None
+    resolve_task_options_fn: Callable[..., ResolvedTaskOptions] | None = None
 
 
 def parse_gpu_slots(
@@ -295,6 +312,8 @@ class HarborTaskEvaluator:
         replicates: int = 1,
         max_retries: int = 1,
         gpu_slots: list[str | None] | None = None,
+        extra_task_args: Sequence[str] = (),
+        slot_args: Sequence[Sequence[str]] | None = None,
         task_hours: int | None = None,
         task_gpus: int | None = None,
         model: str | None = None,
@@ -311,6 +330,7 @@ class HarborTaskEvaluator:
         self.agent_import_path = agent_import_path
         self.replicates = replicates
         self.max_retries = max_retries
+        self.extra_task_args = tuple(str(arg) for arg in extra_task_args)
         self.task_hours = task_hours
         self.task_gpus = task_gpus
         self.model = model
@@ -323,10 +343,18 @@ class HarborTaskEvaluator:
         )
         self.subprocess_runner = subprocess_runner
 
-        slots = gpu_slots if gpu_slots is not None else [None]
-        self._slots: asyncio.Queue[str | None] = asyncio.Queue()
-        for slot in slots:
-            self._slots.put_nowait(slot)
+        slots = list(gpu_slots) if gpu_slots is not None else [None]
+        if slot_args is not None:
+            per_slot = [tuple(str(arg) for arg in args) for args in slot_args]
+            if len(per_slot) != len(slots):
+                raise ValueError(
+                    f"slot_args length ({len(per_slot)}) must match worker slot count ({len(slots)})"
+                )
+        else:
+            per_slot = [() for _ in slots]
+        self._slots: asyncio.Queue[tuple[str | None, tuple[str, ...]]] = asyncio.Queue()
+        for gpu_slot, worker_args in zip(slots, per_slot):
+            self._slots.put_nowait((gpu_slot, worker_args))
 
     def build_command(
         self,
@@ -334,6 +362,7 @@ class HarborTaskEvaluator:
         agent_config_path: Path,
         job_name: str,
         gpu_slot: str | None,
+        slot_args: Sequence[str] = (),
     ) -> list[str]:
         """Assemble the task ``run.py`` CLI command line for one replicate."""
         cmd = [
@@ -358,6 +387,10 @@ class HarborTaskEvaluator:
             cmd += ["--gpus", str(self.task_gpus)]
         if gpu_slot is not None and self.spec.gpus_per_trial > 0:
             cmd += ["--gpu-devices", gpu_slot]
+        if self.extra_task_args:
+            cmd += list(self.extra_task_args)
+        if slot_args:
+            cmd += [str(arg) for arg in slot_args]
         if self.env_file is not None:
             cmd += ["--env-file", str(self.env_file)]
         return cmd
@@ -372,7 +405,8 @@ class HarborTaskEvaluator:
         """Evaluate an existing frozen ``agent_config_path`` (e.g. held-out Task N transfer)."""
         eval_dir = Path(eval_dir)
         eval_dir.mkdir(parents=True, exist_ok=True)
-        slot = await self._slots.get()
+        slot_entry = await self._slots.get()
+        gpu_slot, worker_args = slot_entry
         try:
             outcomes: list[dict[str, Any]] = []
             for replicate in range(1, self.replicates + 1):
@@ -382,7 +416,8 @@ class HarborTaskEvaluator:
                     replicate,
                     Path(agent_config_path).resolve(),
                     eval_dir,
-                    slot,
+                    gpu_slot,
+                    slot_args=worker_args,
                     label=label,
                 )
                 outcomes.append(outcome)
@@ -404,10 +439,10 @@ class HarborTaskEvaluator:
             )
             return evaluation
         finally:
-            self._slots.put_nowait(slot)
+            self._slots.put_nowait(slot_entry)
 
     async def measure(self, node: Node, eval_dir: Path) -> Evaluation:
-        """Evaluate ``node`` across ``replicates`` runs, leasing one GPU slot for this worker."""
+        """Evaluate ``node`` across ``replicates`` runs, leasing one worker slot."""
         eval_dir = Path(eval_dir)
         eval_dir.mkdir(parents=True, exist_ok=True)
 
@@ -422,7 +457,8 @@ class HarborTaskEvaluator:
         )
         write_identity(agent_config_path, agent_config)
 
-        slot = await self._slots.get()
+        slot_entry = await self._slots.get()
+        gpu_slot, worker_args = slot_entry
         try:
             outcomes: list[dict[str, Any]] = []
             for replicate in range(1, self.replicates + 1):
@@ -432,7 +468,8 @@ class HarborTaskEvaluator:
                     replicate,
                     agent_config_path,
                     eval_dir,
-                    slot,
+                    gpu_slot,
+                    slot_args=worker_args,
                 )
                 outcomes.append(outcome)
             evaluation = Evaluation.from_outcomes(eval_dir, outcomes)
@@ -452,7 +489,7 @@ class HarborTaskEvaluator:
             )
             return evaluation
         finally:
-            self._slots.put_nowait(slot)
+            self._slots.put_nowait(slot_entry)
 
     def _run_replicate_with_retries(
         self,
@@ -462,6 +499,7 @@ class HarborTaskEvaluator:
         eval_dir: Path,
         gpu_slot: str | None,
         *,
+        slot_args: Sequence[str] = (),
         label: str | None = None,
     ) -> dict[str, Any]:
         last_record: dict[str, Any] = {
@@ -487,12 +525,15 @@ class HarborTaskEvaluator:
                 agent_config_path=agent_config_path,
                 job_name=job_name,
                 gpu_slot=gpu_slot,
+                slot_args=slot_args,
             )
             log_path = eval_dir / f"r{replicate}-try{attempt}.log"
             rc = self._exec_subprocess(cmd, log_path)
             record = self._inspect_job_dir(job_dir, job_name, replicate, attempt, exit_code=rc)
             record["log"] = str(log_path)
             record["gpu_slot"] = gpu_slot
+            if slot_args:
+                record["slot_args"] = list(slot_args)
             last_record = record
             if record["status"] in ("completed", "invalid_submission"):
                 return record

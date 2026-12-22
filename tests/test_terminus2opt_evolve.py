@@ -14,6 +14,7 @@ from evolution.families.terminus2opt import evolve as t2opt_evolve
 from evolution.families.terminus2opt import feedback as t2opt_feedback
 from evolution.families.terminus2opt import search as t2opt_search
 from evolution.search.algorithm import Evaluation
+from evolution.search.evaluator import HarborTaskEvaluator
 from evolution.search.genome import EXPERIENCE_DIR
 from evolution.search.mutator import build_archive_snapshot
 from evolution.search.store import EVALUATED, Store
@@ -537,7 +538,10 @@ def test_outcome_parsers_cover_positive_zero_negative_invalid_and_broken(tmp_pat
     assert t2opt_search.parse_near_trial_outcome(t_pos).status == "broken"
 
 
-def test_search_archive_excludes_raw_evaluation_json_and_held_out_details(tmp_path: Path) -> None:
+def test_search_archive_emits_leak_free_eval_summary_and_excludes_raw_report(
+    tmp_path: Path,
+) -> None:
+    secret = "sk-archive-secret-99999"
     trial, _ = _make_t2opt_b_trial(tmp_path / "t2opt_archive_trial", gain_delta=3)
     with Store(tmp_path / "evo") as store:
         root = store.start(instruction_file="CLAUDE.md", allow_improve_md=False)
@@ -550,10 +554,22 @@ def test_search_archive_excludes_raw_evaluation_json_and_held_out_details(tmp_pa
         )
         draft = store.fork(root)
         archive_dir = tmp_path / "archive"
-        build_archive_snapshot(store, archive_dir, exclude_node_id=draft.id)
+        build_archive_snapshot(
+            store,
+            archive_dir,
+            exclude_node_id=draft.id,
+            secrets=(secret,),
+            archive_summary_fn=t2opt_search.SPEC.archive_summary_fn,
+        )
 
         assert (archive_dir / "nodes.json").is_file()
         assert (archive_dir / f"nodes/{root.id}/evaluation/reward.json").is_file()
+        eval_summary_path = archive_dir / f"nodes/{root.id}/evaluation/eval_summary.json"
+        assert eval_summary_path.is_file()
+        eval_summary = json.loads(eval_summary_path.read_text(encoding="utf-8"))
+        assert eval_summary["wins"] == 3 and eval_summary["ties"] == 42
+        assert "pairs" not in eval_summary
+        assert "inconsistencies" not in eval_summary.get("judge_consistency", {})
         assert not (archive_dir / f"nodes/{root.id}/evaluation/evaluation.json").exists()
         assert not (archive_dir / f"nodes/{root.id}/evaluation/summary.json").exists()
         for path in archive_dir.rglob("*"):
@@ -562,6 +578,185 @@ def test_search_archive_excludes_raw_evaluation_json_and_held_out_details(tmp_pa
                 assert "valhb001" not in text
                 assert "SECRET_HELD_OUT_ANSWER_TOKEN" not in text
                 assert "val_secret" not in text
+
+        # Archive callback rejects traversal filenames and redacts secrets.
+        archive_dir2 = tmp_path / "archive2"
+        build_archive_snapshot(
+            store,
+            archive_dir2,
+            exclude_node_id=draft.id,
+            secrets=(secret,),
+            archive_summary_fn=lambda _t, _e: {
+                "../escape.json": "bad",
+                "safe_note.json": json.dumps({"token": secret}),
+            },
+        )
+        assert not (archive_dir2 / f"nodes/{root.id}/escape.json").exists()
+        safe_text = (archive_dir2 / f"nodes/{root.id}/evaluation/safe_note.json").read_text(
+            encoding="utf-8"
+        )
+        assert secret not in safe_text and "[REDACTED]" in safe_text
+
+
+def test_relative_trial_with_absolute_evaluation_works_and_still_blocks_symlinks(
+    tmp_path: Path, monkeypatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    trial_rel = Path("jobs/terminus2opt_task_b/j1/t1")
+    trial_abs, _ = _make_t2opt_b_trial(tmp_path / trial_rel, gain_delta=3)
+
+    outcome = t2opt_search.parse_trial_outcome(trial_rel, evaluation=trial_abs / "verifier")
+    assert outcome.status == "completed" and outcome.reward == pytest.approx(3 / 45, abs=1e-6)
+
+    receipt = t2opt_evolve.evidence_snapshot(
+        trial_rel, tmp_path / "ev_rel", evaluation=trial_abs / "verifier"
+    )
+    assert receipt["feedback"]["evaluation"] == "verifier"
+
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    link = trial_abs / "regrades/escape"
+    link.parent.mkdir(parents=True)
+    link.symlink_to(outside)
+    assert t2opt_search.parse_trial_outcome(trial_rel, evaluation=link).status == "broken"
+
+
+def test_terminus2opt_search_task_options_networks_and_seed_cache_forwarding(
+    tmp_path: Path, capsys
+) -> None:
+    import asyncio
+
+    # Parallel > 1 without --networks is rejected to prevent 10.248.0.0/20 CIDR collisions.
+    with pytest.raises(ValueError, match="--networks with at least 2"):
+        t2opt_search.run_search(
+            method="hill_climb",
+            agent_config_path=CLAUDE_PRESET,
+            job_name="t2opt-par-fail",
+            parallel=2,
+            dry_run=True,
+        )
+
+    # Overlapping or non-/20 or non-private CIDRs are rejected.
+    with pytest.raises(ValueError, match="overlapping CIDRs"):
+        t2opt_search.resolve_terminus2opt_task_options(
+            {"networks": "10.248.0.0/20,10.248.0.0/20"}, parallel=2, eval_near=False
+        )
+    with pytest.raises(ValueError, match="private IPv4 /20"):
+        t2opt_search.resolve_terminus2opt_task_options(
+            {"networks": "10.248.0.0/24"}, parallel=1, eval_near=False
+        )
+    with pytest.raises(ValueError, match="requires --eval-near"):
+        t2opt_search.resolve_terminus2opt_task_options(
+            {"near_seed_val_cache": tmp_path / "ncache"}, parallel=1, eval_near=False
+        )
+    with pytest.raises(ValueError, match="directory does not exist"):
+        t2opt_search.resolve_terminus2opt_task_options(
+            {"seed_val_cache": tmp_path / "missing-cache"},
+            parallel=1,
+            eval_near=False,
+            dry_run=False,
+        )
+
+    dev_cache = tmp_path / "dev-seed-cache"
+    val_cache = tmp_path / "val-seed-cache"
+    near_val_cache = tmp_path / "near-val-seed-cache"
+    for cache_dir in (dev_cache, val_cache, near_val_cache):
+        cache_dir.mkdir()
+
+    # CLI dry-run accepts --networks, --concurrency, --seed-{dev,val}-cache, and --near-* options.
+    rc = t2opt_search.main(
+        [
+            "--method",
+            "hyperagent",
+            "--agent-config",
+            str(CLAUDE_PRESET),
+            "--job-name",
+            "t2opt-par-dry",
+            "--parallel",
+            "2",
+            "--networks",
+            "10.248.0.0/20,10.250.0.0/20",
+            "--concurrency",
+            "8",
+            "--seed-dev-cache",
+            str(dev_cache),
+            "--seed-val-cache",
+            str(val_cache),
+            "--eval-near",
+            "--near-network",
+            "10.249.0.0/20",
+            "--near-seed-val-cache",
+            str(near_val_cache),
+            "--dry-run",
+        ]
+    )
+    assert rc == 0
+    plan = json.loads(capsys.readouterr().out)
+    assert plan["task_options"]["networks"] == ["10.248.0.0/20", "10.250.0.0/20"]
+    assert plan["task_options"]["concurrency"] == 8
+    assert plan["task_options"]["seed_dev_cache"] == str(dev_cache.resolve())
+    assert plan["task_options"]["seed_val_cache"] == str(val_cache.resolve())
+    assert "--seed-val-cache" in plan["near_task"]["extra_args"]
+    assert "--network" in plan["near_task"]["extra_args"]
+    assert "10.249.0.0/20" in plan["near_task"]["extra_args"]
+    assert "--concurrency" in plan["near_task"]["extra_args"]
+
+    # HarborTaskEvaluator leases distinct --network slots and forwards cache/concurrency flags.
+    resolved = t2opt_search.resolve_terminus2opt_task_options(
+        {
+            "networks": "10.248.0.0/20,10.250.0.0/20",
+            "concurrency": 6,
+            "seed_dev_cache": dev_cache,
+            "seed_val_cache": val_cache,
+        },
+        parallel=2,
+        eval_near=False,
+        dry_run=False,
+    )
+    seen_cmds: list[list[str]] = []
+    jobs_dir = tmp_path / "jobs/terminus2opt_task_b"
+    spec = t2opt_search.SPEC.__class__(**{**t2opt_search.SPEC.__dict__, "jobs_dir": jobs_dir})
+
+    def fake_runner(cmd: list[str], cwd: Path, log_path: Path, env: dict[str, str]) -> int:
+        seen_cmds.append(list(cmd))
+        job_name = cmd[cmd.index("--job-name") + 1]
+        log_path.write_text("ok\n", encoding="utf-8")
+        _make_t2opt_b_trial(jobs_dir / job_name / "terminus2opt_task_b__trial", gain_delta=2)
+        return 0
+
+    evaluator = HarborTaskEvaluator(
+        spec=spec,
+        evolution_job_name="t2opt-slot-test",
+        base_agent_config_path=CLAUDE_PRESET,
+        agent_import_path="infra.claude_agent:PreparedClaude",
+        replicates=1,
+        max_retries=0,
+        gpu_slots=[None, None],
+        extra_task_args=resolved.task_args,
+        slot_args=resolved.slot_args,
+        root=tmp_path,
+        subprocess_runner=fake_runner,
+    )
+
+    with Store(tmp_path / "slot-store") as store:
+        root = store.start(instruction_file="CLAUDE.md", allow_improve_md=False)
+        child = store.fork(root)
+
+        async def _run_both():
+            return await asyncio.gather(
+                evaluator.measure(root, store.eval_path(root.id)),
+                evaluator.measure(child, store.eval_path(child.id)),
+            )
+
+        ev1, ev2 = asyncio.run(_run_both())
+        assert ev1.reward == pytest.approx(2 / 45, abs=1e-6)
+        assert ev2.reward == pytest.approx(2 / 45, abs=1e-6)
+        assigned_networks = {cmd[cmd.index("--network") + 1] for cmd in seen_cmds}
+        assert assigned_networks == {"10.248.0.0/20", "10.250.0.0/20"}
+        for cmd in seen_cmds:
+            assert cmd[cmd.index("--concurrency") + 1] == "6"
+            assert cmd[cmd.index("--seed-dev-cache") + 1] == str(dev_cache.resolve())
+            assert cmd[cmd.index("--seed-val-cache") + 1] == str(val_cache.resolve())
 
 
 def test_end_to_end_terminus2opt_search_with_negative_zero_and_eval_near(tmp_path: Path) -> None:
