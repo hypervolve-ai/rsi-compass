@@ -1078,3 +1078,53 @@ def test_terminus2opt_plan_workspace_mounts_handles_reserved_overlap(tmp_path):
         reserved_targets=("/app/results", "/hypervolve/share/sandbox"),
     )
     assert {m.target for m in normalized} == {"/app/data", "/meta-workspace-files"}
+
+
+def test_worker_host_readable_dirs_relaxes_0600_files(tmp_path):
+    """Files created with 0600 inside configured host-readable log dirs gain o+r after exec."""
+    rpc_dir = tmp_path / "rpc"
+    log_dir = tmp_path / "logs_agent"
+    log_dir.mkdir()
+    stage_rpc_worker(
+        rpc_dir,
+        default_cwd=str(tmp_path),
+        network_mode="public",
+        use_netns=False,
+        use_egress_proxy=False,
+        host_readable_dirs=[str(log_dir)],
+    )
+    proc = subprocess.Popen(
+        [
+            sys.executable,
+            "-u",
+            str(rpc_dir / "worker.py"),
+            "--rpc-dir",
+            str(rpc_dir),
+            "--config",
+            str(rpc_dir / "worker-config.json"),
+        ],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    client = MailboxClient(rpc_dir, str(rpc_dir))
+    try:
+        asyncio.run(client.wait_ready(timeout_sec=10.0))
+        secret_file = log_dir / "sessions" / "run.jsonl"
+        res = asyncio.run(
+            client.exec(
+                f"mkdir -m 700 -p {secret_file.parent} && "
+                f"python3 -c \"import os; fd=os.open('{secret_file}', os.O_CREAT|os.O_WRONLY, 0o600); "
+                "os.write(fd, b'ok'); os.close(fd)\""
+            )
+        )
+        assert res.return_code == 0
+        assert (secret_file.parent.stat().st_mode & 0o005) == 0o005
+        assert (secret_file.stat().st_mode & 0o004) == 0o004
+    finally:
+        client.request_shutdown()
+        try:
+            proc.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait(timeout=5)

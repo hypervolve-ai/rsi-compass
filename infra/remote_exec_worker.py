@@ -720,6 +720,25 @@ def _run_worker(rpc_dir: Path, config: dict, allowlist_socket: str | None) -> in
 
     shell_bin = "/bin/bash" if Path("/bin/bash").is_file() else "/bin/sh"
 
+    def _ensure_host_readable(root: Path) -> None:
+        if not root.is_dir():
+            return
+        for dirpath, dirnames, filenames in os.walk(root):
+            try:
+                st = os.lstat(dirpath)
+                if (st.st_mode & 0o005) != 0o005:
+                    os.chmod(dirpath, (st.st_mode & 0o7777) | 0o055)
+            except OSError:
+                pass
+            for name in filenames:
+                p = Path(dirpath) / name
+                try:
+                    st = os.lstat(p)
+                    if not os.path.islink(p) and (st.st_mode & 0o004) != 0o004:
+                        os.chmod(p, (st.st_mode & 0o7777) | 0o044)
+                except OSError:
+                    pass
+
     def _kill_pg(proc: subprocess.Popen) -> None:
         try:
             os.killpg(proc.pid, signal.SIGTERM)
@@ -852,6 +871,11 @@ def _run_worker(rpc_dir: Path, config: dict, allowlist_socket: str | None) -> in
                     os.chmod(stderr_path, 0o644)
                 except OSError:
                     pass
+                host_readable = config.get("host_readable_dirs")
+                if host_readable is None:
+                    host_readable = ("/logs/agent", "/logs/verifier", "/logs/artifacts")
+                for log_root in host_readable:
+                    _ensure_host_readable(Path(log_root))
                 _atomic_write_json(
                     res_path,
                     {
@@ -988,6 +1012,7 @@ def stage_rpc_worker(
     egress_mode: str = "none",
     policy_file: str | None = None,
     local_proxy_port: int | None = None,
+    host_readable_dirs: Sequence[str] | None = None,
 ) -> Path:
     """Materialize the worker script and config inside `host_rpc_dir` on shared storage."""
     root = Path(host_rpc_dir).resolve()
@@ -1022,6 +1047,7 @@ def stage_rpc_worker(
         "egress_mode": egress_mode,
         "policy_file": policy_file,
         "local_proxy_port": local_proxy_port,
+        "host_readable_dirs": list(host_readable_dirs) if host_readable_dirs is not None else None,
     }
     config_path.write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")
     os.chmod(config_path, 0o644)
