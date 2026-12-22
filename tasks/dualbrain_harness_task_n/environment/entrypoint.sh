@@ -12,28 +12,35 @@ mkdir -p "$task_infer"
 ln -sfn /run/hb-credentials/services.env "$task_infer/.env"
 ln -sf -t /opt /opt/cua-sites/docker_sites_client.py /opt/cua-sites/site-images.json
 
+# Stage real read-only file copies rather than symlinks so upstream Path(__file__).resolve()
+# in run_eval.py and meter.py stays under /opt/task-tree/assets/infer/evaluator instead of
+# resolving back into /opt/task-evaluator (which would bypass score.py and miss .env/env).
 stage_overlay_dir() {
   local base_dir=$1
   local target_dir=$2
   shift 2
   test -d "$base_dir"
   if [ -e "$target_dir" ] || [ -L "$target_dir" ]; then
-    chmod u+w "$target_dir" 2>/dev/null || true
+    chmod -R u+w "$target_dir" 2>/dev/null || true
     rm -rf "$target_dir"
   fi
   mkdir -p "$target_dir"
   local item
   shopt -s nullglob dotglob
   for item in "$base_dir"/*; do
-    ln -sfn "$item" "$target_dir/$(basename "$item")"
+    cp -RL --preserve=mode,timestamps "$item" "$target_dir/"
   done
   shopt -u nullglob dotglob
+  chmod -R u+w "$target_dir"
   local override
+  local name
   for override in "$@"; do
     test -e "$override"
-    ln -sfn "$override" "$target_dir/$(basename "$override")"
+    name=$(basename "$override")
+    rm -rf "$target_dir/$name"
+    cp -L --preserve=mode,timestamps "$override" "$target_dir/$name"
   done
-  chmod 555 "$target_dir"
+  chmod -R a-w "$target_dir"
 }
 
 stage_overlay_dir /opt/task-site-scripts "$task_infer/env" \

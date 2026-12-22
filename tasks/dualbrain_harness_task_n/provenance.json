@@ -57,7 +57,7 @@
     "Final website deletion checks trial/phase ownership and fails scoring instead of swallowing cleanup errors.",
     "Published task.toml, instruction.md, and source-manifests/ are maintained directly and pinned by SHA-256 in provenance.json.",
     "Runtime and site-image host path resolution uses infra.asset_paths (including effective_environ for repository .env / --env-file support) so fetched HF cache assets (~/.cache/rsi-compass/assets or $HYPERVOLVE_ASSETS) and /hypervolve/share/ are discovered automatically without manual shell sourcing; explicit env overrides keep precedence.",
-    "Compose definitions mount only non-nested directories (/run/hb-credentials, /opt/cua-sites, /opt/cua-scoring-adapter, /opt/task-site-scripts, /opt/task-evaluator) and entrypoint.sh wires expected in-container symlinks to eliminate single-file and nested bind mounts."
+    "Compose definitions mount only non-nested directories (/run/hb-credentials, /opt/cua-sites, /opt/cua-scoring-adapter, /opt/task-site-scripts, /opt/task-evaluator) and entrypoint.sh stages read-only overlay copies (for env/evaluator so Path(__file__).resolve() stays in place) and symlinks (.env, /opt site client) to eliminate single-file and nested bind mounts."
   ],
   "files": {
     "instruction.md": {

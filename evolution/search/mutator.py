@@ -46,7 +46,11 @@ from evolution.skills_evolve.runner import DEFAULT_IMAGE, extract_secrets, harbo
 from evolution.skills_evolve.runtime import trial_in
 from infra.agent_runtime import write_identity
 from infra.task_environment import TaskEnvironmentMixin, read_runtime_receipt_dir
-from infra.task_launcher import apply_environment_override
+from infra.task_launcher import (
+    apply_environment_override,
+    merge_environment_kwargs,
+    validate_environment_import_path,
+)
 
 __all__ = [
     "ARCHIVE_MAX_BYTES",
@@ -516,6 +520,12 @@ class IsolatedContainerMutator:
         root: Path | None = None,
         harbor_runner: Callable[[list[str], Path, dict[str, str]], None] | None = None,
     ) -> None:
+        if env_import_path is not None and env_backend is not None:
+            raise ValueError("Cannot combine --env-import-path with --env-backend")
+        if env_import_path is not None:
+            validate_environment_import_path(env_import_path)
+        if env_backend is not None:
+            validate_environment_import_path(env_backend, flag="--env-backend")
         self.base_agent = deepcopy(base_agent)
         self.env = dict(env)
         self.evidence_snapshot_fn = evidence_snapshot_fn
@@ -526,7 +536,7 @@ class IsolatedContainerMutator:
         self.image = image
         self.env_import_path = env_import_path
         self.env_backend = env_backend
-        self.env_kwargs = env_kwargs
+        self.env_kwargs = merge_environment_kwargs(env_kwargs)
         self.root = Path(root) if root is not None else Path(__file__).resolve().parents[2]
         self.harbor_runner = harbor_runner
         self._cli_prepared = False

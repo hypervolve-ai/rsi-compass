@@ -199,8 +199,8 @@ def test_all_tasks_declare_non_nested_directory_mounts_only(task_name, phase):
 
 
 def test_dualbrain_web_entrypoint_overlay_merges_readonly_mounts(tmp_path):
-    """stage_overlay_dir in dualbrain_harness_task_n/environment/entrypoint.sh overlays files
-    cleanly."""
+    """stage_overlay_dir in dualbrain_harness_task_n/environment/entrypoint.sh stages real read-only
+    files so upstream `Path(__file__).resolve()` stays under the assembled directory."""
     entrypoint = (ROOT / "tasks/dualbrain_harness_task_n/environment/entrypoint.sh").read_text()
     match = re.search(r"stage_overlay_dir\(\)\s*\{.*?\n\}", entrypoint, re.DOTALL)
     assert match is not None, "Expected stage_overlay_dir helper in entrypoint.sh"
@@ -208,31 +208,50 @@ def test_dualbrain_web_entrypoint_overlay_merges_readonly_mounts(tmp_path):
 
     base_dir = tmp_path / "upstream"
     override_dir = tmp_path / "override"
-    target_dir = tmp_path / "assembled"
+    target_dir = tmp_path / "infer/evaluator"
     base_dir.mkdir()
+    (base_dir / "nested").mkdir()
     override_dir.mkdir()
-    (base_dir / "keep.py").write_text("upstream-keep")
+    run_eval = base_dir / "run_eval.py"
+    run_eval.write_text("from pathlib import Path\nprint(Path(__file__).resolve().parent)\n")
+    run_eval.chmod(0o555)
     (base_dir / "score.py").write_text("upstream-score")
+    (base_dir / "score.py").chmod(0o444)
     (base_dir / ".hidden").write_text("dotfile")
+    (base_dir / "nested/helper.py").write_text("nested-helper")
+    (base_dir / "nested").chmod(0o555)
     (override_dir / "score.py").write_text("adapter-score")
+    (override_dir / "score.py").chmod(0o755)
 
     script = f"""
 set -euo pipefail
 {helper}
 stage_overlay_dir "{base_dir}" "{target_dir}" "{override_dir}/score.py"
-# Verify idempotency when the target directory is already 0555.
+# Verify idempotency when the target directory and its files are already read-only.
 stage_overlay_dir "{base_dir}" "{target_dir}" "{override_dir}/score.py"
 """
     result = subprocess.run(["bash", "-c", script], capture_output=True, text=True, check=False)
-    assert result.returncode == 0, result.stderr
     try:
-        assert (target_dir / "keep.py").is_symlink()
-        assert (target_dir / "keep.py").read_text() == "upstream-keep"
+        assert result.returncode == 0, result.stderr
+        staged_run_eval = target_dir / "run_eval.py"
+        staged_score = target_dir / "score.py"
+        # Real files (not symlinks) keep Path(__file__).resolve() inside target_dir.
+        assert staged_run_eval.is_file() and not staged_run_eval.is_symlink()
+        assert staged_run_eval.resolve().parent == target_dir.resolve()
+        resolved_out = subprocess.run(
+            ["python3", str(staged_run_eval)], capture_output=True, text=True, check=True
+        )
+        assert Path(resolved_out.stdout.strip()) == target_dir.resolve()
+        assert staged_run_eval.stat().st_mode & 0o111 != 0
+        assert staged_run_eval.stat().st_mode & 0o222 == 0
         assert (target_dir / ".hidden").read_text() == "dotfile"
-        assert (target_dir / "score.py").is_symlink()
-        assert (target_dir / "score.py").resolve() == (override_dir / "score.py").resolve()
-        assert (target_dir / "score.py").read_text() == "adapter-score"
-        assert target_dir.stat().st_mode & 0o777 == 0o555
+        assert (target_dir / "nested/helper.py").read_text() == "nested-helper"
+        assert staged_score.is_file() and not staged_score.is_symlink()
+        assert staged_score.resolve().parent == target_dir.resolve()
+        assert staged_score.read_text() == "adapter-score"
+        assert staged_score.stat().st_mode & 0o111 != 0
+        assert staged_score.stat().st_mode & 0o222 == 0
+        assert target_dir.stat().st_mode & 0o222 == 0
 
         # Missing override file must fail closed.
         fail_script = f"""
@@ -245,5 +264,8 @@ stage_overlay_dir "{base_dir}" "{target_dir}" "{override_dir}/missing.py"
         )
         assert failed.returncode != 0
     finally:
+        for path in (base_dir / "nested", base_dir / "score.py", run_eval):
+            if path.exists():
+                path.chmod(0o755 if path.is_dir() else 0o644)
         if target_dir.exists():
-            target_dir.chmod(0o755)
+            subprocess.run(["chmod", "-R", "u+w", str(target_dir)], check=False)

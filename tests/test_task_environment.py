@@ -391,3 +391,65 @@ def test_normalize_runtime_receipt_rejects_boolean_and_nonpositive_limits():
     assert normalized["cpus"] is None
     assert normalized["memory_mb"] is None
     assert normalized["shm_size_mb"] is None
+
+
+def test_backend_name_unwraps_harbor_environment_type_enum(tmp_path):
+    """Built-in Harbor backends return EnvironmentType(str, Enum) from type() and declare
+    capabilities.mounted=False; receipts must record 'modal' and route verifier uploads remotely."""
+    from harbor.environments.base import EnvironmentCapabilities
+    from harbor.models.environment_type import EnvironmentType
+
+    class EnumTypedBackend(_FakeRemoteBase):
+        @staticmethod
+        def type():
+            return EnvironmentType.MODAL
+
+        @property
+        def capabilities(self):
+            return EnvironmentCapabilities(gpus=True, disable_internet=True, mounted=False)
+
+    class ComposedEnumBackend(TaskEnvironmentMixin, EnumTypedBackend):
+        USES_EXTERNAL_TASK_SOURCES = False
+
+        async def _check_runtime(self, report_dir):
+            return None
+
+    env_dir = tmp_path / "task/tests"
+    env_dir.mkdir(parents=True)
+    trial_dir = tmp_path / "trial"
+    env = ComposedEnumBackend(
+        environment_dir=env_dir,
+        trial_paths=TrialPaths(trial_dir),
+        task_env_config=EnvironmentConfig(),
+        network_policy=NetworkPolicy(network_mode=NetworkMode.NO_NETWORK),
+    )
+    assert env._backend_name() == "modal"
+    assert env._uses_host_artifact_mounts() is False
+
+    asyncio.run(env.start())
+    receipt = read_runtime_receipt(trial_dir, "test")
+    assert receipt is not None
+    assert receipt["backend"] == "modal"
+
+    staged = trial_dir / ".verifier-artifacts-123/0/output"
+    staged.mkdir(parents=True)
+    (staged / "model.bin").write_text("ok")
+    asyncio.run(env.upload_dir(staged, "/app/output"))
+    assert env.uploaded_dirs == [(staged, "/app/output")]
+    recorded = json.loads((trial_dir / "verifier/artifact-inputs.json").read_text())
+    assert recorded["/app/output"] == "modal:/app/output"
+
+    # Explicit HOST_ARTIFACT_MOUNTS=False on a backend base behind TaskEnvironmentMixin also wins.
+    class ExplicitRemoteBackend(_FakeRemoteBase):
+        HOST_ARTIFACT_MOUNTS = False
+
+    class ComposedExplicitRemote(TaskEnvironmentMixin, ExplicitRemoteBackend):
+        USES_EXTERNAL_TASK_SOURCES = False
+
+    explicit = ComposedExplicitRemote(
+        environment_dir=env_dir,
+        trial_paths=TrialPaths(tmp_path / "trial-explicit"),
+        task_env_config=EnvironmentConfig(),
+        network_policy=NetworkPolicy(network_mode=NetworkMode.NO_NETWORK),
+    )
+    assert explicit._uses_host_artifact_mounts() is False

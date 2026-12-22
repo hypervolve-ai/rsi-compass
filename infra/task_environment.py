@@ -2,6 +2,7 @@
 
 import asyncio
 from dataclasses import dataclass, field
+from enum import Enum
 from functools import lru_cache
 import importlib
 import json
@@ -321,7 +322,7 @@ class TaskEnvironmentMixin:
     BACKEND_NAME = "custom"
     COLLECT_COMMAND = "python3 /opt/finish_research.py"
     PRUNE_COLLECTED_STORAGE = False
-    HOST_ARTIFACT_MOUNTS = True
+    HOST_ARTIFACT_MOUNTS = None
     USES_EXTERNAL_TASK_SOURCES = True
     FORCE_NO_NETWORK = False
 
@@ -340,9 +341,31 @@ class TaskEnvironmentMixin:
             raise ValueError("Expected a Harbor environment/ or tests/ definition")
         self.phase = "test" if self.environment_dir.name == "tests" else "research"
 
+    def _uses_host_artifact_mounts(self):
+        """Return whether this backend mounts host artifact storage into the environment.
+
+        Honors explicit `HOST_ARTIFACT_MOUNTS` overrides anywhere in the MRO (including backend
+        bases behind `TaskEnvironmentMixin`), otherwise follows Harbor `capabilities.mounted`.
+        """
+        if (
+            "HOST_ARTIFACT_MOUNTS" in self.__dict__
+            and self.__dict__["HOST_ARTIFACT_MOUNTS"] is not None
+        ):
+            return bool(self.__dict__["HOST_ARTIFACT_MOUNTS"])
+        for cls in type(self).__mro__:
+            if (
+                "HOST_ARTIFACT_MOUNTS" in cls.__dict__
+                and cls.__dict__["HOST_ARTIFACT_MOUNTS"] is not None
+            ):
+                return bool(cls.__dict__["HOST_ARTIFACT_MOUNTS"])
+        capabilities = getattr(self, "capabilities", None)
+        if capabilities is not None and hasattr(capabilities, "mounted"):
+            return bool(capabilities.mounted)
+        return True
+
     def _prepare_trial_storage(self):
         """Create per-phase host artifact storage or register remote verifier handoff targets."""
-        if not self.HOST_ARTIFACT_MOUNTS:
+        if not self._uses_host_artifact_mounts():
             if self.phase == "test":
                 self._remote_artifact_targets = {"/app/work", "/app/output"}
             return {}
@@ -453,13 +476,16 @@ class TaskEnvironmentMixin:
         return [mount.to_receipt_entry() for mount in spec.mounts]
 
     def _backend_name(self):
+        # Built-in Harbor environments return EnvironmentType(str, Enum) from type();
+        # unwrap Enum.value so receipts store "modal" rather than "EnvironmentType.MODAL".
         if self.BACKEND_NAME and self.BACKEND_NAME != "custom":
-            return str(self.BACKEND_NAME)
+            name = self.BACKEND_NAME
+            return str(name.value if isinstance(name, Enum) else name)
         backend_type = getattr(self, "type", None)
         if callable(backend_type):
             value = backend_type()
             if value:
-                return str(value)
+                return str(value.value if isinstance(value, Enum) else value)
         return str(self.BACKEND_NAME or "custom")
 
     def _write_runtime_receipt(self, report_dir, **kwargs):
@@ -836,6 +862,7 @@ class TaskDockerEnvironment(TaskEnvironmentMixin, DockerEnvironment):
     """Harbor Docker Compose implementation of the shared task lifecycle."""
 
     BACKEND_NAME = "docker"
+    HOST_ARTIFACT_MOUNTS = True
     options_model = DockerOptions
 
     def __init__(self, *args, **kwargs):

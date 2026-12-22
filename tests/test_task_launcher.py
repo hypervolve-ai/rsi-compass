@@ -631,6 +631,7 @@ def test_regrade_and_evolution_support_env_backend_and_kwargs(tmp_path, monkeypa
 def test_recovery_ignores_composed_backend_kwargs_for_proteingym_and_dualbrain_n(tmp_path):
     from tasks.dualbrain_harness_task_n import regrade as cua_regrade
     from tasks.proteingym_common import regrading as pg_regrade
+    from tasks.proteingym_common.environment import ProteinGymOptions
 
     pg_trial = tmp_path / "pg-trial"
     pg_trial.mkdir()
@@ -650,7 +651,9 @@ def test_recovery_ignores_composed_backend_kwargs_for_proteingym_and_dualbrain_n
     assert pg_locations == {}
     assert "task_mixin" not in pg_options
     assert "backend_base" not in pg_options
-    assert pg_options == {"gpu_device": "GPU-pg-0", "modal_app": "rsi-compass"}
+    assert "modal_app" not in pg_options
+    assert pg_options == {"gpu_device": "GPU-pg-0"}
+    assert ProteinGymOptions.model_validate(pg_options).gpu_device == "GPU-pg-0"
 
     cua_trial = tmp_path / "cua-trial"
     (cua_trial / "environment/research").mkdir(parents=True)
@@ -695,3 +698,78 @@ def test_recovery_ignores_composed_backend_kwargs_for_proteingym_and_dualbrain_n
     assert settings["disk_reserve_gib"] == 8.0
     assert "task_mixin" not in settings
     assert "backend_base" not in settings
+    assert "modal_app" not in settings
+
+
+def test_proteingym_cli_rejects_env_import_path_with_environment_when_argv_is_none(
+    monkeypatch, tmp_path
+):
+    """Direct CLI invocations pass argv=None so conflict detection must inspect sys.argv."""
+    import sys
+    from tasks.proteingym_common import launcher as pg_launcher
+    from tasks.proteingym_common import regrading as pg_regrade
+
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "regrade.py",
+            "--mode",
+            "new",
+            "--model",
+            str(tmp_path),
+            "--job-name",
+            "check",
+            "--environment",
+            "cpu-probe",
+            "--env-import-path",
+            "custom.mod:Env",
+        ],
+    )
+    with pytest.raises(SystemExit) as exc:
+        pg_regrade.parse_args(None, "test")
+    assert exc.value.code == 2
+
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "run.py",
+            "--agent-config",
+            str(ROOT / "configs/agents/claude-code-glm-5.3-flash-max.json"),
+            "--environment",
+            "cpu-probe",
+            "--env-import-path",
+            "custom.mod:Env",
+            "--dry-run",
+        ],
+    )
+    with pytest.raises(SystemExit) as exc:
+        pg_launcher.research(ROOT / "tasks/proteingym_task_b", None)
+    assert exc.value.code == 2
+
+
+def test_search_mutator_validates_environment_overrides_eagerly():
+    from evolution.search.mutator import IsolatedContainerMutator
+
+    common = {
+        "base_agent": {"name": "claude-code"},
+        "env": {},
+        "evidence_snapshot_fn": lambda *_a, **_kw: {},
+    }
+    with pytest.raises(ValueError, match="Cannot combine --env-import-path with --env-backend"):
+        IsolatedContainerMutator(
+            **common,
+            env_import_path="a.b:Env",
+            env_backend="c.d:Backend",
+        )
+    with pytest.raises(ValueError, match="valid Python"):
+        IsolatedContainerMutator(
+            **common,
+            env_backend="not-a-valid-path",
+        )
+    with pytest.raises(ValueError, match="reserved key"):
+        IsolatedContainerMutator(
+            **common,
+            env_kwargs={"backend_base": "a.b:Backend"},
+        )

@@ -139,9 +139,10 @@ def research(root: Path, argv, runner=run_harbor) -> int:
     )
     add_research_arguments(parser)
     args = parser.parse_args(argv)
+    raw_argv = sys.argv[1:] if argv is None else argv
     if args.env_import_path is not None:
         explicit_variant = any(
-            token == "--environment" or token.startswith("--environment=") for token in argv
+            token == "--environment" or token.startswith("--environment=") for token in raw_argv
         )
         if explicit_variant:
             parser.error("--env-import-path cannot be combined with --environment")

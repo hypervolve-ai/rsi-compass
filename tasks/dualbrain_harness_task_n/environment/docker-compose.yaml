@@ -1,5 +1,5 @@
 # Sources are resolved and checked by CUAEnvironment before Compose starts.
-# Every mount is a non-nested directory; entrypoint.sh wires expected in-container links.
+# Every mount is a non-nested directory; entrypoint.sh wires in-container links and read-only overlays.
 services:
   main:
     command: [sleep, infinity]

@@ -13,6 +13,7 @@ import asyncio
 from datetime import datetime, timezone
 import json
 from pathlib import Path
+import sys
 
 from harbor.models.task.task import Task
 from harbor.models.trial.paths import TrialPaths
@@ -20,7 +21,6 @@ from harbor.models.trial.paths import TrialPaths
 from infra.env_config import add_env_argument
 from infra.evaluation import EvaluationPlan, Submission, run_evaluation
 from infra.gpu_selection import gpu_devices as normalize_gpu_devices
-from infra.task_environment import COMPOSED_ENVIRONMENT_KWARGS
 from infra.task_launcher import (
     add_environment_arguments,
     merge_environment_kwargs,
@@ -55,15 +55,13 @@ def verifier_env(seconds) -> dict:
 
 def recovery_options(trial: Path, config: dict):
     """Keep the original GPU; this task mounts no external tree, so no locations are restored."""
-    # ComposedTaskEnvironment consumes task_mixin/backend_base before constructing the composed
-    # class; drop them here so standalone recovery does not pass them into strict options_model.
-    options = {
-        key: value
-        for key, value in (config["environment"].get("kwargs") or {}).items()
-        if key not in COMPOSED_ENVIRONMENT_KWARGS
-    }
+    # Extract only ProteinGym's own locked task option so composed-backend metadata and
+    # backend-specific kwargs from the original trial never fail strict options validation or
+    # collide with recovery --env-kwarg flags.
+    raw = config["environment"].get("kwargs") or {}
     phase, devices = recorded_gpu_devices(trial)
-    device = ",".join(devices) if phase else options.get("gpu_device")
+    device = ",".join(devices) if phase else raw.get("gpu_device")
+    options = {}
     if device is not None:
         options["gpu_device"] = normalize_gpu_devices(device, {1})
     return options, {}
@@ -219,9 +217,10 @@ def parse_args(argv, description):
     retry.add_argument("--name", help="New directory inside the original trial/regrades/")
     retry.add_argument("--reason", help="Record the infrastructure repair that enables this retry")
     args = parser.parse_args(argv)
-    if args.env_import_path is not None and argv is not None:
+    raw_argv = sys.argv[1:] if argv is None else argv
+    if args.env_import_path is not None:
         explicit_variant = any(
-            token == "--environment" or token.startswith("--environment=") for token in argv
+            token == "--environment" or token.startswith("--environment=") for token in raw_argv
         )
         if explicit_variant:
             parser.error("--env-import-path cannot be combined with --environment")
