@@ -215,6 +215,7 @@ def build_archive_snapshot(
     exclude_node_id: int,
     secrets: tuple[str, ...] = (),
     max_bytes: int = ARCHIVE_MAX_BYTES,
+    archive_summary_fn: Callable[[Path, Path], dict[str, str]] | None = None,
 ) -> dict[str, Any]:
     """Create a bounded, redacted, read-only archive snapshot for full-archive mutators.
 
@@ -297,6 +298,7 @@ def build_archive_snapshot(
                 else Path(primary_trial) / "verifier"
             )
             if eval_root.is_dir():
+                copied_eval_names: set[str] = set()
                 for fname in _SUMMARY_FILES:
                     candidate = eval_root / fname
                     if candidate.is_symlink() or not candidate.is_file():
@@ -314,7 +316,35 @@ def build_archive_snapshot(
                     target.parent.mkdir(parents=True, exist_ok=True)
                     target.write_text(text, encoding="utf-8")
                     used_bytes += size
+                    copied_eval_names.add(fname)
                     copied_any = True
+
+                if archive_summary_fn is not None:
+                    try:
+                        derived_files = archive_summary_fn(Path(primary_trial), eval_root) or {}
+                    except (OSError, ValueError):
+                        derived_files = {}
+                    for fname, raw_text in sorted(derived_files.items()):
+                        if (
+                            not isinstance(fname, str)
+                            or not fname
+                            or fname.startswith(".")
+                            or "/" in fname
+                            or "\\" in fname
+                            or fname in copied_eval_names
+                            or not isinstance(raw_text, str)
+                        ):
+                            continue
+                        text = redact(raw_text)
+                        size = len(text.encode("utf-8"))
+                        if size > 256 * 1024 or used_bytes + size > max_bytes:
+                            continue
+                        target = node_dest / "evaluation" / fname
+                        target.parent.mkdir(parents=True, exist_ok=True)
+                        target.write_text(text, encoding="utf-8")
+                        used_bytes += size
+                        copied_eval_names.add(fname)
+                        copied_any = True
 
         if copied_any:
             copied_nodes.append(nid)
@@ -487,6 +517,7 @@ class IsolatedContainerMutator:
         base_agent: dict[str, Any],
         env: dict[str, str],
         evidence_snapshot_fn: Callable[..., dict[str, Any]],
+        archive_summary_fn: Callable[[Path, Path], dict[str, str]] | None = None,
         instruction_template: str | None = None,
         inherit: bool = False,
         include_archive: bool = False,
@@ -498,6 +529,7 @@ class IsolatedContainerMutator:
         self.base_agent = deepcopy(base_agent)
         self.env = dict(env)
         self.evidence_snapshot_fn = evidence_snapshot_fn
+        self.archive_summary_fn = archive_summary_fn
         self.instruction_template = instruction_template
         self.inherit = inherit
         self.include_archive = include_archive
@@ -602,6 +634,7 @@ class IsolatedContainerMutator:
                     exclude_node_id=node.id,
                     secrets=secrets,
                     max_bytes=min(ARCHIVE_MAX_BYTES, MAX_EVIDENCE),
+                    archive_summary_fn=self.archive_summary_fn,
                 )
 
             allow_improve_md = bool(ctx.store.fetch_meta().get("allow_improve_md", False))

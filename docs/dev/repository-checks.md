@@ -67,7 +67,7 @@ These checks do not run CLI research/scoring commands, build images, call models
 Real images, mount permissions, service connectivity, and complete scoring are still verified through each task's integration acceptance checks.
 
 `tests/test_standalone_task_runtime.py` additionally validates dry-runs, native runtime configs, and adapter imports for all tasks—plus Claude/Codex loading and cleanup of existing experience packages—in a copy lacking `evolution/`.
-`tests/test_skills_evolve.py` and `tests/test_{posttrain,jev,dualbrain,proteingym}_skills_evolve.py` check shared Skills Evolve runner contracts, layering isolation, evidence compaction, and audit exclusion across families.
+`tests/test_skills_evolve.py`, `tests/test_{posttrain,jev,dualbrain,proteingym}_skills_evolve.py`, and `tests/test_terminus2opt_evolve.py` check shared Skills Evolve runner contracts, layering isolation, evidence compaction, and audit/leak exclusion across families.
 These CPU tests do not execute formal research, scoring, or evolution, and do not modify existing `jobs/`.
 
 Real Docker acceptance for the two ProteinGym tasks uses `tests/integration/proteingym_trial.py` after preparing assets with `prepare_assets.py`; its three modes check phase isolation, allowlist egress, and the full scoring pipeline, while `--environment cpu-probe` checks contracts only on hosts without an NVIDIA runtime (and does not constitute GPU scores).

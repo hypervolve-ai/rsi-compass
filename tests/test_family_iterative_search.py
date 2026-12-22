@@ -12,6 +12,7 @@ from evolution.families.dualbrain import search as dualbrain_search
 from evolution.families.jev import search as jev_search
 from evolution.families.posttrain import search as posttrain_search
 from evolution.families.proteingym import search as proteingym_search
+from evolution.families.terminus2opt import search as terminus2opt_search
 from evolution.search.evaluator import (
     HarborTaskEvaluator,
     parse_gpu_slots,
@@ -296,10 +297,18 @@ def test_end_to_end_run_search_with_seed_trial_delivery_and_resume(tmp_path: Pat
             "AGENTS.md",
             ["--task-hours", "2", "--gpu-devices", "0"],
         ),
+        (
+            terminus2opt_search,
+            "terminus2opt",
+            "paired_accuracy_gain",
+            CLAUDE_PRESET,
+            "CLAUDE.md",
+            ["--parallel", "1"],
+        ),
     ],
 )
 @pytest.mark.parametrize("method", ["hill_climb", "hyperagent"])
-def test_all_four_families_dry_run_cli_for_both_methods(
+def test_all_five_families_dry_run_cli_for_both_methods(
     capsys,
     module,
     expected_family,

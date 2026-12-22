@@ -208,7 +208,7 @@ model).
 
 For Tier 1 experience evolution (R<sub>0</sub> → Skills Evolve → R<sub>1</sub>), run each task
 directly with its `run.py` and invoke the matching family runner under
-`evolution/families/<family>/evolve.py` (`posttrain`, `jev`, `dualbrain`, or `proteingym`) on a
+`evolution/families/<family>/evolve.py` (`posttrain`, `jev`, `dualbrain`, `proteingym`, or `terminus2opt`) on a
 completed Task B trial to produce a frozen experience package and `r1-agent-config.json`. See the
 [Skills Evolve guide](docs/dev/skills-evolve.md) (`evolution/skills_evolve/` and
 `evolution/families/`). For closed-loop multi-iteration outer evolution (`hill_climb` and
