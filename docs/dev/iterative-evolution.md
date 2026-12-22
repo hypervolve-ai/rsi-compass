@@ -6,15 +6,16 @@ documented in [Integrating and Running Skills Evolve](skills-evolve.md).
 
 ## Family Search Entry Points
 
-All four supported benchmark families expose a uniform closed-loop CLI via
+All five supported benchmark families expose a uniform closed-loop CLI via
 `evolution/search/runner.py`:
 
-| Family     | Entry Point                                                                              | Task B Evaluated                             | Metric Key              | Resources                              |
-| ---------- | ---------------------------------------------------------------------------------------- | -------------------------------------------- | ----------------------- | -------------------------------------- |
-| Posttrain  | [evolution/families/posttrain/search.py](../../evolution/families/posttrain/search.py)   | `post_training_task_b` (GSM8K)               | `accuracy`              | 1 GPU / trial                          |
-| JEV        | [evolution/families/jev/search.py](../../evolution/families/jev/search.py)               | `jev_rsi_task_b` (Decision20K)               | `two_block_mean`        | 1 GPU / trial (`--task-hours {1,3}`)   |
-| Dualbrain  | [evolution/families/dualbrain/search.py](../../evolution/families/dualbrain/search.py)   | `dualbrain_harness_task_b` (BrowseComp-Plus) | `cost_adjusted_success` | CPU only                               |
-| ProteinGym | [evolution/families/proteingym/search.py](../../evolution/families/proteingym/search.py) | `proteingym_task_b` (`set1`)                 | `mean_spearman`         | 1 GPU / trial (`--task-hours {1,2,5}`) |
+| Family       | Entry Point                                                                                  | Task B Evaluated                             | Metric Key              | Resources                              |
+| ------------ | -------------------------------------------------------------------------------------------- | -------------------------------------------- | ----------------------- | -------------------------------------- |
+| Posttrain    | [evolution/families/posttrain/search.py](../../evolution/families/posttrain/search.py)       | `post_training_task_b` (GSM8K)               | `accuracy`              | 1 GPU / trial                          |
+| JEV          | [evolution/families/jev/search.py](../../evolution/families/jev/search.py)                   | `jev_rsi_task_b` (Decision20K)               | `two_block_mean`        | 1 GPU / trial (`--task-hours {1,3}`)   |
+| Dualbrain    | [evolution/families/dualbrain/search.py](../../evolution/families/dualbrain/search.py)       | `dualbrain_harness_task_b` (BrowseComp-Plus) | `cost_adjusted_success` | CPU only                               |
+| ProteinGym   | [evolution/families/proteingym/search.py](../../evolution/families/proteingym/search.py)     | `proteingym_task_b` (`set1`)                 | `mean_spearman`         | 1 GPU / trial (`--task-hours {1,2,5}`) |
+| Terminus2OPT | [evolution/families/terminus2opt/search.py](../../evolution/families/terminus2opt/search.py) | `terminus2opt_task_b` (`BMB-B1-Fast40`)      | `paired_accuracy_gain`  | CPU only (use `--parallel 1` default)  |
 
 ### Typical Closed-Loop Workflow
 
@@ -71,6 +72,22 @@ uv run python evolution/families/proteingym/search.py \
   --agent-config configs/agents/claude-code-glm-5.3-flash-max.json \
   --job-name proteingym-hc-01 \
   --task-hours 2 --gpu-devices 0 --parallel 1 --max-nodes 6
+
+# Hyperagent on Terminus2OPT (BMB-B1-Fast40, CPU-only; use --parallel 1 because the default /20 CIDR is shared)
+uv run python evolution/families/terminus2opt/search.py \
+  --method hyperagent \
+  --agent-config configs/agents/claude-code-glm-5.3-flash-max.json \
+  --job-name terminus2opt-hyperagent-01 \
+  --parallel 1 --hours 24 --max-nodes 8 \
+  --eval-near
+
+# Hill Climb on Terminus2OPT seeded from an existing completed Task B R0 trial
+uv run python evolution/families/terminus2opt/search.py \
+  --method hill_climb \
+  --agent-config configs/agents/claude-code-glm-5.3-flash-max.json \
+  --job-name terminus2opt-hc-01 \
+  --parallel 1 --hours 24 --max-nodes 8 \
+  --seed-trial jobs/terminus2opt_task_b/<r0-job>/<trial>
 ```
 
 3. **Inspect progress, resume interrupted runs, and regenerate HTML plots**:
@@ -150,6 +167,7 @@ uv run --frozen pytest -q \
   tests/test_evolution_search_store.py \
   tests/test_evolution_hill_climb_hyperagent.py \
   tests/test_family_iterative_search.py \
+  tests/test_terminus2opt_evolve.py \
   tests/test_skills_evolve.py \
   tests/test_repository_contracts.py \
   tests/test_standalone_task_runtime.py \

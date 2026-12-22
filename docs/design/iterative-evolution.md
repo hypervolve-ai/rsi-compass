@@ -20,7 +20,7 @@ offline experience distillation remains untouched in [Skills Evolve](skills-evol
 | `evolution/search/runner.py` & `__main__.py` | Unified search lifecycle (`--seed-trial`, `--resume`, `--dry-run`, final delivery) and read-only store inspection CLI (`status`, `nodes`, `plot`)                                                     |
 | `evolution/hill_climb/`                      | Strict greedy incumbent selection (`best`), fixed base mutator (`inherit=False`), and lineage-only prompt template                                                                                    |
 | `evolution/hyperagent/`                      | DGM-H (`arXiv:2603.19461`) weighted parent sampling (`hyperagent_select`), inherited mutator (`inherit=True`), editable `improve.md`, and read-only full `/archive` access                            |
-| `evolution/families/<family>/search.py`      | Family-owned `FamilySearchSpec` (`posttrain`, `jev`, `dualbrain`, `proteingym`) binding Task B launchers, reward metrics, feedback validation, and evidence snapshots                                 |
+| `evolution/families/<family>/search.py`      | Family-owned `FamilySearchSpec` (`posttrain`, `jev`, `dualbrain`, `proteingym`, `terminus2opt`) binding Task B launchers, reward metrics, feedback validation, and evidence snapshots                 |
 
 Dependencies stay strictly one-way (enforced by AST tests):
 
@@ -118,11 +118,11 @@ CPU unit and contract tests verify:
   safety, `hyperagent` experience inheritance, self-editable `improve.md` propagation and failure
   handling, `/archive` redaction/audit exclusion, HTML plot escaping, and AST layering isolation
   (`tests/test_evolution_hill_climb_hyperagent.py`).
-- All four family adapters (`posttrain`, `jev`, `dualbrain`, `proteingym`): outcome parsing across
+- All five family adapters (`posttrain`, `jev`, `dualbrain`, `proteingym`, `terminus2opt`): outcome parsing across
   `completed` / `invalid_submission` / `broken`, GPU slot validation, `--seed-trial` root seeding,
   `--initial-improve` validation/seeding and read-only `selected-improve.md` delivery, dry-run
   plans, and outside-repo CLI `--help` (`tests/test_family_iterative_search.py`,
-  `tests/test_repository_contracts.py`).
+  `tests/test_terminus2opt_evolve.py`, `tests/test_repository_contracts.py`).
 
 CPU and mock tests do not prove real Docker/GPU container execution or empirical score gains from
 live models.
