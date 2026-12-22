@@ -8,6 +8,7 @@ import shutil
 
 from harbor.environments.base import ExecResult
 from harbor.environments.docker.docker import DockerOptions
+from harbor.environments.options import EnvironmentOptions
 
 from infra.env_config import current_environment
 from infra.task_environment import TaskDockerEnvironment
@@ -21,7 +22,7 @@ from .protocol import InvalidSubmission, candidate_digest, publish, snapshot_can
 from .spec import OUTER_BASE_IMAGE, SEED_SHA256, Terminus2OptSpec
 
 
-class Terminus2OptOptions(DockerOptions):
+class Terminus2OptTaskOptions(EnvironmentOptions):
     assets: Path | None = None
     network: str | None = None
     dev_concurrency: int | None = None
@@ -32,12 +33,17 @@ class Terminus2OptOptions(DockerOptions):
     seed_val_cache: Path | None = None
 
 
-class Terminus2OptEnvironment(TaskDockerEnvironment):
-    """Harbor adapter exposing only Dev via host exchange during research and Val in verifier."""
+class Terminus2OptOptions(Terminus2OptTaskOptions, DockerOptions):
+    pass
+
+
+class Terminus2OptTaskMixin:
+    """Backend-agnostic Terminus2OPT phase exchange, seed staging, env, and build spec."""
 
     SPEC: Terminus2OptSpec | None = None
-    options_model = Terminus2OptOptions
+    USES_EXTERNAL_TASK_SOURCES = False
     COLLECT_COMMAND = "true # collect Terminus2OPT harness"
+    task_options_model = Terminus2OptTaskOptions
 
     def __init__(
         self,
@@ -79,30 +85,19 @@ class Terminus2OptEnvironment(TaskDockerEnvironment):
             **kwargs,
         )
 
-    def _prepare_compose_sources(self) -> None:
-        # Terminus2OPT tasks have no external task tree (`provenance.json` intentionally omits
-        # `external_sources`); calling TaskDockerEnvironment._prepare_compose_sources() would invoke
-        # snapshot_sources() and raise KeyError. Replicate only the phase artifact storage setup and
-        # verify the task's own digest-checked asset directory.
+    def _prepare_task_phase_sources(self, sources: dict[str, str]) -> dict[str, str]:
+        # Terminus2OPT tasks have no external_sources in provenance.json; base preparation sets
+        # up live-storage/verifier-inputs only, and digest-checked assets + exchange are staged here.
         assert self.SPEC is not None
-        self._compose_sources = {}
+        sources = dict(super()._prepare_task_phase_sources(sources))
         trial = self.trial_paths.trial_dir.resolve()
-        storage = trial / ("verifier-inputs" if self.phase == "test" else "live-storage")
-        for name in ("work", "output"):
-            source = storage / name
-            if source.is_symlink():
-                raise ValueError(f"Artifact storage cannot be a symlink: {source}")
-            source.mkdir(parents=True, exist_ok=True)
-            self._compose_sources["HB_TASK_" + name.upper() + "_DIR"] = str(source.resolve())
-            if self.phase == "test":
-                self._artifact_inputs["/app/" + name] = source.resolve()
 
         self.assets_dir = asset_root(self.SPEC, self.assets_override)
         verify_prepared_assets(self.SPEC, self.assets_dir)
 
         self.exchange_dir = trial / "t2opt-exchange" / self.phase
         exchange.create(self.exchange_dir)
-        self._compose_sources.update(
+        sources.update(
             {
                 "HB_TASK_T2OPT_IN": str(self.exchange_dir / "in"),
                 "HB_TASK_T2OPT_OUT": str(self.exchange_dir / "out"),
@@ -123,15 +118,16 @@ class Terminus2OptEnvironment(TaskDockerEnvironment):
                 *harness.rglob("*"),
                 trial / "live-storage/output",
             ):
-                path.chmod(path.stat().st_mode | 0o222)
+                if path.exists():
+                    path.chmod(path.stat().st_mode | 0o222)
+        return sources
 
-    def _runtime_overlay(self) -> dict:
-        overlay = super()._runtime_overlay()
+    def _phase_env(self) -> dict[str, str]:
         timeout = int(self.final_seconds if self.phase == "test" else self.research_seconds)
-        main = overlay["services"]["main"]
-        main["environment"] = {"HB_T2OPT_WAIT_SEC": str(timeout)}
-        main["build"] = {"args": {"HB_T2OPT_BASE": OUTER_BASE_IMAGE}}
-        return overlay
+        return {"HB_T2OPT_WAIT_SEC": str(timeout)}
+
+    def _phase_build_args(self) -> dict[str, str]:
+        return {"HB_T2OPT_BASE": OUTER_BASE_IMAGE}
 
     async def _check_runtime(self, report_dir: Path) -> None:
         assert self.SPEC is not None
@@ -211,3 +207,9 @@ class Terminus2OptEnvironment(TaskDockerEnvironment):
             await self._close_server()
         finally:
             await super().stop(delete=delete)
+
+
+class Terminus2OptEnvironment(Terminus2OptTaskMixin, TaskDockerEnvironment):
+    """Harbor adapter exposing only Dev via host exchange during research and Val in verifier."""
+
+    options_model = Terminus2OptOptions

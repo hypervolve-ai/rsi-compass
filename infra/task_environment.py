@@ -1,10 +1,12 @@
 """Harbor task-environment lifecycle mixin, runtime receipts, and Docker adapter."""
 
 import asyncio
+from dataclasses import dataclass, field
 import json
 import math
 import os
 from pathlib import Path
+import re
 import shlex
 import shutil
 import tempfile
@@ -20,6 +22,117 @@ from infra.task_sources import snapshot_paths, snapshot_sources, verify_sources
 RUNTIME_RECEIPT_NAME = "runtime-environment.json"
 LEGACY_CONTAINER_RECEIPT_NAME = "container.json"
 RUNTIME_RECEIPT_SCHEMA = "rsi-compass.runtime-environment.v1"
+_COMPOSE_VAR_RE = re.compile(r"\$\{([A-Z0-9_]+)(?::\?[^}]+)?\}")
+
+
+@dataclass(frozen=True)
+class RuntimeMount:
+    """One resolved host-to-container directory mount for a task phase."""
+
+    source: str
+    target: str
+    read_only: bool = True
+
+    def to_receipt_entry(self) -> dict[str, object]:
+        return {"source": self.source, "target": self.target, "read_only": self.read_only}
+
+
+@dataclass(frozen=True)
+class GpuSpec:
+    """Backend-agnostic GPU allocation requirement for a task phase."""
+
+    count: int | None = None
+    device_ids: tuple[str, ...] = ()
+    driver: str = "nvidia"
+
+    def to_docker_device_request(self) -> dict[str, object]:
+        request: dict[str, object] = {"driver": self.driver, "capabilities": ["gpu"]}
+        if self.device_ids:
+            request["device_ids"] = list(self.device_ids)
+        elif self.count is not None:
+            request["count"] = self.count
+        return request
+
+
+@dataclass(frozen=True)
+class PhaseRuntimeSpec:
+    """Backend-agnostic runtime specification for one task phase (`research` or `test`)."""
+
+    phase: str
+    source_vars: dict[str, str] = field(default_factory=dict)
+    mounts: tuple[RuntimeMount, ...] = ()
+    env: dict[str, str] = field(default_factory=dict)
+    gpu: GpuSpec | None = None
+    network_mode: NetworkMode | None = None
+    force_no_network: bool = False
+    build_args: dict[str, str] = field(default_factory=dict)
+
+
+def resolve_phase_mounts(
+    environment_dir: Path, source_vars: dict[str, str], *, strict: bool = False
+) -> tuple[RuntimeMount, ...]:
+    """Resolve declared phase mounts from `docker-compose.yaml` using prepared source variables."""
+    if not source_vars and not strict:
+        return ()
+    compose_path = Path(environment_dir) / "docker-compose.yaml"
+    if not compose_path.is_file():
+        return ()
+    data = yaml.safe_load(compose_path.read_text()) or {}
+    volumes = data.get("services", {}).get("main", {}).get("volumes") or ()
+    values = {"CONTEXT_DIR": str(Path(environment_dir).resolve()), **source_vars}
+    resolved = []
+    for entry in volumes:
+        if isinstance(entry, dict):
+            raw_source = entry.get("source")
+            target = entry.get("target")
+            read_only = bool(entry.get("read_only", False))
+        elif isinstance(entry, str):
+            parts = entry.split(":")
+            if len(parts) < 2:
+                continue
+            raw_source, target = parts[0], parts[1]
+            read_only = len(parts) >= 3 and "ro" in parts[2].split(",")
+        else:
+            continue
+        if not isinstance(raw_source, str) or not isinstance(target, str):
+            continue
+        missing = None
+
+        def _replace(match):
+            nonlocal missing
+            key = match.group(1)
+            if key not in values:
+                missing = key
+                return match.group(0)
+            return str(values[key])
+
+        source = _COMPOSE_VAR_RE.sub(_replace, raw_source)
+        if missing is not None:
+            if strict:
+                raise KeyError(missing)
+            continue
+        resolved.append(RuntimeMount(source=source, target=target, read_only=read_only))
+    return tuple(resolved)
+
+
+def render_compose_overlay(spec: PhaseRuntimeSpec) -> dict[str, object]:
+    """Translate a backend-agnostic `PhaseRuntimeSpec` into a Docker Compose overlay."""
+    main: dict[str, object] = {}
+    if spec.force_no_network or spec.network_mode == NetworkMode.NO_NETWORK:
+        main["network_mode"] = "none"
+    if spec.gpu is not None:
+        main["deploy"] = {
+            "resources": {
+                "reservations": {
+                    "devices": [spec.gpu.to_docker_device_request()],
+                }
+            }
+        }
+    if spec.env:
+        main["environment"] = dict(spec.env)
+    if spec.build_args:
+        main["build"] = {"args": dict(spec.build_args)}
+    return {"services": {"main": main}}
 
 
 def _positive_number(value, *, int_only=False):
@@ -203,12 +316,16 @@ class TaskEnvironmentMixin:
     COLLECT_COMMAND = "python3 /opt/finish_research.py"
     PRUNE_COLLECTED_STORAGE = False
     HOST_ARTIFACT_MOUNTS = True
+    USES_EXTERNAL_TASK_SOURCES = True
+    FORCE_NO_NETWORK = False
 
     def __init__(self, *args, **kwargs):
         self._artifact_inputs = {}
         self._remote_artifact_targets = set()
         self._uploaded = set()
         self._task_sources = {}
+        self._phase_source_vars = {}
+        self._phase_spec = None
         if kwargs.get("persistent_env"):
             kwargs["persistent_env"] = resolve_env_vars(kwargs["persistent_env"])
         super().__init__(*args, **kwargs)
@@ -223,7 +340,7 @@ class TaskEnvironmentMixin:
             if self.phase == "test":
                 self._remote_artifact_targets = {"/app/work", "/app/output"}
             return {}
-        storage = self.trial_paths.trial_dir / (
+        storage = self.trial_paths.trial_dir.absolute() / (
             "verifier-inputs" if self.phase == "test" else "live-storage"
         )
         paths = {}
@@ -241,17 +358,93 @@ class TaskEnvironmentMixin:
     def _prepare_task_sources(self):
         """Snapshot declared external task sources and prepare phase artifact storage."""
         task = self.environment_dir.parent
-        sources = snapshot_sources(task, self.trial_paths.trial_dir / "task-sources")
+        sources = (
+            snapshot_sources(task, self.trial_paths.trial_dir / "task-sources")
+            if self.USES_EXTERNAL_TASK_SOURCES
+            else {}
+        )
         storage = self._prepare_trial_storage()
         self._task_sources = {"sources": sources, "storage": storage}
         return self._task_sources
 
+    def _prepare_base_sources(self):
+        """Convert prepared snapshots and artifact storage into phase source variables."""
+        prepared = self._prepare_task_sources()
+        values = {
+            "HB_TASK_SOURCE_" + name.upper(): str(path)
+            for name, path in prepared["sources"].items()
+        }
+        for name, resolved in prepared["storage"].items():
+            values["HB_TASK_" + name.upper() + "_DIR"] = str(resolved)
+        return values
+
+    def _prepare_task_phase_sources(self, sources):
+        """Task-specific hook to verify and append phase source paths."""
+        return sources
+
+    def _prepare_phase_sources(self):
+        """Prepare base and task-specific source paths for the current phase."""
+        sources = dict(self._prepare_base_sources())
+        sources = dict(self._prepare_task_phase_sources(sources))
+        self._phase_source_vars = sources
+        return sources
+
+    def _phase_env(self):
+        """Return backend-agnostic container environment variables for the current phase."""
+        return {}
+
+    def _phase_gpu(self):
+        """Return the backend-agnostic `GpuSpec` for the current phase, or None."""
+        return None
+
+    def _phase_network_mode(self):
+        """Validate and return the phase network mode."""
+        policy = getattr(self, "network_policy", None)
+        return policy.network_mode if policy is not None else None
+
+    def _phase_build_args(self):
+        """Return image build arguments declared for the current phase."""
+        return {}
+
+    def _build_phase_spec(self, *, source_vars=None):
+        """Build a backend-agnostic `PhaseRuntimeSpec` for the current phase."""
+        resolved_vars = dict(
+            source_vars if source_vars is not None else getattr(self, "_phase_source_vars", {})
+        )
+        network_mode = self._phase_network_mode()
+        environment_dir = getattr(self, "environment_dir", None)
+        mounts = (
+            resolve_phase_mounts(environment_dir, resolved_vars)
+            if environment_dir is not None
+            else ()
+        )
+        return PhaseRuntimeSpec(
+            phase=getattr(self, "phase", ""),
+            source_vars=resolved_vars,
+            mounts=mounts,
+            env=dict(self._phase_env()),
+            gpu=self._phase_gpu(),
+            network_mode=network_mode,
+            force_no_network=bool(self.FORCE_NO_NETWORK),
+            build_args=dict(self._phase_build_args()),
+        )
+
+    def _prepare_phase_runtime(self):
+        """Prepare phase sources and materialize the `PhaseRuntimeSpec`."""
+        source_vars = self._prepare_phase_sources()
+        spec = self._build_phase_spec(source_vars=source_vars)
+        self._phase_spec = spec
+        return spec
+
     async def _before_start(self):
-        await asyncio.to_thread(self._prepare_task_sources)
+        await asyncio.to_thread(self._prepare_phase_runtime)
 
     def _declared_runtime_mounts(self):
         """Return normalized mount dicts recorded by non-Docker backends."""
-        return []
+        spec = getattr(self, "_phase_spec", None)
+        if spec is None:
+            return []
+        return [mount.to_receipt_entry() for mount in spec.mounts]
 
     def _write_runtime_receipt(self, report_dir, **kwargs):
         receipt = build_runtime_receipt(
@@ -264,7 +457,16 @@ class TaskEnvironmentMixin:
 
     async def _record_runtime_receipt(self, report_dir):
         policy = getattr(self, "network_policy", None)
-        network_mode = policy.network_mode.value if policy is not None else None
+        spec = getattr(self, "_phase_spec", None)
+        if spec is not None and spec.force_no_network:
+            network_mode = "none"
+        else:
+            network_mode = policy.network_mode.value if policy is not None else None
+        device_requests = (
+            [spec.gpu.to_docker_device_request()]
+            if spec is not None and spec.gpu is not None
+            else None
+        )
         env_config = getattr(self, "task_env_config", None)
         receipt = self._write_runtime_receipt(
             report_dir,
@@ -272,6 +474,7 @@ class TaskEnvironmentMixin:
             network_mode=network_mode,
             cpus=getattr(env_config, "cpus", None),
             memory_mb=getattr(env_config, "memory_mb", None),
+            device_requests=device_requests,
         )
         if (
             policy is not None
@@ -660,19 +863,15 @@ class TaskDockerEnvironment(TaskEnvironmentMixin, DockerEnvironment):
         return values
 
     def _prepare_compose_sources(self):
-        prepared = self._prepare_task_sources()
-        self._compose_sources = {
-            "HB_TASK_SOURCE_" + name.upper(): str(path)
-            for name, path in prepared["sources"].items()
-        }
-        for name, resolved in prepared["storage"].items():
-            self._compose_sources["HB_TASK_" + name.upper() + "_DIR"] = str(resolved)
+        self._compose_sources = dict(self._prepare_phase_sources())
 
     def _runtime_overlay(self):
-        main = {}
-        if self.network_policy.network_mode == NetworkMode.NO_NETWORK:
-            main["network_mode"] = "none"
-        return {"services": {"main": main}}
+        source_vars = getattr(self, "_compose_sources", None)
+        if source_vars is None:
+            source_vars = getattr(self, "_phase_source_vars", {})
+        spec = self._build_phase_spec(source_vars=source_vars)
+        self._phase_spec = spec
+        return render_compose_overlay(spec)
 
     async def _before_start(self):
         await asyncio.to_thread(self._prepare_compose_sources)

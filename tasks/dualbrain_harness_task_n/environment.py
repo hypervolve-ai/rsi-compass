@@ -16,6 +16,7 @@ from infra.asset_paths import effective_environ, resolve_asset_path
 from infra.env_config import service_credentials
 from infra.evaluation import write_report as write
 from harbor.environments.docker.docker import DockerOptions
+from harbor.environments.options import EnvironmentOptions
 from infra.task_environment import TaskDockerEnvironment
 
 ROOT = Path(__file__).resolve().parent
@@ -70,12 +71,16 @@ def checked_instances(values):
     return tuple(values)
 
 
-class CUAOptions(DockerOptions):
+class CUATaskOptions(EnvironmentOptions):
     service_models: dict[str, str] | None = None
     instances: tuple[int, ...] | None = None
     disk_reserve_gib: float = Field(default=12, ge=1.5, le=12, allow_inf_nan=False)
     site_storage_root: str | None = None
     preloaded_images_only: bool = False
+
+
+class CUAOptions(CUATaskOptions, DockerOptions):
+    pass
 
 
 async def guarded(env, awaitable, report_dir):
@@ -106,9 +111,11 @@ async def guarded(env, awaitable, report_dir):
         await asyncio.gather(operation, return_exceptions=True)
 
 
-class CUAEnvironment(TaskDockerEnvironment):
+class CUATaskMixin:
+    """Backend-agnostic CUA phase sources, adapter freezing, env, and runtime checks."""
+
     _site_manager = None
-    options_model = CUAOptions
+    task_options_model = CUATaskOptions
 
     def __init__(
         self,
@@ -128,6 +135,7 @@ class CUAEnvironment(TaskDockerEnvironment):
         self.evaluation_disk_reserve = int(disk_reserve_gib * 1024**3)
         self.site_storage_root = Path(site_storage_root).resolve() if site_storage_root else None
         self.preloaded_images_only = preloaded_images_only
+        self._requested_service_models = service_models
         super().__init__(
             *args,
             instances=instances,
@@ -138,14 +146,8 @@ class CUAEnvironment(TaskDockerEnvironment):
             **kwargs,
         )
 
-    async def prepare_evaluation_sites(self):
-        for instance in self.evaluation_instances:
-            await asyncio.to_thread(
-                self._site_manager.reset, instance, list(self._site_catalog["sites"])
-            )
-
-    def _prepare_compose_sources(self):
-        super()._prepare_compose_sources()
+    def _prepare_task_phase_sources(self, sources):
+        sources = dict(super()._prepare_task_phase_sources(sources))
         task = self.environment_dir.parent
         receipt = self.trial_paths.trial_dir / "runtime-inputs.json"
         if receipt.exists():
@@ -170,13 +172,15 @@ class CUAEnvironment(TaskDockerEnvironment):
             raise ValueError("This trial used another website backend; start a new versioned trial")
         runtime = Path(paths["runtime"])
         verify_runtime(task, runtime)
-        if self.options.service_models is not None:
-            if (
-                paths.get("service_models", self.options.service_models)
-                != self.options.service_models
-            ):
+        requested_models = (
+            self.options.service_models
+            if hasattr(self, "options")
+            else getattr(self, "_requested_service_models", None)
+        )
+        if requested_models is not None:
+            if paths.get("service_models", requested_models) != requested_models:
                 raise ValueError("Requested service models differ from the frozen trial")
-            paths["service_models"] = dict(self.options.service_models)
+            paths["service_models"] = dict(requested_models)
         service_credentials(
             self,
             paths,
@@ -243,43 +247,63 @@ class CUAEnvironment(TaskDockerEnvironment):
             if hashlib.sha256((site_adapter / name).read_bytes()).hexdigest() != expected:
                 raise ValueError("Frozen Docker site adapter changed")
         self._site_adapter = site_adapter
-        self._compose_sources.update(
+        sources.update(
             HB_TASK_RUNTIME=str(runtime),
             HB_TASK_CREDENTIALS_DIR=str(Path(paths["credentials"]).parent),
             HB_TASK_SCORING_ADAPTER_DIR=str(adapter_dir),
             HB_TASK_SITES_DIR=str(site_adapter),
         )
         if self._site_manager:
-            self._compose_sources["HB_TASK_SITE_CONTROL"] = self._site_manager.socket_dir.name
+            sources["HB_TASK_SITE_CONTROL"] = self._site_manager.socket_dir.name
+        return sources
 
-    def _runtime_overlay(self):
-        if self.network_policy.network_mode != NetworkMode.PUBLIC:
+    def _phase_network_mode(self):
+        mode = super()._phase_network_mode()
+        if mode != NetworkMode.PUBLIC:
             raise ValueError(
                 "CUA research and verifier require public network access to the declared services"
             )
+        return mode
+
+    def _phase_env(self):
         return {
-            "services": {
-                "main": {
-                    "environment": {
-                        "SLOW_BRAIN_MODEL": getattr(self, "_service_models", {}).get(
-                            "SLOW_BRAIN_MODEL", "glm-5.3-flash"
-                        ),
-                        "WA_SITES_MODE": "docker",
-                        "CUA_SITE_NAMESPACE": "cua-"
-                        + hashlib.sha256(
-                            str(self.trial_paths.trial_dir.resolve()).encode()
-                        ).hexdigest()[:12]
-                        + "-"
-                        + self.phase,
-                        "HIDDEN_INSTANCES": " ".join(map(str, self.evaluation_instances)),
-                        "CUA_ALLOWED": "0 1 2 3"
-                        if self.phase == "research"
-                        else " ".join(map(str, self.evaluation_instances)),
-                        "CUA_PHASE": self.phase,
-                    }
-                }
-            }
+            "SLOW_BRAIN_MODEL": getattr(self, "_service_models", {}).get(
+                "SLOW_BRAIN_MODEL", "glm-5.3-flash"
+            ),
+            "WA_SITES_MODE": "docker",
+            "CUA_SITE_NAMESPACE": "cua-"
+            + hashlib.sha256(str(self.trial_paths.trial_dir.resolve()).encode()).hexdigest()[:12]
+            + "-"
+            + self.phase,
+            "HIDDEN_INSTANCES": " ".join(map(str, self.evaluation_instances)),
+            "CUA_ALLOWED": "0 1 2 3"
+            if self.phase == "research"
+            else " ".join(map(str, self.evaluation_instances)),
+            "CUA_PHASE": self.phase,
         }
+
+    async def _check_runtime(self, report_dir):
+        result = await self.exec(command="cat /opt/runtime-observed.json", timeout_sec=30)
+        if result.return_code:
+            raise RuntimeError("CUA runtime readiness check did not complete")
+        actual = json.loads(result.stdout)
+        previous = self.trial_paths.trial_dir / "environment/research/runtime.json"
+        if self.phase == "test" and previous.is_file():
+            if json.loads(previous.read_text()).get("services") != actual.get("services"):
+                raise RuntimeError(
+                    "CUA model aliases or endpoints changed between research and scoring"
+                )
+        (report_dir / "runtime.json").write_text(result.stdout)
+
+
+class CUAEnvironment(CUATaskMixin, TaskDockerEnvironment):
+    options_model = CUAOptions
+
+    async def prepare_evaluation_sites(self):
+        for instance in self.evaluation_instances:
+            await asyncio.to_thread(
+                self._site_manager.reset, instance, list(self._site_catalog["sites"])
+            )
 
     async def start(self, force_build=False):
         await asyncio.to_thread(self._prepare_compose_sources)
@@ -325,17 +349,7 @@ class CUAEnvironment(TaskDockerEnvironment):
         )
 
     async def _check_runtime(self, report_dir):
-        result = await self.exec(command="cat /opt/runtime-observed.json", timeout_sec=30)
-        if result.return_code:
-            raise RuntimeError("CUA runtime readiness check did not complete")
-        actual = json.loads(result.stdout)
-        previous = self.trial_paths.trial_dir / "environment/research/runtime.json"
-        if self.phase == "test" and previous.is_file():
-            if json.loads(previous.read_text()).get("services") != actual.get("services"):
-                raise RuntimeError(
-                    "CUA model aliases or endpoints changed between research and scoring"
-                )
-        (report_dir / "runtime.json").write_text(result.stdout)
+        await super()._check_runtime(report_dir)
         if self._site_manager:
             if self.phase == "test":
                 self._site_manager.allowed = self.evaluation_instances

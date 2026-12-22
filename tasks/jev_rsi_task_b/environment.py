@@ -5,6 +5,8 @@ from pathlib import Path
 from tasks.jev_rsi_common.environment import (
     JEVEnvironment as _SharedJEVEnvironment,
     JEVOptions,
+    JEVTaskMixin,
+    JEVTaskOptions,
     RecoveryResources,
     cell as shared_cell,
     runtime_config as shared_runtime_config,
@@ -28,6 +30,8 @@ class JEVEnvironment(_SharedJEVEnvironment):
 __all__ = [
     "JEVEnvironment",
     "JEVOptions",
+    "JEVTaskMixin",
+    "JEVTaskOptions",
     "ROOT",
     "RecoveryResources",
     "cell",

@@ -3,8 +3,9 @@
 import tomllib
 
 from harbor.environments.docker.docker import DockerOptions
+from harbor.environments.options import EnvironmentOptions
 from infra.asset_paths import resolve_asset_path
-from infra.task_environment import TaskDockerEnvironment
+from infra.task_environment import GpuSpec, TaskDockerEnvironment
 
 
 def shared_inputs(task):
@@ -12,53 +13,49 @@ def shared_inputs(task):
     return {name: metadata[name] for name in ("models", "datasets")}
 
 
-class PTBOptions(DockerOptions):
+class PTBTaskOptions(EnvironmentOptions):
     gpu_device: str | None = None
 
 
-class PTBEnvironment(TaskDockerEnvironment):
-    options_model = PTBOptions
+class PTBOptions(PTBTaskOptions, DockerOptions):
+    pass
+
+
+class PTBTaskMixin:
+    """Backend-agnostic PTB phase sources, GPU selection, caches, and runtime checks."""
+
     PRUNE_COLLECTED_STORAGE = True
+    task_options_model = PTBTaskOptions
 
     def __init__(self, *args, gpu_device=None, **kwargs):
         self.gpu_device = gpu_device
         super().__init__(*args, gpu_device=gpu_device, **kwargs)
 
-    def _prepare_compose_sources(self):
-        super()._prepare_compose_sources()
+    def _prepare_task_phase_sources(self, sources):
+        sources = dict(super()._prepare_task_phase_sources(sources))
         # PTB model/data roots retain their existing shared-input validation;
         # frozen task/eval-tools paths must never fall back to published sources.
         for name, record in shared_inputs(self.environment_dir.parent).items():
             variable = "HB_TASK_SOURCE_" + name.upper()
-            if variable not in self._compose_sources:
-                self._compose_sources[variable] = str(
+            if variable not in sources:
+                sources[variable] = str(
                     resolve_asset_path(record["default_path"], env_keys=(record["env"],))
                 )
+        return sources
 
-    def _runtime_overlay(self):
-        overlay = super()._runtime_overlay()
-        main = overlay["services"]["main"]
+    def _phase_gpu(self):
         if self.gpu_device:
             # Keep the same physical GPU in research and the separate verifier.
-            main["deploy"] = {
-                "resources": {
-                    "reservations": {
-                        "devices": [
-                            {
-                                "driver": "nvidia",
-                                "device_ids": [self.gpu_device],
-                                "capabilities": ["gpu"],
-                            }
-                        ]
-                    }
-                }
-            }
+            return GpuSpec(device_ids=(self.gpu_device,))
+        return None
+
+    def _phase_env(self):
         if self.phase == "research":
-            main["environment"] = {
+            return {
                 "HF_HOME": "/app/work/.cache/huggingface",
                 "HF_DATASETS_CACHE": "/app/work/.cache/huggingface/datasets",
             }
-        return overlay
+        return {}
 
     async def _check_runtime(self, report_dir):
         inputs = await self.exec(command="cat /opt/shared-inputs.json", timeout_sec=30)
@@ -78,3 +75,7 @@ class PTBEnvironment(TaskDockerEnvironment):
         ):
             raise RuntimeError("Container GPU differs from the selected device")
         (report_dir / "gpu.txt").write_text(gpu.stdout)
+
+
+class PTBEnvironment(PTBTaskMixin, TaskDockerEnvironment):
+    options_model = PTBOptions
