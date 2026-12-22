@@ -21,12 +21,21 @@ from infra.task_launcher import (
     forward_proxy_environment,
     launch_environment,
     run_harbor,
-    validate_environment_import_path,
+    validate_environment_args,
     validate_output_path,
 )
 
+TASK_MIXIN_IMPORT_PATH = "tasks.dualbrain_harness_task_n.environment:CUATaskMixin"
 
-def build_config(agent, job_name=None, *, env_import_path=None):
+
+def build_config(
+    agent,
+    job_name=None,
+    *,
+    env_import_path=None,
+    env_backend=None,
+    env_kwargs=None,
+):
     if not (agent.get("name") or agent.get("import_path")):
         raise ValueError("Select a Harbor research agent")
     agent = deepcopy(agent)
@@ -46,7 +55,13 @@ def build_config(agent, job_name=None, *, env_import_path=None):
     }
     if job_name is not None:
         config["job_name"] = job_name
-    apply_environment_override(config, env_import_path)
+    apply_environment_override(
+        config,
+        env_import_path,
+        env_backend=env_backend,
+        task_mixin=TASK_MIXIN_IMPORT_PATH,
+        env_kwargs=env_kwargs,
+    )
     validate_output_path(ROOT, config, jobs_dir="jobs/dualbrain_web")
     return config
 
@@ -90,11 +105,7 @@ def main(argv=None):
         help="JSON list of Harbor mounts for the research environment only",
     )
     args = parser.parse_args(argv)
-    if args.env_import_path is not None:
-        try:
-            validate_environment_import_path(args.env_import_path)
-        except ValueError as error:
-            parser.error(str(error))
+    validate_environment_args(parser, args)
     if args.audit_model == "":
         args.audit_model = current_environment().get("AUDIT_MODEL")
         if not args.audit_model:
@@ -105,7 +116,13 @@ def main(argv=None):
         parser.error("Requires Harbor 0.26.0")
     resolution = resolve_agent(args)
     agent = resolution.config
-    config = build_config(agent, args.job_name, env_import_path=args.env_import_path)
+    config = build_config(
+        agent,
+        args.job_name,
+        env_import_path=args.env_import_path,
+        env_backend=args.env_backend,
+        env_kwargs=args.env_kwarg,
+    )
     from tasks.dualbrain_harness_task_n.environment import CUAOptions
 
     options = CUAOptions(
@@ -115,8 +132,8 @@ def main(argv=None):
     if args.site_storage_root and not args.site_storage_root.is_dir():
         parser.error("--site-storage-root must be an existing host directory")
     if args.site_storage_root or args.disk_reserve_gib != 12:
-        config["environment"]["kwargs"] = options.model_dump(
-            include={"disk_reserve_gib", "site_storage_root"}
+        config["environment"].setdefault("kwargs", {}).update(
+            options.model_dump(include={"disk_reserve_gib", "site_storage_root"})
         )
     if args.agent_mounts:
         config["environment"]["mounts"] = json.loads(args.agent_mounts.read_text())

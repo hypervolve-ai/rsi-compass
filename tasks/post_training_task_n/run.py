@@ -18,6 +18,7 @@ from tasks.post_training_common.launcher import (
 
 JOBS_DIR = "jobs/math500"
 ENVIRONMENT_IMPORT_PATH = "tasks.post_training_task_n.environment:PTBEnvironment"
+TASK_MIXIN_IMPORT_PATH = "tasks.post_training_task_n.environment:PTBTaskMixin"
 REGRADE_MODULE = "tasks.post_training_task_n.regrade"
 
 
@@ -26,16 +27,27 @@ def validate_output_path(config):
     shared_validate_output_path(ROOT, config, jobs_dir=JOBS_DIR)
 
 
-def build_config(environment, agent_config, gpu_devices=None, *, env_import_path=None):
+def build_config(
+    environment,
+    agent_config,
+    gpu_devices=None,
+    *,
+    env_import_path=None,
+    env_backend=None,
+    env_kwargs=None,
+):
     return shared_build_config(
         ROOT,
         environment,
         agent_config,
         jobs_dir=JOBS_DIR,
         environment_import_path=ENVIRONMENT_IMPORT_PATH,
+        task_mixin_import_path=TASK_MIXIN_IMPORT_PATH,
         gpu_devices=gpu_devices,
         validator=validate_output_path,
         env_import_path=env_import_path,
+        env_backend=env_backend,
+        env_kwargs=env_kwargs,
     )
 
 
@@ -47,6 +59,7 @@ def main(argv=None):
         argv,
         jobs_dir=JOBS_DIR,
         environment_import_path=ENVIRONMENT_IMPORT_PATH,
+        task_mixin_import_path=TASK_MIXIN_IMPORT_PATH,
         regrade_module=REGRADE_MODULE,
         runner=run_harbor,
         build_config_fn=build_config,

@@ -21,7 +21,7 @@ from infra.task_launcher import (
     forward_proxy_environment,
     launch_environment,
     run_harbor,
-    validate_environment_import_path,
+    validate_environment_args,
     validate_output_path as validate_task_output_path,
 )
 
@@ -36,6 +36,10 @@ HARBOR_VERSION = "0.26.0"
 ENVIRONMENT_VARIANTS = {
     "gpu": "tasks.proteingym_common.environment:ProteinGymEnvironment",
     "cpu-probe": "tasks.proteingym_common.environment:ProteinGymCPUEnvironment",
+}
+TASK_MIXIN_VARIANTS = {
+    "gpu": "tasks.proteingym_common.environment:ProteinGymTaskMixin",
+    "cpu-probe": "tasks.proteingym_common.environment:ProteinGymCPUTaskMixin",
 }
 
 
@@ -67,6 +71,8 @@ def build_config(
     variant="gpu",
     *,
     env_import_path=None,
+    env_backend=None,
+    env_kwargs=None,
 ):
     """Assemble the Harbor job configuration for one research run."""
     if hours not in RESEARCH_SECONDS:
@@ -96,7 +102,13 @@ def build_config(
     # The research phase reaches its model endpoint through Harbor's allowlist sidecar, so no host
     # proxy credentials are copied into the container; only the variable names are referenced.
     forward_proxy_environment(config, environment)
-    apply_environment_override(config, env_import_path)
+    apply_environment_override(
+        config,
+        env_import_path,
+        env_backend=env_backend,
+        task_mixin=TASK_MIXIN_VARIANTS[variant],
+        env_kwargs=env_kwargs,
+    )
     validate_output_path(root, config)
     return config
 
@@ -133,10 +145,7 @@ def research(root: Path, argv, runner=run_harbor) -> int:
         )
         if explicit_variant:
             parser.error("--env-import-path cannot be combined with --environment")
-        try:
-            validate_environment_import_path(args.env_import_path)
-        except ValueError as error:
-            parser.error(str(error))
+    validate_environment_args(parser, args)
     if version("harbor") != HARBOR_VERSION:
         raise SystemExit(f"This task requires Harbor {HARBOR_VERSION}")
     resolution = resolve_agent(args)
@@ -166,6 +175,8 @@ def research(root: Path, argv, runner=run_harbor) -> int:
         args.gpu_devices,
         args.environment,
         env_import_path=args.env_import_path,
+        env_backend=args.env_backend,
+        env_kwargs=args.env_kwarg,
     )
     if args.job_name is not None:
         config["job_name"] = args.job_name

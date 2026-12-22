@@ -15,6 +15,12 @@ from harbor.models.trial.paths import TrialPaths
 
 from infra.env_config import recorded_service_models
 from infra.env_config import configured_entry, add_env_argument, current_environment
+from infra.task_launcher import (
+    add_environment_arguments,
+    merge_environment_kwargs,
+    resolve_environment_class,
+    validate_environment_args,
+)
 from infra.task_sources import inventory, snapshot_paths, verify, verify_sources
 from infra.evaluation import EvaluationPlan, Submission, run_evaluation, write_report as write
 from infra.verifier_recovery import (
@@ -26,6 +32,7 @@ from infra.verifier_recovery import (
 from tasks.dualbrain_harness_task_n.environment import (
     CUAEnvironment,
     CUAOptions,
+    CUATaskMixin,
     checked_instances,
     guarded,
 )
@@ -301,6 +308,22 @@ async def regrade(args):
                 raise ValueError("Invalid submission must be classified and scored zero")
             return {"metrics": measured.get("metrics", {})}
 
+        selected_environment_class = resolve_environment_class(
+            CUAEnvironment,
+            task_mixin=CUATaskMixin,
+            env_import_path=getattr(args, "env_import_path", None),
+            env_backend=getattr(args, "env_backend", None),
+        )
+        extra_kwargs = merge_environment_kwargs(getattr(args, "env_kwarg", None))
+        if extra_kwargs:
+            collision = set(extra_kwargs) & set(settings)
+            if collision:
+                raise ValueError(
+                    "--env-kwarg cannot override locked evaluation settings: "
+                    + ", ".join(sorted(collision))
+                )
+            settings = {**extra_kwargs, **settings}
+
         plan = EvaluationPlan(
             task=task,
             paths=paths,
@@ -311,7 +334,7 @@ async def regrade(args):
                 hashes=lambda value: value,
                 expected_hashes=identity,
             ),
-            environment_class=CUAEnvironment,
+            environment_class=selected_environment_class,
             environment_name="dualbrain-web-live-evaluation",
             session_id=args.name,
             timeout_sec=task.config.verifier.timeout_sec,
@@ -416,7 +439,9 @@ def main(argv=None):
     parser.add_argument("--audit-model", nargs="?", const="")
     parser.add_argument("--agent-identity", default="Claude Code / glm-5.3-flash")
     add_env_argument(parser)
+    add_environment_arguments(parser)
     args = parser.parse_args(argv)
+    validate_environment_args(parser, args)
     if args.audit_model == "":
         args.audit_model = current_environment().get("AUDIT_MODEL")
         if not args.audit_model:

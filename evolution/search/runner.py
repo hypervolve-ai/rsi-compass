@@ -42,6 +42,12 @@ from evolution.skills_evolve.runner import (
 )
 from infra.agent_runtime import write_identity
 from infra.env_config import add_env_argument, load_environment
+from infra.task_launcher import (
+    add_environment_arguments,
+    merge_environment_kwargs,
+    validate_environment_args,
+    validate_environment_import_path,
+)
 
 __all__ = [
     "MethodBuilder",
@@ -288,12 +294,32 @@ def run_search(
     env_file: Path | None = None,
     resume: bool = False,
     dry_run: bool = False,
+    env_import_path: str | None = None,
+    env_backend: str | None = None,
+    env_kwargs: dict[str, Any] | list[tuple[str, Any]] | None = None,
+    mutator_env_import_path: str | None = None,
+    mutator_env_backend: str | None = None,
+    mutator_env_kwargs: dict[str, Any] | list[tuple[str, Any]] | None = None,
     root: Path = ROOT,
     evaluator_override: Any | None = None,
     mutator_override: Any | None = None,
     near_evaluator_override: Any | None = None,
 ) -> dict[str, Any]:
     """Plan or execute a closed-loop hill_climb or hyperagent evolution run."""
+    if env_import_path is not None and env_backend is not None:
+        raise ValueError("Cannot combine --env-import-path with --env-backend")
+    if env_import_path is not None:
+        validate_environment_import_path(env_import_path)
+    if env_backend is not None:
+        validate_environment_import_path(env_backend, flag="--env-backend")
+    normalized_env_kwargs = merge_environment_kwargs(env_kwargs)
+    if mutator_env_import_path is not None and mutator_env_backend is not None:
+        raise ValueError("Cannot combine --mutator-env-import-path with --mutator-env-backend")
+    if mutator_env_import_path is not None:
+        validate_environment_import_path(mutator_env_import_path, flag="--mutator-env-import-path")
+    if mutator_env_backend is not None:
+        validate_environment_import_path(mutator_env_backend, flag="--mutator-env-backend")
+    normalized_mutator_env_kwargs = merge_environment_kwargs(mutator_env_kwargs)
     if not SAFE_JOB_NAME_RE.fullmatch(job_name):
         raise ValueError("job_name must be a single safe directory name")
     if hours <= 0:
@@ -438,6 +464,18 @@ def run_search(
         ),
         "resume": resume,
     }
+    if env_import_path is not None:
+        plan["env_import_path"] = env_import_path
+    if env_backend is not None:
+        plan["env_backend"] = env_backend
+    if normalized_env_kwargs:
+        plan["env_kwargs"] = normalized_env_kwargs
+    if mutator_env_import_path is not None:
+        plan["mutator_env_import_path"] = mutator_env_import_path
+    if mutator_env_backend is not None:
+        plan["mutator_env_backend"] = mutator_env_backend
+    if normalized_mutator_env_kwargs:
+        plan["mutator_env_kwargs"] = normalized_mutator_env_kwargs
     if dry_run:
         return plan
 
@@ -454,6 +492,9 @@ def run_search(
             include_archive=config_probe.include_archive,
             turn_seconds=effective_turn_seconds,
             image=image,
+            env_import_path=mutator_env_import_path,
+            env_backend=mutator_env_backend,
+            env_kwargs=normalized_mutator_env_kwargs,
             root=root,
         )
 
@@ -486,6 +527,9 @@ def run_search(
             api_key_name=api_key_name,
             env_file=env_file,
             env=env,
+            env_import_path=env_import_path,
+            env_backend=env_backend,
+            env_kwargs=normalized_env_kwargs,
             root=root,
         )
 
@@ -574,6 +618,9 @@ def run_search(
                     api_key_name=api_key_name,
                     env_file=env_file,
                     env=env,
+                    env_import_path=env_import_path,
+                    env_backend=env_backend,
+                    env_kwargs=normalized_env_kwargs,
                     root=root,
                 )
             near_eval_dir = store.root / "near-eval"
@@ -758,6 +805,8 @@ def build_search_cli_parser(
         help="Validate arguments, GPU slots, and agent config and print the plan without running",
     )
     add_env_argument(parser)
+    add_environment_arguments(parser)
+    add_environment_arguments(parser, prefix="mutator-")
     return parser
 
 
@@ -771,6 +820,8 @@ def run_search_cli(
     """Parse CLI arguments, run the selected closed-loop evolution method, and print JSON output."""
     parser = build_search_cli_parser(spec=spec, methods=methods, description=description)
     args = parser.parse_args(argv)
+    validate_environment_args(parser, args)
+    validate_environment_args(parser, args, prefix="mutator-")
     result = run_search(
         spec=spec,
         method_name=args.method,
@@ -800,6 +851,12 @@ def run_search_cli(
         base_url=args.base_url,
         api_key_name=args.api_key_name,
         env_file=args.env_file,
+        env_import_path=args.env_import_path,
+        env_backend=args.env_backend,
+        env_kwargs=args.env_kwarg,
+        mutator_env_import_path=args.mutator_env_import_path,
+        mutator_env_backend=args.mutator_env_backend,
+        mutator_env_kwargs=args.mutator_env_kwarg,
         resume=args.resume,
         dry_run=args.dry_run,
     )

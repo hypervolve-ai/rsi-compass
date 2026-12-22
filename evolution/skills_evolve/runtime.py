@@ -9,6 +9,7 @@ from harbor.models.job.config import JobConfig
 from harbor.models.task.task import Task
 
 from infra.agent_runtime import ExperienceSpec, tree_digest, write_identity
+from infra.task_launcher import apply_environment_override
 from evolution.skills_evolve.evidence import MAX_EVIDENCE
 from evolution.skills_evolve.model_relay import REMOTE_PROXY
 
@@ -79,7 +80,19 @@ def build_evolution_task(folder, image, seconds, *, guidance, instruction_file="
     Task(folder)
 
 
-def evolution_job_config(task, evidence, agent, job_name, root, seconds, gateway_mount=None):
+def evolution_job_config(
+    task,
+    evidence,
+    agent,
+    job_name,
+    root,
+    seconds,
+    gateway_mount=None,
+    *,
+    env_import_path=None,
+    env_backend=None,
+    env_kwargs=None,
+):
     selected = json.loads(json.dumps(agent))
     selected["override_timeout_sec"] = seconds
     config = {
@@ -104,6 +117,13 @@ def evolution_job_config(task, evidence, agent, job_name, root, seconds, gateway
     }
     if gateway_mount is not None:
         config["environment"]["mounts"].append(gateway_mount)
+    apply_environment_override(
+        config,
+        env_import_path,
+        env_backend=env_backend,
+        task_mixin="evolution.skills_evolve.environment:EvolutionTaskMixin",
+        env_kwargs=env_kwargs,
+    )
     JobConfig.model_validate(config)
     return config
 

@@ -16,7 +16,7 @@ from infra.task_launcher import (
     forward_proxy_environment,
     launch_environment,
     run_harbor,
-    validate_environment_import_path,
+    validate_environment_args,
     validate_output_path,
 )
 
@@ -31,10 +31,13 @@ def build_config(
     jobs_dir,
     task_path,
     environment_import_path,
+    task_mixin_import_path=None,
     job_name=None,
     gpu_devices=None,
     gpus=None,
     env_import_path=None,
+    env_backend=None,
+    env_kwargs=None,
 ):
     chosen = cell(hours, gpus, task=root)
     gpu_devices = normalize_gpu_devices(gpu_devices, {chosen["research_gpus"]})
@@ -64,7 +67,13 @@ def build_config(
     }
     if job_name:
         config["job_name"] = job_name
-    apply_environment_override(config, env_import_path)
+    apply_environment_override(
+        config,
+        env_import_path,
+        env_backend=env_backend,
+        task_mixin=task_mixin_import_path,
+        env_kwargs=env_kwargs,
+    )
     validate_output_path(root, config)
     return config
 
@@ -76,6 +85,7 @@ def main(
     jobs_dir,
     task_path,
     environment_import_path,
+    task_mixin_import_path=None,
     regrade_module,
     runner=run_harbor,
     build_config_fn=None,
@@ -110,18 +120,20 @@ def main(
     parser.add_argument("--job-name")
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args(argv)
-    if args.env_import_path is not None:
-        try:
-            validate_environment_import_path(args.env_import_path)
-        except ValueError as error:
-            parser.error(str(error))
+    validate_environment_args(parser, args)
     if version("harbor") != "0.26.0":
         parser.error("Requires Harbor 0.26.0")
     resolution = resolve_agent(args)
     agent = resolution.config
     if build_config_fn is not None:
         config = build_config_fn(args.hours, agent, args.job_name, args.gpu_devices, args.gpus)
-        apply_environment_override(config, args.env_import_path)
+        apply_environment_override(
+            config,
+            args.env_import_path,
+            env_backend=args.env_backend,
+            task_mixin=task_mixin_import_path,
+            env_kwargs=args.env_kwarg,
+        )
     else:
         config = build_config(
             root,
@@ -130,10 +142,13 @@ def main(
             jobs_dir=jobs_dir,
             task_path=task_path,
             environment_import_path=environment_import_path,
+            task_mixin_import_path=task_mixin_import_path,
             job_name=args.job_name,
             gpu_devices=args.gpu_devices,
             gpus=args.gpus,
             env_import_path=args.env_import_path,
+            env_backend=args.env_backend,
+            env_kwargs=args.env_kwarg,
         )
     # Agent installation may need the caller's download proxy. Persist references,
     # never proxy credentials, just as the other task launchers do.

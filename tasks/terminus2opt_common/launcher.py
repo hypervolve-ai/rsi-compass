@@ -21,7 +21,7 @@ from infra.task_launcher import (
     forward_proxy_environment,
     launch_environment,
     run_harbor,
-    validate_environment_import_path,
+    validate_environment_args,
     validate_output_path,
 )
 
@@ -47,6 +47,8 @@ def build_config(
     seed_dev_cache: Path | None = None,
     seed_val_cache: Path | None = None,
     env_import_path: str | None = None,
+    env_backend: str | None = None,
+    env_kwargs: dict | list[tuple[str, object]] | None = None,
 ) -> dict:
     """Assemble a Harbor JobConfig matching task.toml timeouts and repository contracts."""
     if not (agent_config.get("name") or agent_config.get("import_path")):
@@ -55,7 +57,7 @@ def build_config(
     agent = deepcopy(agent_config)
     agent["override_timeout_sec"] = task.agent.timeout_sec
 
-    env_kwargs: dict = {
+    task_env_kwargs: dict = {
         "network": network or spec.default_network,
         "dev_concurrency": dev_concurrency or spec.default_dev_concurrency,
         "val_concurrency": val_concurrency or spec.default_val_concurrency,
@@ -63,11 +65,11 @@ def build_config(
         "final_seconds": int(task.verifier.timeout_sec),
     }
     if assets is not None:
-        env_kwargs["assets"] = str(Path(assets).expanduser().resolve())
+        task_env_kwargs["assets"] = str(Path(assets).expanduser().resolve())
     if seed_dev_cache is not None:
-        env_kwargs["seed_dev_cache"] = str(Path(seed_dev_cache).expanduser().resolve())
+        task_env_kwargs["seed_dev_cache"] = str(Path(seed_dev_cache).expanduser().resolve())
     if seed_val_cache is not None:
-        env_kwargs["seed_val_cache"] = str(Path(seed_val_cache).expanduser().resolve())
+        task_env_kwargs["seed_val_cache"] = str(Path(seed_val_cache).expanduser().resolve())
 
     config: dict = {
         "jobs_dir": spec.jobs_dir,
@@ -77,7 +79,7 @@ def build_config(
         "agents": [agent],
         "environment": {
             "import_path": spec.env_import_path,
-            "kwargs": env_kwargs,
+            "kwargs": task_env_kwargs,
             "env": {},
         },
         "verifier": {"override_timeout_sec": task.verifier.timeout_sec},
@@ -85,7 +87,13 @@ def build_config(
     if job_name is not None:
         config["job_name"] = job_name
     forward_proxy_environment(config, environment)
-    apply_environment_override(config, env_import_path)
+    apply_environment_override(
+        config,
+        env_import_path,
+        env_backend=env_backend,
+        task_mixin=spec.task_mixin_import_path,
+        env_kwargs=env_kwargs,
+    )
     validate_output_path(spec.root, config)
     return config
 
@@ -169,13 +177,13 @@ def research(spec: Terminus2OptSpec, argv: list[str], runner=run_harbor) -> int:
     )
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args(argv)
-    if args.env_import_path is not None:
-        if args.check_inputs or args.build_seed_cache is not None:
-            parser.error("--env-import-path is only valid when launching Harbor research")
-        try:
-            validate_environment_import_path(args.env_import_path)
-        except ValueError as error:
-            parser.error(str(error))
+    if (args.check_inputs or args.build_seed_cache is not None) and (
+        args.env_import_path is not None or args.env_backend is not None or args.env_kwarg
+    ):
+        parser.error(
+            "--env-import-path, --env-backend, and --env-kwarg are only valid when launching Harbor research"
+        )
+    validate_environment_args(parser, args)
 
     if version("harbor") != HARBOR_VERSION:
         raise SystemExit(f"This task requires Harbor {HARBOR_VERSION}")
@@ -270,6 +278,8 @@ def research(spec: Terminus2OptSpec, argv: list[str], runner=run_harbor) -> int:
         seed_dev_cache=args.seed_dev_cache,
         seed_val_cache=args.seed_val_cache,
         env_import_path=args.env_import_path,
+        env_backend=args.env_backend,
+        env_kwargs=args.env_kwarg,
     )
     return runner(
         spec.root, config, env, harbor=harbor, dry_run=args.dry_run, agent_resolution=resolution

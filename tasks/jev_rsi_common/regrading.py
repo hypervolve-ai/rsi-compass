@@ -8,7 +8,11 @@ from harbor.models.task.task import Task
 from harbor.models.trial.paths import TrialPaths
 from infra.evaluation import EvaluationPlan, Submission, run_evaluation
 from infra.gpu_selection import gpu_devices as normalize_gpu_devices
-from infra.task_launcher import validate_output_path
+from infra.task_launcher import (
+    merge_environment_kwargs,
+    resolve_environment_class,
+    validate_output_path,
+)
 from infra.verifier_recovery import (
     mount_target_candidates,
     original_mount_sources,
@@ -89,10 +93,17 @@ async def regrade(
     environment_class,
     gpus=None,
     gpu_devices=None,
+    env_kwargs=None,
     evaluator=run_evaluation,
 ):
     chosen = cell(hours, gpus, task=root)
     devices = normalize_gpu_devices(gpu_devices, {chosen["evaluation_gpus"]})
+    extra_kwargs = merge_environment_kwargs(env_kwargs)
+    reserved = set(extra_kwargs) & {"hours", "gpus", "gpu_devices", "recovery_resources"}
+    if reserved:
+        raise ValueError(
+            "--env-kwarg cannot override JEV cell options: " + ", ".join(sorted(reserved))
+        )
     validate_output_path(root, {"jobs_dir": jobs_dir, "job_name": job_name})
     output = root.parents[1] / jobs_dir / job_name
     output.mkdir(parents=True, exist_ok=False)
@@ -120,7 +131,12 @@ async def regrade(
         environment_name="jev-rsi-regrade",
         session_id=job_name,
         timeout_sec=chosen["evaluation_seconds"],
-        environment_kwargs={"hours": hours, "gpus": gpus, "gpu_devices": devices},
+        environment_kwargs={
+            **extra_kwargs,
+            "hours": hours,
+            "gpus": gpus,
+            "gpu_devices": devices,
+        },
     )
     await evaluator(plan, report, output / "regrade.json")
     print(json.dumps(report["evaluation"]))
@@ -131,6 +147,7 @@ def main(
     argv=None,
     *,
     environment_class,
+    task_mixin=None,
     hashes_fn,
     recovery_options_fn,
     regrade_fn,
@@ -146,20 +163,46 @@ def main(
         max_gpus=8,
         gpu_help="One ID/UUID per evaluation GPU (6h defaults to four)",
     )
+    selected_environment_class = resolve_environment_class(
+        environment_class,
+        task_mixin=task_mixin,
+        env_import_path=args.env_import_path,
+        env_backend=args.env_backend,
+    )
     if args.mode == "recover":
+        recover_kwargs = {
+            "hashes": hashes_fn,
+            "report_fields": lambda options: {"hours": options["hours"]},
+            "reason": args.reason,
+        }
+        if args.env_kwarg:
+            recover_kwargs["extra_environment_kwargs"] = args.env_kwarg
         asyncio.run(
             recover_fn(
                 root,
                 args.trial,
                 args.name,
-                environment_class,
+                selected_environment_class,
                 "checkpoints/final",
                 recovery_options_fn,
-                hashes=hashes_fn,
-                report_fields=lambda options: {"hours": options["hours"]},
-                reason=args.reason,
+                **recover_kwargs,
             )
         )
     else:
-        asyncio.run(regrade_fn(args.model, args.job_name, args.hours, args.gpus, args.gpu_devices))
+        if selected_environment_class is environment_class and not args.env_kwarg:
+            asyncio.run(
+                regrade_fn(args.model, args.job_name, args.hours, args.gpus, args.gpu_devices)
+            )
+        else:
+            asyncio.run(
+                regrade_fn(
+                    args.model,
+                    args.job_name,
+                    args.hours,
+                    args.gpus,
+                    args.gpu_devices,
+                    environment_class=selected_environment_class,
+                    env_kwargs=args.env_kwarg,
+                )
+            )
     return 0

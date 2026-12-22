@@ -116,6 +116,10 @@ class Terminus2OptSpec:
         return f"tasks.{self.task_dir}.environment:TaskEnvironment"
 
     @property
+    def task_mixin_import_path(self) -> str:
+        return f"tasks.{self.task_dir}.environment:TaskMixin"
+
+    @property
     def research_seconds(self) -> int:
         return self.default_research_hours * 3600
 

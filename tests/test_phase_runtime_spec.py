@@ -8,20 +8,28 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
+from harbor.environments.base import BaseEnvironment, EnvironmentCapabilities, ExecResult
 from harbor.environments.docker.docker import DockerEnvironment, DockerOptions
 from harbor.environments.factory import EnvironmentFactory
 from harbor.environments.options import EnvironmentOptions
 from harbor.models.task.config import EnvironmentConfig, NetworkMode, NetworkPolicy
 from harbor.models.task.task import Task
+from harbor.models.trial.config import EnvironmentConfig as TrialEnvironmentConfig
 from harbor.models.trial.paths import TrialPaths
 
+from evolution.search.mutator import SearchEvolutionTaskMixin
 from evolution.skills_evolve.environment import EvolutionEnvironment, EvolutionTaskMixin
 from infra.task_environment import (
+    COMPOSED_ENVIRONMENT_IMPORT_PATH,
     RUNTIME_RECEIPT_NAME,
+    ComposedTaskEnvironment,
     GpuSpec,
     PhaseRuntimeSpec,
     RuntimeMount,
+    TaskDockerEnvironment,
     TaskEnvironmentMixin,
+    combine_options_models,
+    compose_task_environment,
     render_compose_overlay,
     resolve_phase_mounts,
 )
@@ -669,3 +677,187 @@ def test_other_task_mixins_build_phase_specs_without_docker(tmp_path):
     evo_spec = evo._build_phase_spec()
     assert evo_spec.force_no_network is True
     assert render_compose_overlay(evo_spec) == {"services": {"main": {"network_mode": "none"}}}
+
+
+class _FakeHarborBackendOptions(EnvironmentOptions):
+    modal_app: str = "default-app"
+    retries: int = 1
+
+
+class _FakeHarborRemoteBackend(BaseEnvironment):
+    """Concrete non-Docker Harbor BaseEnvironment for verifying dynamic composition."""
+
+    BACKEND_NAME = "fake-harbor-remote"
+    options_model = _FakeHarborBackendOptions
+    preflight_calls: list[dict | None] = []
+
+    def __init__(self, *args, modal_app="default-app", retries=1, **kwargs):
+        self.modal_app = modal_app
+        self.retries = retries
+        self.started = False
+        self.exec_calls = []
+        super().__init__(*args, modal_app=modal_app, retries=retries, **kwargs)
+
+    @staticmethod
+    def type() -> str:
+        return "fake-harbor-remote"
+
+    @property
+    def capabilities(self) -> EnvironmentCapabilities:
+        return EnvironmentCapabilities(gpus=True, disable_internet=True)
+
+    @classmethod
+    def preflight(cls, kwargs=None):
+        super().preflight(kwargs=kwargs)
+        cls.preflight_calls.append(dict(kwargs) if kwargs is not None else None)
+
+    def _validate_definition(self):
+        pass
+
+    async def start(self, force_build: bool = False):
+        self.started = True
+
+    async def stop(self, delete: bool = True):
+        pass
+
+    async def exec(self, command: str, cwd=None, env=None, timeout_sec=None, user=None):
+        self.exec_calls.append(command)
+        if "shared-inputs.json" in command:
+            return ExecResult(return_code=0, stdout='{"ok": true}\n', stderr="")
+        if "nvidia-smi" in command:
+            return ExecResult(return_code=0, stdout="NVIDIA H100, GPU-composed-0\n", stderr="")
+        return ExecResult(return_code=0, stdout="", stderr="")
+
+    async def upload_file(self, source_path, target_path: str):
+        pass
+
+    async def upload_dir(self, source_dir, target_dir: str):
+        pass
+
+    async def download_file(self, source_path: str, target_path):
+        pass
+
+    async def download_dir(self, source_dir: str, target_dir):
+        pass
+
+    async def is_dir(self, path: str) -> bool:
+        return True
+
+    async def is_file(self, path: str) -> bool:
+        return True
+
+
+def test_composed_task_environment_integrates_with_harbor_factory(tmp_path, monkeypatch):
+    _FakeHarborRemoteBackend.preflight_calls.clear()
+    backend_ref = f"{__name__}:_FakeHarborRemoteBackend"
+    mixin_ref = "tasks.post_training_task_b.environment:PTBTaskMixin"
+
+    trial_env_cfg = TrialEnvironmentConfig(
+        import_path=COMPOSED_ENVIRONMENT_IMPORT_PATH,
+        kwargs={
+            "task_mixin": mixin_ref,
+            "backend_base": backend_ref,
+            "gpu_device": "GPU-composed-0",
+            "modal_app": "rsi-test",
+            "retries": 3,
+        },
+    )
+    EnvironmentFactory.validate_options(trial_env_cfg)
+    EnvironmentFactory.run_preflight(
+        type=None,
+        import_path=trial_env_cfg.import_path,
+        kwargs=trial_env_cfg.kwargs,
+    )
+    assert _FakeHarborRemoteBackend.preflight_calls == [
+        {"gpu_device": "GPU-composed-0", "modal_app": "rsi-test", "retries": 3}
+    ]
+
+    bad_cfg = TrialEnvironmentConfig(
+        import_path=COMPOSED_ENVIRONMENT_IMPORT_PATH,
+        kwargs={
+            "task_mixin": mixin_ref,
+            "backend_base": backend_ref,
+            "unknown_option": 42,
+        },
+    )
+    with pytest.raises(ValueError):
+        EnvironmentFactory.validate_options(bad_cfg)
+
+    models = tmp_path / "models"
+    datasets = tmp_path / "datasets"
+    models.mkdir()
+    datasets.mkdir()
+    monkeypatch.setenv("PTB_SHARED_MODELS", str(models))
+    monkeypatch.setenv("PTB_SHARED_DATASETS", str(datasets))
+    monkeypatch.setattr(
+        TaskEnvironmentMixin,
+        "_prepare_base_sources",
+        lambda self: {
+            "HB_TASK_SOURCE_TREE": str(tmp_path / "frozen/tree"),
+            "HB_TASK_SOURCE_EVAL_TOOLS": str(tmp_path / "frozen/eval_tools"),
+            "HB_TASK_WORK_DIR": str(tmp_path / "trial/live-storage/work"),
+            "HB_TASK_OUTPUT_DIR": str(tmp_path / "trial/live-storage/output"),
+        },
+    )
+
+    package = Task(ROOT / "tasks/post_training_task_b")
+    env = EnvironmentFactory.create_environment_from_config(
+        trial_env_cfg,
+        environment_dir=ROOT / "tasks/post_training_task_b/environment",
+        environment_name="composed-ptb",
+        session_id="composed-ptb",
+        trial_paths=TrialPaths(tmp_path / "trial"),
+        task_env_config=package.config.environment,
+        network_policy=NetworkPolicy(network_mode=NetworkMode.PUBLIC),
+    )
+    assert type(env) is not ComposedTaskEnvironment
+    assert isinstance(env, PTBTaskMixin)
+    assert isinstance(env, TaskEnvironmentMixin)
+    assert isinstance(env, _FakeHarborRemoteBackend)
+    assert not isinstance(env, DockerEnvironment)
+    assert env.gpu_device == "GPU-composed-0"
+    assert env.modal_app == "rsi-test"
+    assert env.retries == 3
+
+    asyncio.run(env.start())
+    assert env.started is True
+    assert env._phase_spec.gpu == GpuSpec(device_ids=("GPU-composed-0",))
+    receipt = json.loads(
+        (tmp_path / "trial/environment/research" / RUNTIME_RECEIPT_NAME).read_text()
+    )
+    assert receipt["backend"] == "fake-harbor-remote"
+
+
+def test_compose_task_environment_guards_and_docker_equivalence(tmp_path):
+    composed_docker = compose_task_environment(PTBTaskMixin, TaskDockerEnvironment)
+    assert issubclass(composed_docker, PTBTaskMixin)
+    assert issubclass(composed_docker, TaskDockerEnvironment)
+    assert "gpu_device" in composed_docker.options_model.model_fields
+    assert "keep_containers" in composed_docker.options_model.model_fields
+    assert combine_options_models(PTBTaskOptions, PTBOptions) is PTBOptions
+
+    with pytest.raises(ValueError, match="ComposedTaskEnvironment"):
+        compose_task_environment(PTBTaskMixin, ComposedTaskEnvironment)
+    with pytest.raises(TypeError, match="BaseEnvironment"):
+        compose_task_environment(PTBTaskMixin, object)
+    with pytest.raises(ValueError, match="task_mixin"):
+        ComposedTaskEnvironment.parse_options(
+            {"backend_base": f"{__name__}:_FakeHarborRemoteBackend"}
+        )
+
+    # SearchEvolutionTaskMixin runs output mode normalization without DockerEnvironment.
+    composed_search = compose_task_environment(SearchEvolutionTaskMixin, _FakeHarborRemoteBackend)
+    assert not issubclass(composed_search, DockerEnvironment)
+    evo_task = tmp_path / "search-task"
+    (evo_task / "environment").mkdir(parents=True)
+    env = composed_search(
+        environment_dir=evo_task / "environment",
+        environment_name="search-remote",
+        session_id="search-remote",
+        trial_paths=TrialPaths(tmp_path / "search-trial"),
+        task_env_config=EnvironmentConfig(cpus=2, memory_mb=4096),
+        network_policy=NetworkPolicy(network_mode=NetworkMode.NO_NETWORK),
+    )
+    result = asyncio.run(env._collect_research())
+    assert result.return_code == 0
+    assert any("os.chmod" in cmd for cmd in env.exec_calls)

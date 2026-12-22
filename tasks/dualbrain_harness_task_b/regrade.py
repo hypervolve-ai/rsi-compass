@@ -15,6 +15,12 @@ from harbor.models.trial.paths import TrialPaths
 
 from infra.env_config import recorded_service_models
 from infra.env_config import configured_entry, add_env_argument, current_environment
+from infra.task_launcher import (
+    add_environment_arguments,
+    merge_environment_kwargs,
+    resolve_environment_class,
+    validate_environment_args,
+)
 from infra.task_sources import snapshot_paths, verify_sources
 from infra.evaluation import EvaluationPlan, Submission, run_evaluation, write_report as write
 from infra.verifier_recovery import (
@@ -23,7 +29,7 @@ from infra.verifier_recovery import (
     recovery_context,
     recovery_output,
 )
-from tasks.dualbrain_harness_task_b.environment import ResearchEnvironment
+from tasks.dualbrain_harness_task_b.environment import ResearchEnvironment, ResearchTaskMixin
 from tasks.dualbrain_harness_task_b.tests.grade import METRIC, hashes, validate_complete
 
 ROOT = Path(__file__).resolve().parent
@@ -222,6 +228,22 @@ async def regrade(args):
                 raise ValueError("Invalid submission must be classified and scored zero")
             return {"metrics": measured.get("metrics", {})}
 
+        selected_environment_class = resolve_environment_class(
+            ResearchEnvironment,
+            task_mixin=ResearchTaskMixin,
+            env_import_path=getattr(args, "env_import_path", None),
+            env_backend=getattr(args, "env_backend", None),
+        )
+        extra_kwargs = merge_environment_kwargs(getattr(args, "env_kwarg", None))
+        if extra_kwargs:
+            collision = set(extra_kwargs) & set(settings)
+            if collision:
+                raise ValueError(
+                    "--env-kwarg cannot override locked evaluation settings: "
+                    + ", ".join(sorted(collision))
+                )
+            settings = {**extra_kwargs, **settings}
+
         plan = EvaluationPlan(
             task=task,
             paths=paths,
@@ -232,7 +254,7 @@ async def regrade(args):
                 hashes=lambda value: value,
                 expected_hashes=identity,
             ),
-            environment_class=ResearchEnvironment,
+            environment_class=selected_environment_class,
             environment_name="dualbrain-research-evaluation",
             session_id=args.name,
             timeout_sec=task.config.verifier.timeout_sec,
@@ -329,7 +351,9 @@ def main(argv=None):
         "--agent-identity", help="Optional override; otherwise use the original trial agent config"
     )
     add_env_argument(parser)
+    add_environment_arguments(parser)
     args = parser.parse_args(argv)
+    validate_environment_args(parser, args)
     if args.audit_model == "":
         args.audit_model = current_environment().get("AUDIT_MODEL")
         if not args.audit_model:

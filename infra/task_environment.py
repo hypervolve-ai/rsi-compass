@@ -2,6 +2,8 @@
 
 import asyncio
 from dataclasses import dataclass, field
+from functools import lru_cache
+import importlib
 import json
 import math
 import os
@@ -12,9 +14,11 @@ import shutil
 import tempfile
 
 import yaml
+from harbor.environments.base import BaseEnvironment
 from harbor.environments.docker.docker import DockerEnvironment, DockerOptions
 from harbor.models.task.config import NetworkMode
 from harbor.utils.env import resolve_env_vars
+from pydantic import BaseModel
 
 from infra.env_config import cleanup_credentials
 from infra.task_sources import snapshot_paths, snapshot_sources, verify_sources
@@ -22,6 +26,8 @@ from infra.task_sources import snapshot_paths, snapshot_sources, verify_sources
 RUNTIME_RECEIPT_NAME = "runtime-environment.json"
 LEGACY_CONTAINER_RECEIPT_NAME = "container.json"
 RUNTIME_RECEIPT_SCHEMA = "rsi-compass.runtime-environment.v1"
+COMPOSED_ENVIRONMENT_IMPORT_PATH = "infra.task_environment:ComposedTaskEnvironment"
+COMPOSED_ENVIRONMENT_KWARGS = ("task_mixin", "backend_base")
 _COMPOSE_VAR_RE = re.compile(r"\$\{([A-Z0-9_]+)(?::\?[^}]+)?\}")
 
 
@@ -446,9 +452,19 @@ class TaskEnvironmentMixin:
             return []
         return [mount.to_receipt_entry() for mount in spec.mounts]
 
+    def _backend_name(self):
+        if self.BACKEND_NAME and self.BACKEND_NAME != "custom":
+            return str(self.BACKEND_NAME)
+        backend_type = getattr(self, "type", None)
+        if callable(backend_type):
+            value = backend_type()
+            if value:
+                return str(value)
+        return str(self.BACKEND_NAME or "custom")
+
     def _write_runtime_receipt(self, report_dir, **kwargs):
         receipt = build_runtime_receipt(
-            backend=kwargs.pop("backend", self.BACKEND_NAME),
+            backend=kwargs.pop("backend", self._backend_name()),
             phase=self.phase,
             **kwargs,
         )
@@ -564,7 +580,7 @@ class TaskEnvironmentMixin:
             if path in self._artifact_inputs:
                 mapping[path] = str(self._artifact_inputs[path])
             else:
-                mapping[path] = f"{self.BACKEND_NAME}:{path}"
+                mapping[path] = f"{self._backend_name()}:{path}"
         report.write_text(json.dumps(mapping, indent=2) + "\n")
 
     async def empty_dirs(self, dirs, *, chmod=True):
@@ -924,3 +940,189 @@ class TaskDockerEnvironment(TaskEnvironmentMixin, DockerEnvironment):
         if getattr(self, "_overlay_temp", None):
             self._overlay_temp.cleanup()
             self._overlay_temp = self._overlay_path = None
+
+
+def import_environment_symbol(import_path: str, *, label: str = "environment symbol"):
+    """Import a validated `module.path:ClassName` reference without executing arbitrary code."""
+    if not isinstance(import_path, str):
+        raise ValueError(f"{label} must be a 'module.path:ClassName' string")
+    module_name, separator, attr_path = import_path.partition(":")
+    if (
+        not separator
+        or ":" in attr_path
+        or not module_name
+        or not attr_path
+        or not all(part.isidentifier() for part in module_name.split("."))
+        or not all(part.isidentifier() for part in attr_path.split("."))
+    ):
+        raise ValueError(f"{label} must be a valid Python 'module.path:ClassName' reference")
+    obj = importlib.import_module(module_name)
+    for part in attr_path.split("."):
+        obj = getattr(obj, part)
+    return obj
+
+
+@lru_cache(maxsize=64)
+def _combine_options_models_cached(models: tuple[type[BaseModel], ...]):
+    unique: list[type[BaseModel]] = []
+    for model in models:
+        if model not in unique:
+            unique.append(model)
+    # Drop any base already covered by a more specific model to keep Pydantic MRO linear.
+    minimal = [
+        model
+        for model in unique
+        if not any(other is not model and issubclass(other, model) for other in unique)
+    ]
+    if not minimal:
+        return None
+    if len(minimal) == 1:
+        return minimal[0]
+    name = "Combined" + "".join(model.__name__ for model in minimal)
+    return type(name, tuple(minimal), {"__module__": __name__})
+
+
+def combine_options_models(*models):
+    """Merge non-None Pydantic options models while preserving validation rules and MRO."""
+    filtered = []
+    for model in models:
+        if model is None:
+            continue
+        if not isinstance(model, type) or not issubclass(model, BaseModel):
+            raise TypeError(f"Expected a Pydantic BaseModel options class, got {model!r}")
+        filtered.append(model)
+    if not filtered:
+        return None
+    return _combine_options_models_cached(tuple(filtered))
+
+
+@lru_cache(maxsize=64)
+def _compose_task_environment_cached(task_mixin: type, backend_base: type[BaseEnvironment]):
+    if issubclass(backend_base, task_mixin):
+        return backend_base
+    bases = (
+        (task_mixin, backend_base)
+        if issubclass(backend_base, TaskEnvironmentMixin)
+        else (task_mixin, TaskEnvironmentMixin, backend_base)
+    )
+    options_model = combine_options_models(
+        getattr(task_mixin, "task_options_model", None),
+        getattr(backend_base, "options_model", None),
+    )
+    name = f"{task_mixin.__name__}__{backend_base.__name__}"
+    namespace = {
+        "__module__": __name__,
+        "options_model": options_model,
+        "TASK_MIXIN": task_mixin,
+        "BACKEND_BASE": backend_base,
+    }
+    if "BACKEND_NAME" in backend_base.__dict__:
+        namespace["BACKEND_NAME"] = backend_base.BACKEND_NAME
+    return type(name, bases, namespace)
+
+
+def compose_task_environment(task_mixin, backend_base):
+    """Compose a backend-agnostic `*TaskMixin` with any Harbor `BaseEnvironment` backend."""
+    mixin_cls = (
+        import_environment_symbol(task_mixin, label="task_mixin")
+        if isinstance(task_mixin, str)
+        else task_mixin
+    )
+    backend_cls = (
+        import_environment_symbol(backend_base, label="backend_base")
+        if isinstance(backend_base, str)
+        else backend_base
+    )
+    if not isinstance(mixin_cls, type):
+        raise TypeError(f"task_mixin must be a class or import path, got {task_mixin!r}")
+    if not isinstance(backend_cls, type) or not issubclass(backend_cls, BaseEnvironment):
+        raise TypeError(
+            f"backend_base must be a Harbor BaseEnvironment subclass, got {backend_base!r}"
+        )
+    if backend_cls is ComposedTaskEnvironment:
+        raise ValueError("backend_base cannot be ComposedTaskEnvironment")
+    return _compose_task_environment_cached(mixin_cls, backend_cls)
+
+
+class ComposedTaskEnvironment(BaseEnvironment):
+    """Harbor `import_path` entry point composing a task mixin with a pluggable backend base.
+
+    Harbor's `EnvironmentFactory` accepts a single concrete `BaseEnvironment` `import_path`.
+    Passing `task_mixin` and `backend_base` in `environment.kwargs` lets any task launcher reuse
+    its backend-agnostic `*TaskMixin` with an arbitrary `BaseEnvironment` backend without
+    maintaining an M x N matrix of static wrapper classes.
+    """
+
+    @staticmethod
+    def _extract_composition(kwargs):
+        if not isinstance(kwargs, dict):
+            raise ValueError(
+                "ComposedTaskEnvironment requires 'task_mixin' and 'backend_base' kwargs"
+            )
+        task_mixin = kwargs.get("task_mixin")
+        backend_base = kwargs.get("backend_base")
+        if not task_mixin or not backend_base:
+            raise ValueError(
+                "ComposedTaskEnvironment requires both 'task_mixin' and 'backend_base' kwargs"
+            )
+        composed = compose_task_environment(task_mixin, backend_base)
+        remaining = {
+            key: value for key, value in kwargs.items() if key not in COMPOSED_ENVIRONMENT_KWARGS
+        }
+        return composed, remaining
+
+    @classmethod
+    def parse_options(cls, kwargs=None):
+        composed, remaining = cls._extract_composition(kwargs)
+        return composed.parse_options(remaining)
+
+    @classmethod
+    def preflight(cls, kwargs=None):
+        composed, remaining = cls._extract_composition(kwargs)
+        composed.preflight(kwargs=remaining)
+
+    @classmethod
+    def resource_capabilities(cls):
+        return None
+
+    def __new__(cls, *args, task_mixin=None, backend_base=None, **kwargs):
+        if not task_mixin or not backend_base:
+            raise ValueError(
+                "ComposedTaskEnvironment requires both 'task_mixin' and 'backend_base' kwargs"
+            )
+        composed = compose_task_environment(task_mixin, backend_base)
+        return composed(*args, **kwargs)
+
+    @staticmethod
+    def type() -> str:
+        return "composed"
+
+    def _validate_definition(self):
+        raise NotImplementedError("ComposedTaskEnvironment delegates to its composed class")
+
+    async def start(self, force_build: bool):
+        raise NotImplementedError("ComposedTaskEnvironment delegates to its composed class")
+
+    async def stop(self, delete: bool):
+        raise NotImplementedError("ComposedTaskEnvironment delegates to its composed class")
+
+    async def exec(self, command: str, cwd=None, env=None, timeout_sec=None, user=None):
+        raise NotImplementedError("ComposedTaskEnvironment delegates to its composed class")
+
+    async def upload_file(self, source_path, target_path: str):
+        raise NotImplementedError("ComposedTaskEnvironment delegates to its composed class")
+
+    async def upload_dir(self, source_dir, target_dir: str):
+        raise NotImplementedError("ComposedTaskEnvironment delegates to its composed class")
+
+    async def download_file(self, source_path: str, target_path):
+        raise NotImplementedError("ComposedTaskEnvironment delegates to its composed class")
+
+    async def download_dir(self, source_dir: str, target_dir):
+        raise NotImplementedError("ComposedTaskEnvironment delegates to its composed class")
+
+    async def is_dir(self, path: str) -> bool:
+        raise NotImplementedError("ComposedTaskEnvironment delegates to its composed class")
+
+    async def is_file(self, path: str) -> bool:
+        raise NotImplementedError("ComposedTaskEnvironment delegates to its composed class")
