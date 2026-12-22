@@ -20,6 +20,7 @@ from harbor.models.trial.paths import TrialPaths
 from infra.env_config import add_env_argument
 from infra.evaluation import EvaluationPlan, Submission, run_evaluation
 from infra.gpu_selection import gpu_devices as normalize_gpu_devices
+from infra.task_environment import COMPOSED_ENVIRONMENT_KWARGS
 from infra.task_launcher import (
     add_environment_arguments,
     merge_environment_kwargs,
@@ -54,7 +55,13 @@ def verifier_env(seconds) -> dict:
 
 def recovery_options(trial: Path, config: dict):
     """Keep the original GPU; this task mounts no external tree, so no locations are restored."""
-    options = dict(config["environment"].get("kwargs") or {})
+    # ComposedTaskEnvironment consumes task_mixin/backend_base before constructing the composed
+    # class; drop them here so standalone recovery does not pass them into strict options_model.
+    options = {
+        key: value
+        for key, value in (config["environment"].get("kwargs") or {}).items()
+        if key not in COMPOSED_ENVIRONMENT_KWARGS
+    }
     phase, devices = recorded_gpu_devices(trial)
     device = ",".join(devices) if phase else options.get("gpu_device")
     if device is not None:

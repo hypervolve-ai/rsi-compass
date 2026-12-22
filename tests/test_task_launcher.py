@@ -626,3 +626,72 @@ def test_regrade_and_evolution_support_env_backend_and_kwargs(tmp_path, monkeypa
     assert plan["env_kwargs"] == {"app": "rsi"}
     assert plan["mutator_env_backend"] == "custom.mod:CpuBackend"
     assert plan["mutator_env_kwargs"] == {"cpu_pool": "small"}
+
+
+def test_recovery_ignores_composed_backend_kwargs_for_proteingym_and_dualbrain_n(tmp_path):
+    from tasks.dualbrain_harness_task_n import regrade as cua_regrade
+    from tasks.proteingym_common import regrading as pg_regrade
+
+    pg_trial = tmp_path / "pg-trial"
+    pg_trial.mkdir()
+    pg_options, pg_locations = pg_regrade.recovery_options(
+        pg_trial,
+        {
+            "environment": {
+                "kwargs": {
+                    "task_mixin": "tasks.proteingym_common.environment:ProteinGymTaskMixin",
+                    "backend_base": "custom.mod:TaskModalEnvironment",
+                    "gpu_device": "GPU-pg-0",
+                    "modal_app": "rsi-compass",
+                }
+            }
+        },
+    )
+    assert pg_locations == {}
+    assert "task_mixin" not in pg_options
+    assert "backend_base" not in pg_options
+    assert pg_options == {"gpu_device": "GPU-pg-0", "modal_app": "rsi-compass"}
+
+    cua_trial = tmp_path / "cua-trial"
+    (cua_trial / "environment/research").mkdir(parents=True)
+    (cua_trial / "runtime-inputs.json").write_text(
+        json.dumps(
+            {
+                "site_backend": "docker",
+                "runtime": "/original/runtime",
+                "images": "/original/images",
+                "credentials": "/original/services.env",
+            }
+        )
+    )
+    (cua_trial / "environment/research/runtime-environment.json").write_text(
+        json.dumps(
+            {
+                "schema_version": "rsi-compass.runtime-environment.v1",
+                "backend": "custom",
+                "phase": "research",
+                "cpus": 8.0,
+                "memory_mb": 32768.0,
+                "mounts": [],
+            }
+        )
+    )
+    _, settings = cua_regrade.recovery_settings(
+        cua_trial,
+        {
+            "environment": {
+                "env": {},
+                "kwargs": {
+                    "task_mixin": "tasks.dualbrain_harness_task_n.environment:CUATaskMixin",
+                    "backend_base": "custom.mod:TaskModalEnvironment",
+                    "modal_app": "rsi-compass",
+                    "disk_reserve_gib": 8.0,
+                    "instances": [30, 32],
+                },
+            }
+        },
+    )
+    assert settings["instances"] == (30, 32)
+    assert settings["disk_reserve_gib"] == 8.0
+    assert "task_mixin" not in settings
+    assert "backend_base" not in settings

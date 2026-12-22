@@ -91,7 +91,11 @@ def recovery_settings(trial, config):
         for key in ("runtime", "images", "credentials")
     ):
         raise ValueError("Original runtime input paths are incomplete")
-    options = CUAOptions.model_validate(config["environment"].get("kwargs") or {})
+    # Filter to CUA's own option fields so composed-backend metadata (task_mixin/backend_base)
+    # and pluggable backend kwargs from the original trial do not fail CUAOptions(extra="forbid").
+    raw_kwargs = config["environment"].get("kwargs") or {}
+    cua_kwargs = {key: value for key, value in raw_kwargs.items() if key in CUAOptions.model_fields}
+    options = CUAOptions.model_validate(cua_kwargs)
     instances = options.instances if options.instances is not None else (30, 31, 32, 33)
     reserve = options.disk_reserve_gib
     storage_root = options.site_storage_root
