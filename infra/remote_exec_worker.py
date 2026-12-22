@@ -175,31 +175,26 @@ def _load_active_policy(policy_file: Path | None, fallback_mode: str, fallback_h
     return fallback_mode, fallback_hosts
 
 
-def _start_outer_allowlist_proxy(
-    sock_path: Path,
+def _make_http_proxy_handler(
     allowed_hosts: list[str],
     *,
     policy_file: Path | None = None,
     initial_mode: str = "allowlist",
 ):
-    """Serve an HTTP/CONNECT proxy on a Unix socket outside the isolated netns.
+    """Build a reusable HTTP/CONNECT proxy handler honoring optional dynamic NetworkPolicy."""
 
-    When `policy_file` is provided (typically on a kernel read-only mount owned by the host),
-    the active policy (`public`, `allowlist`, or `no-network`) is reloaded on every connection
-    so Harbor can switch phases dynamically without `CAP_NET_ADMIN`.
-    """
-    if sock_path.exists():
-        sock_path.unlink()
-
-    class AllowlistHandler(socketserver.BaseRequestHandler):
+    class HttpProxyHandler(socketserver.BaseRequestHandler):
         def handle(self) -> None:
             self.request.settimeout(30.0)
             buf = b""
-            while b"\\r\\n\\r\\n" not in buf and len(buf) < 65536:
-                chunk = self.request.recv(4096)
-                if not chunk:
-                    return
-                buf += chunk
+            try:
+                while b"\\r\\n\\r\\n" not in buf and len(buf) < 65536:
+                    chunk = self.request.recv(4096)
+                    if not chunk:
+                        return
+                    buf += chunk
+            except OSError:
+                return
             head, sep, rest = buf.partition(b"\\r\\n\\r\\n")
             if not sep:
                 return
@@ -208,7 +203,7 @@ def _start_outer_allowlist_proxy(
                 return
             parts = lines[0].split(" ", 2)
             if len(parts) != 3:
-                self.request.sendall(b"HTTP/1.1 400 Bad Request\\r\\n\\r\\n")
+                self.request.sendall(b"HTTP/1.1 400 Bad Request\\r\\nConnection: close\\r\\n\\r\\n")
                 return
             method, target, version = parts
             host = ""
@@ -226,11 +221,21 @@ def _start_outer_allowlist_proxy(
                 if parsed.query:
                     req_path += "?" + parsed.query
                 new_headers = [f"{method} {req_path} {version}"]
+                has_conn = False
                 for hdr in lines[1:]:
-                    if hdr.lower().startswith("proxy-connection:"):
+                    low = hdr.lower()
+                    if low.startswith("proxy-connection:"):
+                        continue
+                    if low.startswith("connection:"):
+                        new_headers.append("Connection: close")
+                        has_conn = True
                         continue
                     new_headers.append(hdr)
-                forward_bytes = ("\\r\\n".join(new_headers) + "\\r\\n\\r\\n").encode("iso-8859-1") + rest
+                if not has_conn:
+                    new_headers.append("Connection: close")
+                forward_bytes = (
+                    ("\\r\\n".join(new_headers) + "\\r\\n\\r\\n").encode("iso-8859-1") + rest
+                )
             active_mode, active_hosts = _load_active_policy(
                 policy_file, initial_mode, allowed_hosts
             )
@@ -238,14 +243,16 @@ def _start_outer_allowlist_proxy(
                 active_mode == "allowlist" and not _host_matches_allowlist(host, active_hosts)
             ):
                 self.request.sendall(
-                    b"HTTP/1.1 403 Forbidden\\r\\nContent-Type: text/plain\\r\\n\\r\\n"
+                    b"HTTP/1.1 403 Forbidden\\r\\nContent-Type: text/plain\\r\\nConnection: close\\r\\n\\r\\n"
                     b"Blocked by network egress policy\\n"
                 )
                 return
             try:
                 upstream = socket.create_connection((host, port), timeout=30.0)
             except OSError as exc:
-                msg = f"HTTP/1.1 502 Bad Gateway\\r\\n\\r\\n{exc}\\n".encode("utf-8", "replace")
+                msg = (
+                    f"HTTP/1.1 502 Bad Gateway\\r\\nConnection: close\\r\\n\\r\\n{exc}\\n"
+                ).encode("utf-8", "replace")
                 self.request.sendall(msg)
                 return
             with upstream:
@@ -259,19 +266,67 @@ def _start_outer_allowlist_proxy(
                     upstream.sendall(forward_bytes)
                 _pipe_sockets(self.request, upstream)
 
+    return HttpProxyHandler
+
+
+def _start_outer_allowlist_proxy(
+    sock_path: Path,
+    allowed_hosts: list[str],
+    *,
+    policy_file: Path | None = None,
+    initial_mode: str = "allowlist",
+):
+    """Serve an HTTP/CONNECT proxy on a Unix socket outside the isolated netns.
+
+    When `policy_file` is provided (typically on a kernel read-only mount owned by the host),
+    the active policy (`public`, `allowlist`, or `no-network`) is reloaded on every connection
+    so Harbor can switch phases dynamically without `CAP_NET_ADMIN`.
+    """
+    if sock_path.exists():
+        sock_path.unlink()
+    handler = _make_http_proxy_handler(
+        allowed_hosts,
+        policy_file=policy_file,
+        initial_mode=initial_mode,
+    )
+
     class UnixServer(socketserver.ThreadingUnixStreamServer):
         daemon_threads = True
         allow_reuse_address = True
 
-    server = UnixServer(str(sock_path), AllowlistHandler)
+    server = UnixServer(str(sock_path), handler)
     os.chmod(sock_path, 0o666)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     return server
 
 
-def _start_inner_loopback_bridge(sock_path: Path):
-    """Bridge `127.0.0.1:<ephemeral>` inside netns to the outer allowlist Unix socket."""
+def _start_local_forward_proxy(
+    port: int,
+    allowed_hosts: list[str],
+    *,
+    policy_file: Path | None = None,
+    initial_mode: str = "public",
+):
+    """Serve an explicit loopback HTTP/CONNECT proxy on `127.0.0.1:<port>` without mutating env."""
+    handler = _make_http_proxy_handler(
+        allowed_hosts,
+        policy_file=policy_file,
+        initial_mode=initial_mode,
+    )
+
+    class TcpServer(socketserver.ThreadingTCPServer):
+        daemon_threads = True
+        allow_reuse_address = True
+
+    server = TcpServer(("127.0.0.1", port), handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    return server, server.server_address[1]
+
+
+def _start_inner_loopback_bridge(sock_path: Path, port: int = 0):
+    """Bridge `127.0.0.1:<port>` inside netns to the outer allowlist Unix socket."""
 
     class BridgeHandler(socketserver.BaseRequestHandler):
         def handle(self) -> None:
@@ -286,7 +341,7 @@ def _start_inner_loopback_bridge(sock_path: Path):
         daemon_threads = True
         allow_reuse_address = True
 
-    server = TcpServer(("127.0.0.1", 0), BridgeHandler)
+    server = TcpServer(("127.0.0.1", port), BridgeHandler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     return server, server.server_address[1]
@@ -307,8 +362,8 @@ def _touch_marker(path: Path) -> None:
     os.replace(tmp, path)
 
 
-def _start_mailbox_egress_bridge(egress_dir: Path, stop_event: threading.Event):
-    """Bridge `127.0.0.1:<ephemeral>` HTTP/CONNECT proxy over shared-FS to host `HostEgressRelay`."""
+def _start_mailbox_egress_bridge(egress_dir: Path, stop_event: threading.Event, port: int = 0):
+    """Bridge `127.0.0.1:<port>` HTTP/CONNECT proxy over shared-FS to host `HostEgressRelay`."""
     open_dir = egress_dir / "open"
     conns_dir = egress_dir / "conns"
     for directory in (egress_dir, open_dir, conns_dir):
@@ -492,7 +547,7 @@ def _start_mailbox_egress_bridge(egress_dir: Path, stop_event: threading.Event):
         daemon_threads = True
         allow_reuse_address = True
 
-    server = TcpServer(("127.0.0.1", 0), MailboxProxyHandler)
+    server = TcpServer(("127.0.0.1", port), MailboxProxyHandler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     return server, server.server_address[1]
@@ -606,13 +661,26 @@ def _run_worker(rpc_dir: Path, config: dict, allowlist_socket: str | None) -> in
     stop_event = threading.Event()
     bridge_server = None
     allowlist_proxy_port = None
+    local_proxy_port = None
     egress_mode = str(config.get("egress_mode") or "none")
+    requested_local_port = config.get("local_proxy_port")
+    bind_port = int(requested_local_port) if requested_local_port else 0
     if egress_mode == "host":
         bridge_server, allowlist_proxy_port = _start_mailbox_egress_bridge(
-            rpc_dir / "egress", stop_event
+            rpc_dir / "egress", stop_event, port=bind_port
         )
+        local_proxy_port = allowlist_proxy_port
     elif allowlist_socket:
-        bridge_server, allowlist_proxy_port = _start_inner_loopback_bridge(Path(allowlist_socket))
+        bridge_server, allowlist_proxy_port = _start_inner_loopback_bridge(
+            Path(allowlist_socket), port=bind_port
+        )
+        local_proxy_port = allowlist_proxy_port
+    elif bind_port and not use_netns and network_mode != "no-network":
+        bridge_server, local_proxy_port = _start_local_forward_proxy(
+            bind_port,
+            list(config.get("allowed_hosts") or []),
+            initial_mode=network_mode,
+        )
     if allowlist_proxy_port is not None:
         proxy_url = f"http://127.0.0.1:{allowlist_proxy_port}"
         for var in ("HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy"):
@@ -645,6 +713,7 @@ def _run_worker(rpc_dir: Path, config: dict, allowlist_socket: str | None) -> in
             "network_mode": network_mode,
             "interfaces": interfaces,
             "allowlist_proxy_port": allowlist_proxy_port,
+            "local_proxy_port": local_proxy_port,
             "started_at": time.time(),
         },
     )
@@ -918,6 +987,7 @@ def stage_rpc_worker(
     use_egress_proxy: bool | None = None,
     egress_mode: str = "none",
     policy_file: str | None = None,
+    local_proxy_port: int | None = None,
 ) -> Path:
     """Materialize the worker script and config inside `host_rpc_dir` on shared storage."""
     root = Path(host_rpc_dir).resolve()
@@ -951,6 +1021,7 @@ def stage_rpc_worker(
         ),
         "egress_mode": egress_mode,
         "policy_file": policy_file,
+        "local_proxy_port": local_proxy_port,
     }
     config_path.write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")
     os.chmod(config_path, 0o644)

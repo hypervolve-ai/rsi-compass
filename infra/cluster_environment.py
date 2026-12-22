@@ -40,6 +40,7 @@ from harbor.environments.base import BaseEnvironment, ExecResult
 from harbor.environments.capabilities import EnvironmentCapabilities
 from harbor.environments.options import EnvironmentOptions
 from harbor.models.task.config import NetworkMode, NetworkPolicy
+from pydantic import Field
 import yaml
 
 from infra.remote_exec_worker import HostEgressRelay, MailboxClient, stage_rpc_worker
@@ -436,6 +437,7 @@ class ClusterSandboxOptions(EnvironmentOptions):
     ready_timeout_sec: int = 900
     keepalive_interval_sec: float = DEFAULT_KEEPALIVE_SEC
     extra_bootstrap_commands: tuple[str, ...] = ()
+    local_proxy_port: int | None = Field(default=None, ge=1, le=65535)
 
 
 @dataclass(frozen=True)
@@ -1030,6 +1032,7 @@ class ClusterSandboxEnvironment(BaseEnvironment):
             policy_file=f"{CONTAINER_POLICY_DIR}/{POLICY_FILE_NAME}"
             if egress_mode == "pod"
             else None,
+            local_proxy_port=None if spec.force_no_network else opts.local_proxy_port,
         )
         if egress_mode == "host":
             relay = HostEgressRelay(

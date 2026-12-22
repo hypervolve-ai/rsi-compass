@@ -942,3 +942,93 @@ def test_cluster_environment_defaults_auto_mounting_true(tmp_path):
     targets = {entry["target"] for entry in env._host_mounts}
     assert "/logs/verifier" in targets
     assert "/logs/agent" in targets
+
+
+def test_local_forward_proxy_in_public_mode_without_mutating_env(tmp_path):
+    """Explicit local_proxy_port exposes a loopback HTTP/CONNECT proxy without setting
+    HTTP_PROXY."""
+    from http.server import BaseHTTPRequestHandler
+    import socket
+    import socketserver
+    import threading
+    import urllib.request
+
+    class TargetHandler(BaseHTTPRequestHandler):
+        def log_message(self, *_args):
+            pass
+
+        def do_GET(self):
+            body = f"ok:{self.path}".encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/plain")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+        probe.bind(("127.0.0.1", 0))
+        chosen_port = probe.getsockname()[1]
+
+    rpc_dir = tmp_path / "rpc"
+    with socketserver.ThreadingTCPServer(("127.0.0.1", 0), TargetHandler) as server:
+        target_port = server.server_address[1]
+        server_thread = threading.Thread(target=server.serve_forever, daemon=True)
+        server_thread.start()
+
+        stage_rpc_worker(
+            rpc_dir,
+            default_cwd=str(tmp_path),
+            network_mode="public",
+            use_netns=False,
+            use_egress_proxy=False,
+            egress_mode="none",
+            local_proxy_port=chosen_port,
+        )
+        proc = subprocess.Popen(
+            [
+                sys.executable,
+                "-u",
+                str(rpc_dir / "worker.py"),
+                "--rpc-dir",
+                str(rpc_dir),
+                "--config",
+                str(rpc_dir / "worker-config.json"),
+            ],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        client = MailboxClient(rpc_dir, str(rpc_dir))
+        try:
+            ready = asyncio.run(client.wait_ready(timeout_sec=10.0))
+            assert ready["local_proxy_port"] == chosen_port
+            assert ready["allowlist_proxy_port"] is None
+
+            # Exec environment must NOT have HTTP_PROXY forced when egress_mode == "none".
+            env_res = asyncio.run(
+                client.exec(
+                    "python3 -c \"import os; print(os.environ.get('HTTP_PROXY', 'UNSET'))\"",
+                    env={"HTTP_PROXY": None, "HTTPS_PROXY": None},
+                )
+            )
+            assert env_res.return_code == 0
+            assert env_res.stdout.strip() == "UNSET"
+
+            # Explicit proxy call works against the loopback forward proxy.
+            opener = urllib.request.build_opener(
+                urllib.request.ProxyHandler({"http": f"http://127.0.0.1:{chosen_port}"})
+            )
+            req = urllib.request.Request(f"http://127.0.0.1:{target_port}/jev")
+            req.set_proxy(f"127.0.0.1:{chosen_port}", "http")
+            with opener.open(req, timeout=10) as resp:
+                assert resp.status == 200
+                assert resp.read() == b"ok:/jev"
+        finally:
+            client.request_shutdown()
+            try:
+                proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait(timeout=5)
+            server.shutdown()
+            server_thread.join(timeout=5)

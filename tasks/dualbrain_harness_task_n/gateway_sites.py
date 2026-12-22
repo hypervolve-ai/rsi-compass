@@ -49,7 +49,8 @@ class GatewaySiteManager:
         *,
         profile: ClusterProfile,
         site_tags: dict[str, str] | None = None,
-        ttl_seconds: int = 7200,
+        ttl_seconds: int = 18000,
+        keepalive_interval_sec: float = 45.0,
     ) -> None:
         self.namespace = (
             "cua-"
@@ -63,6 +64,7 @@ class GatewaySiteManager:
         self.provisioner = EnvGatewayProvisioner(profile.gateway)
         self.site_tags = dict(site_tags or {})
         self.ttl_seconds = int(ttl_seconds)
+        self.keepalive_interval_sec = float(keepalive_interval_sec)
 
         self.directory = Path(trial).resolve() / "environment" / phase
         self.directory.mkdir(parents=True, exist_ok=True)
@@ -83,6 +85,8 @@ class GatewaySiteManager:
         self._seen_reqs: set[str] = set()
         self._thread = threading.Thread(target=self._serve_mailbox, daemon=True)
         self._thread.start()
+        self._keepalive_thread = threading.Thread(target=self._keepalive_loop, daemon=True)
+        self._keepalive_thread.start()
 
     @property
     def control_path(self) -> Path:
@@ -355,8 +359,29 @@ class GatewaySiteManager:
                 threading.Thread(target=self._handle_req, args=(entry,), daemon=True).start()
             self._stop_server.wait(0.05)
 
+    def _keepalive_loop(self) -> None:
+        """Keep Knative site pods warm when traffic bypasses Ingress directly to pod IPs."""
+        interval = max(5.0, self.keepalive_interval_sec)
+        while not self._stop_server.wait(interval):
+            with self.lock:
+                urls = [str(entry["url"]) for entry in self._pods.values() if entry.get("url")]
+            for url in urls:
+                if self._stop_server.is_set():
+                    return
+                try:
+                    _http_json(
+                        "GET",
+                        f"{url.rstrip('/')}/health",
+                        key=self.provisioner.config.api_key,
+                        timeout_sec=10.0,
+                        use_proxy=self.provisioner.config.use_proxy,
+                    )
+                except RuntimeError:
+                    pass
+
     def close(self) -> None:
         self.closing.set()
         self._stop_server.set()
         self._thread.join(timeout=5.0)
+        self._keepalive_thread.join(timeout=5.0)
         self.cleanup()

@@ -342,12 +342,16 @@ class CUATaskMixin:
             await asyncio.to_thread(self._prepare_phase_sources)
             catalog = json.loads((self._site_adapter / "site-images.json").read_text())
             self._site_catalog = catalog
+            ttl = 18000
+            if hasattr(self, "_cluster_options"):
+                ttl = max(14400, int(self._cluster_options().ttl_seconds))
             self._site_manager = GatewaySiteManager(
                 self.trial_paths.trial_dir,
                 self.phase,
                 catalog,
                 profile=self._get_profile(),
                 site_tags=self._requested_site_tags,
+                ttl_seconds=ttl,
             )
             if self.phase == "test":
                 self._site_manager.allowed = self.evaluation_instances
