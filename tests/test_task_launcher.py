@@ -209,3 +209,89 @@ def test_audit_without_finished_trials_cannot_succeed(tmp_path, monkeypatch, unf
     else:
         assert report["trials"] == {}
         assert report["error"] == "No completed Harbor trial was available for auditing"
+
+
+ALL_TASKS = sorted(path.parent.name for path in (ROOT / "tasks").glob("*/task.toml"))
+
+
+@pytest.mark.parametrize("task", ALL_TASKS)
+def test_env_import_path_override_works_across_all_task_launchers(
+    task, tmp_path, monkeypatch, capsys, fixed_services
+):
+    from harbor.models.job.config import JobConfig
+
+    module = importlib.import_module(f"tasks.{task}.run")
+    monkeypatch.setattr(shutil, "which", lambda name: "/bin/harbor")
+    calls = []
+
+    def execute(command, *, cwd, env):
+        config = json.loads(Path(command[3]).read_text())
+        calls.append(config)
+        return SimpleNamespace(returncode=0)
+
+    monkeypatch.setattr(task_launcher.subprocess, "run", execute)
+    custom_backend = "custom_sandbox.backend:RemoteTaskEnvironment"
+    status = module.main(
+        [
+            "--agent",
+            "nop",
+            "--job-name",
+            "backend-override",
+            "--env-import-path",
+            custom_backend,
+            "--dry-run",
+        ]
+    )
+    assert status == 0
+    if task in DUALBRAIN_TASKS:
+        config = json.loads(capsys.readouterr().out)
+    else:
+        assert len(calls) == 1
+        config = calls[0]
+    JobConfig.model_validate(config)
+    assert config["environment"]["import_path"] == custom_backend
+
+
+@pytest.mark.parametrize(
+    "invalid_path",
+    [
+        "",
+        "no_colon",
+        ":MissingModule",
+        "missing_class:",
+        "bad-module:Env",
+        "pkg.mod:bad-class",
+        "a:b:c",
+        "123.mod:Env",
+    ],
+)
+def test_validate_environment_import_path_rejects_malformed_values(invalid_path):
+    with pytest.raises(ValueError, match="module.path:ClassName"):
+        task_launcher.validate_environment_import_path(invalid_path)
+
+
+def test_env_import_path_cli_validation_and_mutual_exclusion(monkeypatch):
+    ptb = importlib.import_module("tasks.post_training_task_b.run")
+    with pytest.raises(SystemExit) as exc:
+        ptb.main(["--agent", "nop", "--env-import-path", "bad-spec", "--dry-run"])
+    assert exc.value.code == 2
+
+    pg = importlib.import_module("tasks.proteingym_task_b.run")
+    with pytest.raises(SystemExit) as exc:
+        pg.main(
+            [
+                "--agent",
+                "nop",
+                "--environment",
+                "cpu-probe",
+                "--env-import-path",
+                "custom.mod:Env",
+                "--dry-run",
+            ]
+        )
+    assert exc.value.code == 2
+
+    t2opt = importlib.import_module("tasks.terminus2opt_task_b.run")
+    with pytest.raises(SystemExit) as exc:
+        t2opt.main(["--check-inputs", "--env-import-path", "custom.mod:Env"])
+    assert exc.value.code == 2

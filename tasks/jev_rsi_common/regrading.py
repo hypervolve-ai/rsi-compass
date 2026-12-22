@@ -13,6 +13,7 @@ from infra.verifier_recovery import (
     mount_target_candidates,
     original_mount_sources,
     recorded_gpu_devices,
+    recorded_runtime_resources,
     recover,
     regrade_args,
 )
@@ -51,13 +52,19 @@ def recovery_options(root, trial, config, *, mount_sources_fn=original_mount_sou
     # Never invent cards: before the verifier starts, its count is the cell's evaluation
     # allocation capped by what the original run actually held and recorded.
     count = len(observed) if phase == "test" else min(gpus or verifier_gpus, len(observed))
-    container = json.loads((trial / "environment" / phase / "container.json").read_text())
+    recorded_resources = recorded_runtime_resources(trial, phase)
+    if (
+        not recorded_resources
+        or "cpus" not in recorded_resources
+        or "memory_mb" not in recorded_resources
+    ):
+        raise ValueError("Original runtime resource record is missing or incomplete")
     ratio = count / len(observed)
     resources = RecoveryResources(
         research_seconds=config.get("agent", {}).get("override_timeout_sec") or hours * 3600,
         gpus=count,
-        cpus=container["nano_cpus"] / 10**9 * ratio,
-        memory_mb=int(container["memory"] / 1024**2 * ratio),
+        cpus=recorded_resources["cpus"] * ratio,
+        memory_mb=int(recorded_resources["memory_mb"] * ratio),
     )
     devices = normalize_gpu_devices(
         recovery_gpu_devices(trial, count, original.get("gpu_devices")), {count}

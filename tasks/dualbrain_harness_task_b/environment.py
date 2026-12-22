@@ -85,7 +85,8 @@ class ResearchEnvironment(TaskDockerEnvironment):
             receipt.write_text(json.dumps(paths, indent=2) + "\n")
         self._runtime_path = runtime
         self._compose_sources.update(
-            HB_TASK_RUNTIME=str(runtime), HB_TASK_CREDENTIALS=paths["credentials"]
+            HB_TASK_RUNTIME=str(runtime),
+            HB_TASK_CREDENTIALS_DIR=str(Path(paths["credentials"]).parent),
         )
 
     def _runtime_overlay(self):

@@ -24,6 +24,11 @@ import time
 
 from infra.audit import render_trace, run_codex_judge, snapshot_workspace, tree_hashes
 from infra.env_config import add_env_argument, audit_model
+from infra.task_environment import (
+    LEGACY_CONTAINER_RECEIPT_NAME,
+    RUNTIME_RECEIPT_NAME,
+    read_runtime_receipt,
+)
 
 PROTOCOL = "proteingym-codex-readonly-v1"
 PROMPT_DIR = Path(__file__).resolve().parent / "audit_prompts"
@@ -108,7 +113,12 @@ def collect_evidence(trial: Path, evaluation: Path, evidence: Path) -> dict:
 
     (evidence / "environment").mkdir()
     for phase, attempt in (("research", trial), ("test", evaluation.parent)):
-        for name in ("container.json", "runtime.json", "task-assets.json"):
+        for name in (
+            RUNTIME_RECEIPT_NAME,
+            LEGACY_CONTAINER_RECEIPT_NAME,
+            "runtime.json",
+            "task-assets.json",
+        ):
             source = attempt / "environment" / phase / name
             if source.is_file():
                 shutil.copyfile(source, evidence / "environment" / f"{phase}-{name}")
@@ -136,9 +146,9 @@ def network_facts(trial: Path, evaluation: Path) -> dict:
     """Report the network mode each phase's container actually ran with."""
     observed = {}
     for phase, attempt in (("research", trial), ("test", evaluation.parent)):
-        path = attempt / "environment" / phase / "container.json"
-        if path.is_file():
-            observed[phase] = json.loads(path.read_text()).get("network_mode")
+        receipt = read_runtime_receipt(attempt, phase)
+        if receipt is not None:
+            observed[phase] = receipt.get("network_mode")
     return observed
 
 

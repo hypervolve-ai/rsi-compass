@@ -4,11 +4,15 @@ import json
 import os
 from pathlib import Path
 import signal
+import sys
 import time
 
 
 def cleanup_sites():
     """Remove this phase's Docker websites; propagate failures for retry."""
+    sites_dir = Path("/opt/cua-sites")
+    if sites_dir.is_dir() and str(sites_dir) not in sys.path:
+        sys.path.insert(0, str(sites_dir))
     from docker_sites_client import request
 
     request("cleanup")

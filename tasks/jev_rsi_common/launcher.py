@@ -11,9 +11,12 @@ from infra.agent_config import add_agent_arguments, resolve_agent
 from infra.env_config import current_environment
 from infra.gpu_selection import gpu_devices as normalize_gpu_devices
 from infra.task_launcher import (
+    add_environment_arguments,
+    apply_environment_override,
     forward_proxy_environment,
     launch_environment,
     run_harbor,
+    validate_environment_import_path,
     validate_output_path,
 )
 
@@ -31,6 +34,7 @@ def build_config(
     job_name=None,
     gpu_devices=None,
     gpus=None,
+    env_import_path=None,
 ):
     chosen = cell(hours, gpus, task=root)
     gpu_devices = normalize_gpu_devices(gpu_devices, {chosen["research_gpus"]})
@@ -60,6 +64,7 @@ def build_config(
     }
     if job_name:
         config["job_name"] = job_name
+    apply_environment_override(config, env_import_path)
     validate_output_path(root, config)
     return config
 
@@ -87,6 +92,7 @@ def main(
         epilog="Research is the default. For new evaluations or failed-scoring retries: run.py regrade --help",
     )
     add_agent_arguments(parser)
+    add_environment_arguments(parser)
     metadata = runtime_config(root)["metadata"]
     parser.add_argument(
         "--hours",
@@ -104,12 +110,18 @@ def main(
     parser.add_argument("--job-name")
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args(argv)
+    if args.env_import_path is not None:
+        try:
+            validate_environment_import_path(args.env_import_path)
+        except ValueError as error:
+            parser.error(str(error))
     if version("harbor") != "0.26.0":
         parser.error("Requires Harbor 0.26.0")
     resolution = resolve_agent(args)
     agent = resolution.config
     if build_config_fn is not None:
         config = build_config_fn(args.hours, agent, args.job_name, args.gpu_devices, args.gpus)
+        apply_environment_override(config, args.env_import_path)
     else:
         config = build_config(
             root,
@@ -121,6 +133,7 @@ def main(
             job_name=args.job_name,
             gpu_devices=args.gpu_devices,
             gpus=args.gpus,
+            env_import_path=args.env_import_path,
         )
     # Agent installation may need the caller's download proxy. Persist references,
     # never proxy credentials, just as the other task launchers do.

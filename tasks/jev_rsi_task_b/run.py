@@ -19,7 +19,7 @@ ENVIRONMENT_IMPORT_PATH = "tasks.jev_rsi_task_b.environment:JEVEnvironment"
 REGRADE_MODULE = "tasks.jev_rsi_task_b.regrade"
 
 
-def build_config(hours, agent, job_name=None, gpu_devices=None, gpus=None):
+def build_config(hours, agent, job_name=None, gpu_devices=None, gpus=None, *, env_import_path=None):
     return shared_build_config(
         ROOT,
         hours,
@@ -30,6 +30,7 @@ def build_config(hours, agent, job_name=None, gpu_devices=None, gpus=None):
         job_name=job_name,
         gpu_devices=gpu_devices,
         gpus=gpus,
+        env_import_path=env_import_path,
     )
 
 

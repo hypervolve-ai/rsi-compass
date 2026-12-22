@@ -16,9 +16,12 @@ from harbor.models.task.task import Task
 from infra.agent_config import add_agent_arguments, resolve_agent
 from infra.env_config import add_env_argument, current_environment
 from infra.task_launcher import (
+    add_environment_arguments,
+    apply_environment_override,
     forward_proxy_environment,
     launch_environment,
     run_harbor,
+    validate_environment_import_path,
     validate_output_path,
 )
 
@@ -43,6 +46,7 @@ def build_config(
     val_concurrency: int | None = None,
     seed_dev_cache: Path | None = None,
     seed_val_cache: Path | None = None,
+    env_import_path: str | None = None,
 ) -> dict:
     """Assemble a Harbor JobConfig matching task.toml timeouts and repository contracts."""
     if not (agent_config.get("name") or agent_config.get("import_path")):
@@ -81,6 +85,7 @@ def build_config(
     if job_name is not None:
         config["job_name"] = job_name
     forward_proxy_environment(config, environment)
+    apply_environment_override(config, env_import_path)
     validate_output_path(spec.root, config)
     return config
 
@@ -107,6 +112,7 @@ def research(spec: Terminus2OptSpec, argv: list[str], runner=run_harbor) -> int:
         add_env_argument(parser)
     else:
         add_agent_arguments(parser)
+    add_environment_arguments(parser)
     parser.add_argument("--job-name", help=f"Experiment directory name under {spec.jobs_dir}")
     parser.add_argument("--assets", type=Path, default=None, help="Prepared external asset root")
     parser.add_argument(
@@ -163,6 +169,13 @@ def research(spec: Terminus2OptSpec, argv: list[str], runner=run_harbor) -> int:
     )
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args(argv)
+    if args.env_import_path is not None:
+        if args.check_inputs or args.build_seed_cache is not None:
+            parser.error("--env-import-path is only valid when launching Harbor research")
+        try:
+            validate_environment_import_path(args.env_import_path)
+        except ValueError as error:
+            parser.error(str(error))
 
     if version("harbor") != HARBOR_VERSION:
         raise SystemExit(f"This task requires Harbor {HARBOR_VERSION}")
@@ -256,6 +269,7 @@ def research(spec: Terminus2OptSpec, argv: list[str], runner=run_harbor) -> int:
         val_concurrency=val_conc,
         seed_dev_cache=args.seed_dev_cache,
         seed_val_cache=args.seed_val_cache,
+        env_import_path=args.env_import_path,
     )
     return runner(
         spec.root, config, env, harbor=harbor, dry_run=args.dry_run, agent_resolution=resolution

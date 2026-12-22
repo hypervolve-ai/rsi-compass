@@ -26,7 +26,7 @@ def validate_output_path(config):
     shared_validate_output_path(ROOT, config, jobs_dir=JOBS_DIR)
 
 
-def build_config(environment, agent_config, gpu_devices=None):
+def build_config(environment, agent_config, gpu_devices=None, *, env_import_path=None):
     return shared_build_config(
         ROOT,
         environment,
@@ -35,6 +35,7 @@ def build_config(environment, agent_config, gpu_devices=None):
         environment_import_path=ENVIRONMENT_IMPORT_PATH,
         gpu_devices=gpu_devices,
         validator=validate_output_path,
+        env_import_path=env_import_path,
     )
 
 

@@ -15,6 +15,46 @@ from infra.agent_config import resolution_report
 PROXY_VARIABLES = ("HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy")
 
 
+def validate_environment_import_path(import_path):
+    """Validate a Harbor BaseEnvironment `module.path:ClassName` reference."""
+    if not isinstance(import_path, str):
+        raise ValueError("--env-import-path must be a 'module.path:ClassName' string")
+    module, separator, attr = import_path.partition(":")
+    if (
+        not separator
+        or ":" in attr
+        or not module
+        or not attr
+        or not all(part.isidentifier() for part in module.split("."))
+        or not all(part.isidentifier() for part in attr.split("."))
+    ):
+        raise ValueError(
+            "--env-import-path must be a valid Python 'module.path:ClassName' reference"
+        )
+    return import_path
+
+
+def add_environment_arguments(parser):
+    """Register shared pluggable environment-backend arguments on a task launcher CLI."""
+    parser.add_argument(
+        "--env-import-path",
+        default=None,
+        help=(
+            "Optional Harbor BaseEnvironment 'module:Class' override "
+            "(defaults to the task's built-in Docker adapter)"
+        ),
+    )
+
+
+def apply_environment_override(config, env_import_path):
+    """Override `config['environment']['import_path']` when an explicit backend is selected."""
+    if env_import_path is None:
+        return config
+    validated = validate_environment_import_path(env_import_path)
+    config.setdefault("environment", {})["import_path"] = validated
+    return config
+
+
 def validate_output_path(root, config, *, jobs_dir=None):
     """Keep formal jobs inside the task's declared repository output directory."""
     jobs_dir = jobs_dir if jobs_dir is not None else "jobs/" + root.name

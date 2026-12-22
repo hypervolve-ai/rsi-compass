@@ -2,8 +2,9 @@
 
 import json
 import importlib
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import re
+import subprocess
 from unittest.mock import patch
 
 import pytest
@@ -157,3 +158,92 @@ def test_unprepared_environment_does_not_accept_host_source_variables():
         DockerEnvironment, "_compose_env_vars", return_value={"HB_TASK_OUTPUT_DIR": "/unverified"}
     ):
         assert instance._compose_env_vars() == {}
+
+
+ALL_TASKS = sorted(path.parent.name for path in (ROOT / "tasks").glob("*/task.toml"))
+FILE_LIKE_SUFFIXES = (".py", ".sh", ".json", ".env", ".yaml", ".yml", ".toml")
+
+
+@pytest.mark.parametrize("task_name", ALL_TASKS)
+@pytest.mark.parametrize("phase", ["environment", "tests"])
+def test_all_tasks_declare_non_nested_directory_mounts_only(task_name, phase):
+    """Every task Compose definition must use non-nested directory-level mounts for portability."""
+    compose_path = ROOT / "tasks" / task_name / phase / "docker-compose.yaml"
+    volumes = yaml.safe_load(compose_path.read_text())["services"]["main"].get("volumes", [])
+    targets = []
+    for volume in volumes:
+        assert volume.get("type") == "bind"
+        source = str(volume["source"])
+        target = PurePosixPath(volume["target"])
+        assert target.is_absolute(), f"Non-absolute mount target in {compose_path}: {target}"
+        assert not target.name.endswith(FILE_LIKE_SUFFIXES) and target.name != ".env", (
+            f"Single-file mount target in {compose_path}: {target}"
+        )
+        assert not source.endswith(FILE_LIKE_SUFFIXES), (
+            f"Single-file mount source in {compose_path}: {source}"
+        )
+        assert "${HB_TASK_CREDENTIALS:" not in source, (
+            f"Use directory mount HB_TASK_CREDENTIALS_DIR in {compose_path}"
+        )
+        assert "${HB_TASK_SCORING_ADAPTER:" not in source, (
+            f"Use directory mount HB_TASK_SCORING_ADAPTER_DIR in {compose_path}"
+        )
+        targets.append(target)
+
+    assert len(targets) == len(set(targets)), f"Duplicate mount targets in {compose_path}"
+    for index, first in enumerate(targets):
+        for second in targets[index + 1 :]:
+            assert not first.is_relative_to(second) and not second.is_relative_to(first), (
+                f"Nested mount targets in {compose_path}: {first} and {second}"
+            )
+
+
+def test_dualbrain_web_entrypoint_overlay_merges_readonly_mounts(tmp_path):
+    """stage_overlay_dir in dualbrain_harness_task_n/environment/entrypoint.sh overlays files
+    cleanly."""
+    entrypoint = (ROOT / "tasks/dualbrain_harness_task_n/environment/entrypoint.sh").read_text()
+    match = re.search(r"stage_overlay_dir\(\)\s*\{.*?\n\}", entrypoint, re.DOTALL)
+    assert match is not None, "Expected stage_overlay_dir helper in entrypoint.sh"
+    helper = match.group(0)
+
+    base_dir = tmp_path / "upstream"
+    override_dir = tmp_path / "override"
+    target_dir = tmp_path / "assembled"
+    base_dir.mkdir()
+    override_dir.mkdir()
+    (base_dir / "keep.py").write_text("upstream-keep")
+    (base_dir / "score.py").write_text("upstream-score")
+    (base_dir / ".hidden").write_text("dotfile")
+    (override_dir / "score.py").write_text("adapter-score")
+
+    script = f"""
+set -euo pipefail
+{helper}
+stage_overlay_dir "{base_dir}" "{target_dir}" "{override_dir}/score.py"
+# Verify idempotency when the target directory is already 0555.
+stage_overlay_dir "{base_dir}" "{target_dir}" "{override_dir}/score.py"
+"""
+    result = subprocess.run(["bash", "-c", script], capture_output=True, text=True, check=False)
+    assert result.returncode == 0, result.stderr
+    try:
+        assert (target_dir / "keep.py").is_symlink()
+        assert (target_dir / "keep.py").read_text() == "upstream-keep"
+        assert (target_dir / ".hidden").read_text() == "dotfile"
+        assert (target_dir / "score.py").is_symlink()
+        assert (target_dir / "score.py").resolve() == (override_dir / "score.py").resolve()
+        assert (target_dir / "score.py").read_text() == "adapter-score"
+        assert target_dir.stat().st_mode & 0o777 == 0o555
+
+        # Missing override file must fail closed.
+        fail_script = f"""
+set -euo pipefail
+{helper}
+stage_overlay_dir "{base_dir}" "{target_dir}" "{override_dir}/missing.py"
+"""
+        failed = subprocess.run(
+            ["bash", "-c", fail_script], capture_output=True, text=True, check=False
+        )
+        assert failed.returncode != 0
+    finally:
+        if target_dir.exists():
+            target_dir.chmod(0o755)

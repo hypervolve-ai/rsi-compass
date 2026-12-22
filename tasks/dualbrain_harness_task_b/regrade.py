@@ -17,7 +17,12 @@ from infra.env_config import recorded_service_models
 from infra.env_config import configured_entry, add_env_argument, current_environment
 from infra.task_sources import snapshot_paths, verify_sources
 from infra.evaluation import EvaluationPlan, Submission, run_evaluation, write_report as write
-from infra.verifier_recovery import add_regrade_mode, recovery_context, recovery_output
+from infra.verifier_recovery import (
+    add_regrade_mode,
+    recorded_runtime_resources,
+    recovery_context,
+    recovery_output,
+)
 from tasks.dualbrain_harness_task_b.environment import ResearchEnvironment
 from tasks.dualbrain_harness_task_b.tests.grade import METRIC, hashes, validate_complete
 
@@ -89,15 +94,12 @@ def original_settings(trial, config):
             if key in PROXY_KEYS
         }
     }
-    container = trial / "environment/test/container.json"
-    if container.is_file():
-        observed = json.loads(container.read_text())
-        for field, option, divisor in (
-            ("nano_cpus", "override_cpus", 10**9),
-            ("memory", "override_memory_mb", 1024**2),
-        ):
-            if type(observed.get(field)) is int and observed[field] > 0:
-                settings[option] = observed[field] / divisor
+    observed = recorded_runtime_resources(trial, "test")
+    if observed:
+        if "cpus" in observed:
+            settings["override_cpus"] = observed["cpus"]
+        if "memory_mb" in observed:
+            settings["override_memory_mb"] = observed["memory_mb"]
     return runtime, settings
 
 

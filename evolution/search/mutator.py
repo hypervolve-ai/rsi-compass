@@ -111,9 +111,13 @@ class SearchEvolutionEnvironment(EvolutionEnvironment):
 
     async def _check_runtime(self, report_dir):
         await super()._check_runtime(report_dir)
-        record = json.loads((report_dir / "container.json").read_text())
-        mounts = {mount["Destination"]: mount for mount in record["mounts"]}
-        if "/archive" in mounts and mounts["/archive"]["RW"]:
+        from infra.task_environment import read_runtime_receipt_dir
+
+        record = read_runtime_receipt_dir(report_dir, phase=self.phase)
+        if record is None:
+            raise RuntimeError("Missing runtime environment receipt")
+        mounts = {mount["target"]: mount for mount in record["mounts"]}
+        if "/archive" in mounts and mounts["/archive"].get("read_only") is not True:
             raise RuntimeError("Evolution archive must be mounted read-only: /archive")
 
     async def _collect_research(self):

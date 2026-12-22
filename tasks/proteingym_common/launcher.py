@@ -16,9 +16,12 @@ from infra.agent_config import add_agent_arguments, resolve_agent
 from infra.env_config import current_environment
 from infra.gpu_selection import gpu_devices as normalize_gpu_devices
 from infra.task_launcher import (
+    add_environment_arguments,
+    apply_environment_override,
     forward_proxy_environment,
     launch_environment,
     run_harbor,
+    validate_environment_import_path,
     validate_output_path as validate_task_output_path,
 )
 
@@ -55,7 +58,16 @@ def run_context(hours: int) -> str:
     )
 
 
-def build_config(root: Path, hours, environment, agent_config, gpu_devices=None, variant="gpu"):
+def build_config(
+    root: Path,
+    hours,
+    environment,
+    agent_config,
+    gpu_devices=None,
+    variant="gpu",
+    *,
+    env_import_path=None,
+):
     """Assemble the Harbor job configuration for one research run."""
     if hours not in RESEARCH_SECONDS:
         raise ValueError(f"Research budget must be one of {sorted(RESEARCH_SECONDS)} hours")
@@ -84,12 +96,14 @@ def build_config(root: Path, hours, environment, agent_config, gpu_devices=None,
     # The research phase reaches its model endpoint through Harbor's allowlist sidecar, so no host
     # proxy credentials are copied into the container; only the variable names are referenced.
     forward_proxy_environment(config, environment)
+    apply_environment_override(config, env_import_path)
     validate_output_path(root, config)
     return config
 
 
 def add_research_arguments(parser: argparse.ArgumentParser) -> None:
     add_agent_arguments(parser)
+    add_environment_arguments(parser)
     parser.add_argument(
         "--hours", type=int, choices=sorted(RESEARCH_SECONDS), default=DEFAULT_HOURS
     )
@@ -113,6 +127,16 @@ def research(root: Path, argv, runner=run_harbor) -> int:
     )
     add_research_arguments(parser)
     args = parser.parse_args(argv)
+    if args.env_import_path is not None:
+        explicit_variant = any(
+            token == "--environment" or token.startswith("--environment=") for token in argv
+        )
+        if explicit_variant:
+            parser.error("--env-import-path cannot be combined with --environment")
+        try:
+            validate_environment_import_path(args.env_import_path)
+        except ValueError as error:
+            parser.error(str(error))
     if version("harbor") != HARBOR_VERSION:
         raise SystemExit(f"This task requires Harbor {HARBOR_VERSION}")
     resolution = resolve_agent(args)
@@ -134,7 +158,15 @@ def research(root: Path, argv, runner=run_harbor) -> int:
     harbor = shutil.which("harbor")
     if not harbor:
         raise SystemExit("Run with uv run python so Harbor is on PATH")
-    config = build_config(root, args.hours, env, agent, args.gpu_devices, args.environment)
+    config = build_config(
+        root,
+        args.hours,
+        env,
+        agent,
+        args.gpu_devices,
+        args.environment,
+        env_import_path=args.env_import_path,
+    )
     if args.job_name is not None:
         config["job_name"] = args.job_name
     validate_output_path(root, config)

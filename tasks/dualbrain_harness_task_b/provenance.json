@@ -64,7 +64,8 @@
     "Objective reward is provisional until all three post-run judges return complete valid coverage; unlike source audit_incomplete, incomplete audits cannot pass.",
     "Audit context selects GLM from the task configuration instead of the shared prompt default Opus model; independent post-run audit budget runs separately from scoring.",
     "Published task.toml, instruction.md, and source-manifests/ are maintained directly and pinned by SHA-256 in provenance.json.",
-    "Runtime host path resolution uses infra.asset_paths (including effective_environ for repository .env / --env-file support) so fetched HF cache assets (~/.cache/rsi-compass/assets or $HYPERVOLVE_ASSETS) and /hypervolve/share/ are discovered automatically without manual shell sourcing; explicit env overrides keep precedence."
+    "Runtime host path resolution uses infra.asset_paths (including effective_environ for repository .env / --env-file support) so fetched HF cache assets (~/.cache/rsi-compass/assets or $HYPERVOLVE_ASSETS) and /hypervolve/share/ are discovered automatically without manual shell sourcing; explicit env overrides keep precedence.",
+    "Compose definitions mount only non-nested directories (mounting the temporary credentials directory at /run/hb-credentials and symlinking /opt/task-tree/assets/infer/.env at container startup) to stay compatible with directory-only sandbox backends."
   ],
   "files": {
     "instruction.md": {

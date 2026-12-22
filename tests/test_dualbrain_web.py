@@ -181,21 +181,27 @@ def test_phase_visibility_freezes_code_but_never_copies_credentials(
         network_policy=NetworkPolicy(network_mode=NetworkMode.PUBLIC),
     )
     env._prepare_compose_sources()
-    rendered = Path(env._compose_sources["HB_TASK_CREDENTIALS"])
-    assert rendered != credentials
+    credentials_dir = Path(env._compose_sources["HB_TASK_CREDENTIALS_DIR"])
+    assert credentials_dir.is_dir()
+    rendered = credentials_dir / "services.env"
+    assert rendered.is_file() and rendered != credentials
     assert "GATEWAY_AUTH_TOKEN=fixture-service-secret" in rendered.read_text()
     assert rendered.stat().st_mode & 0o777 == 0o600
-    adapter = Path(env._compose_sources["HB_TASK_SCORING_ADAPTER"])
+    adapter_dir = Path(env._compose_sources["HB_TASK_SCORING_ADAPTER_DIR"])
+    adapter = adapter_dir / "score.py"
+    assert adapter_dir.is_dir() and adapter_dir.is_absolute()
     assert (
         adapter.is_relative_to(trial.resolve())
         and adapter.read_bytes() == (task / "environment/score.py").read_bytes()
     )
-    assert Path(env._compose_sources["HB_TASK_SCORING_ADAPTER"]).is_absolute()
+    assert Path(env._compose_sources["HB_TASK_SITES_DIR"]).is_dir()
     assert Path(env._compose_sources["HB_TASK_SITES_DIR"]).is_absolute()
     expected_adapter = adapter.read_bytes()
     (task / "environment/score.py").write_text("# changed after first phase")
     env._prepare_compose_sources()
-    assert Path(env._compose_sources["HB_TASK_SCORING_ADAPTER"]).read_bytes() == expected_adapter
+    assert (
+        Path(env._compose_sources["HB_TASK_SCORING_ADAPTER_DIR"]) / "score.py"
+    ).read_bytes() == expected_adapter
     assert not list((trial / "task-sources").rglob(".env"))
     assert all(
         "fixture-secret" not in p.read_text()
@@ -210,6 +216,24 @@ def test_phase_visibility_freezes_code_but_never_copies_credentials(
     targets = {m["target"]: m for m in mounts}
     assert ("/opt/task-tree/evaluate" in targets) is (phase == "test")
     assert ("/app/work" in targets) is (phase == "research")
+    for expected_dir in (
+        "/run/cua-sites",
+        "/run/hb-credentials",
+        "/opt/cua-sites",
+        "/opt/cua-scoring-adapter",
+        "/opt/task-site-scripts",
+        "/opt/task-evaluator",
+    ):
+        assert expected_dir in targets
+    for removed_file_mount in (
+        "/opt/docker_sites_client.py",
+        "/opt/site-images.json",
+        "/opt/task-tree/assets/infer/.env",
+        "/opt/task-tree/assets/infer/env",
+        "/opt/task-tree/assets/infer/evaluator",
+        "/opt/task-tree/assets/infer/evaluator/score.py",
+    ):
+        assert removed_file_mount not in targets
     assert all(m["read_only"] for target, m in targets.items() if not target.startswith("/app/"))
     assert targets["/app/output"]["read_only"] is (phase == "test")
     overlay = env._runtime_overlay()["services"]["main"]

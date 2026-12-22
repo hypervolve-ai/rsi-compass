@@ -78,8 +78,10 @@ def test_phase_mounts_freeze_sources_but_not_credentials(prepared, monkeypatch, 
     assert all(
         Path(value).is_absolute() for key, value in values.items() if key.startswith("HB_TASK_")
     )
-    rendered = Path(values["HB_TASK_CREDENTIALS"])
-    assert rendered != credentials
+    credentials_dir = Path(values["HB_TASK_CREDENTIALS_DIR"])
+    assert credentials_dir.is_dir()
+    rendered = credentials_dir / "services.env"
+    assert rendered.is_file() and rendered != credentials
     assert "GATEWAY_AUTH_TOKEN=fixture-service-secret" in rendered.read_text()
     assert "task-sources" in values["HB_TASK_SOURCE_SCORER"]
     assert "published/corpus" in values["HB_TASK_SOURCE_CORPUS"]
@@ -91,9 +93,10 @@ def test_phase_mounts_freeze_sources_but_not_credentials(prepared, monkeypatch, 
         verifier._runtime_overlay()["services"]["main"]["environment"]["SLOW_BRAIN_MODEL"]
         == slow_model
     )
-    assert (
-        Path(verifier._compose_sources["HB_TASK_CREDENTIALS"]).read_bytes() == rendered.read_bytes()
+    verifier_credentials = (
+        Path(verifier._compose_sources["HB_TASK_CREDENTIALS_DIR"]) / "services.env"
     )
+    assert verifier_credentials.read_bytes() == rendered.read_bytes()
     for phase in ("environment", "tests"):
         mounts = yaml.safe_load((task / phase / "docker-compose.yaml").read_text())["services"][
             "main"
@@ -101,6 +104,8 @@ def test_phase_mounts_freeze_sources_but_not_credentials(prepared, monkeypatch, 
         mapping = {item["target"]: item for item in mounts}
         assert ("/opt/task-tree/evaluate" in mapping) is (phase == "tests")
         assert ("/app/work" in mapping) is (phase == "environment")
+        assert "/run/hb-credentials" in mapping
+        assert "/opt/task-tree/assets/infer/.env" not in mapping
         for target, item in mapping.items():
             assert item["read_only"] is (phase == "tests" or not target.startswith("/app/"))
             assert item["bind"]["create_host_path"] is False

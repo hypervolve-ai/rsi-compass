@@ -1,10 +1,8 @@
 """Isolated CPU environment for guidance-and-skills evolution."""
 
-import json
-
 from harbor.models.task.config import NetworkMode
 
-from infra.task_environment import TaskDockerEnvironment
+from infra.task_environment import TaskDockerEnvironment, read_runtime_receipt_dir
 
 
 class EvolutionEnvironment(TaskDockerEnvironment):
@@ -24,10 +22,10 @@ class EvolutionEnvironment(TaskDockerEnvironment):
         return {"services": {"main": {"network_mode": "none"}}}
 
     async def _check_runtime(self, report_dir):
-        record = json.loads((report_dir / "container.json").read_text())
-        if record["network_mode"] != "none" or record["device_requests"]:
+        record = read_runtime_receipt_dir(report_dir, phase=self.phase)
+        if record is None or record["network_mode"] != "none" or record["device_requests"]:
             raise RuntimeError("Evolution requires a disconnected container without GPUs")
-        mounts = {mount["Destination"]: mount for mount in record["mounts"]}
+        mounts = {mount["target"]: mount for mount in record["mounts"]}
         for target in ("/evidence", "/run/model-api"):
-            if target not in mounts or mounts[target]["RW"]:
+            if target not in mounts or mounts[target].get("read_only") is not True:
                 raise RuntimeError(f"Evolution input must be mounted read-only: {target}")

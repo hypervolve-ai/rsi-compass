@@ -245,8 +245,8 @@ class CUAEnvironment(TaskDockerEnvironment):
         self._site_adapter = site_adapter
         self._compose_sources.update(
             HB_TASK_RUNTIME=str(runtime),
-            HB_TASK_CREDENTIALS=paths["credentials"],
-            HB_TASK_SCORING_ADAPTER=str(adapter),
+            HB_TASK_CREDENTIALS_DIR=str(Path(paths["credentials"]).parent),
+            HB_TASK_SCORING_ADAPTER_DIR=str(adapter_dir),
             HB_TASK_SITES_DIR=str(site_adapter),
         )
         if self._site_manager:

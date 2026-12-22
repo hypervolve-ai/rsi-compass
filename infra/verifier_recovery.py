@@ -12,6 +12,7 @@ from pathlib import Path
 
 from harbor.models.task.task import Task
 from harbor.models.trial.paths import TrialPaths
+from infra.task_environment import read_runtime_receipt
 from infra.task_sources import inventory
 from infra.evaluation import EvaluationPlan, Submission, run_evaluation
 
@@ -81,12 +82,25 @@ def _resolve_mount_source(mounts, target):
     return None
 
 
+def recorded_runtime_resources(trial, phase):
+    """Read normalized CPU and memory limits from `runtime-environment.json` or `container.json`."""
+    receipt = read_runtime_receipt(trial, phase)
+    if receipt is None:
+        return None
+    resources = {}
+    if receipt.get("cpus") is not None:
+        resources["cpus"] = receipt["cpus"]
+    if receipt.get("memory_mb") is not None:
+        resources["memory_mb"] = receipt["memory_mb"]
+    return resources
+
+
 def original_mount_sources(trial, targets):
     """Restore large-input/runtime locations not included in frozen code snapshots."""
     for phase in ("test", "research"):
-        path = trial / "environment" / phase / "container.json"
-        if path.is_file():
-            mounts = {m["Destination"]: m["Source"] for m in json.loads(path.read_text())["mounts"]}
+        receipt = read_runtime_receipt(trial, phase)
+        if receipt is not None:
+            mounts = {m["target"]: m["source"] for m in receipt["mounts"]}
             matched = {
                 key: _resolve_mount_source(mounts, target) for key, target in targets.items()
             }

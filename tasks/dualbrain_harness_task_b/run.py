@@ -16,14 +16,17 @@ from infra.env_config import require_values
 from infra.env_config import configured_entry, current_environment, audit_environment
 from infra.agent_config import add_agent_arguments, resolve_agent
 from infra.task_launcher import (
+    add_environment_arguments,
+    apply_environment_override,
     forward_proxy_environment,
     launch_environment,
     run_harbor,
+    validate_environment_import_path,
     validate_output_path,
 )
 
 
-def build_config(agent, job_name=None):
+def build_config(agent, job_name=None, *, env_import_path=None):
     if not (agent.get("name") or agent.get("import_path")):
         raise ValueError("Select a Harbor research agent")
     agent = deepcopy(agent)
@@ -43,6 +46,7 @@ def build_config(agent, job_name=None):
     }
     if job_name is not None:
         config["job_name"] = job_name
+    apply_environment_override(config, env_import_path)
     validate_output_path(ROOT, config, jobs_dir="jobs/dualbrain_research")
     return config
 
@@ -59,6 +63,7 @@ def main(argv=None):
         epilog="After objective evaluation, run audit.py. Raw verifier reward is provisional until the gate passes.",
     )
     add_agent_arguments(parser)
+    add_environment_arguments(parser)
     parser.add_argument("--job-name")
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument(
@@ -74,6 +79,11 @@ def main(argv=None):
         help="JSON list of Harbor mounts for the research environment only",
     )
     args = parser.parse_args(argv)
+    if args.env_import_path is not None:
+        try:
+            validate_environment_import_path(args.env_import_path)
+        except ValueError as error:
+            parser.error(str(error))
     if args.audit_model == "":
         args.audit_model = current_environment().get("AUDIT_MODEL")
         if not args.audit_model:
@@ -84,7 +94,7 @@ def main(argv=None):
         parser.error("Requires Harbor 0.26.0")
     resolution = resolve_agent(args)
     agent = resolution.config
-    config = build_config(agent, args.job_name)
+    config = build_config(agent, args.job_name, env_import_path=args.env_import_path)
     if args.agent_mounts:
         config["environment"]["mounts"] = json.loads(args.agent_mounts.read_text())
     forward_proxy_environment(config, current_environment())
