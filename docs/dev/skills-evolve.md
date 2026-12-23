@@ -9,12 +9,13 @@ and the retirement of the legacy Posttrain-only campaign DAG runner. Shared engi
 
 All supported benchmark families expose the same standalone CLI via `evolution/skills_evolve/runner.py`:
 
-| Family     | Entry Point                                                                              | Source Task (Task B)       | Default `--seconds` |
-| ---------- | ---------------------------------------------------------------------------------------- | -------------------------- | ------------------: |
-| Posttrain  | [evolution/families/posttrain/evolve.py](../../evolution/families/posttrain/evolve.py)   | `post_training_task_b`     |               3,600 |
-| JEV        | [evolution/families/jev/evolve.py](../../evolution/families/jev/evolve.py)               | `jev_rsi_task_b`           |               3,600 |
-| Dualbrain  | [evolution/families/dualbrain/evolve.py](../../evolution/families/dualbrain/evolve.py)   | `dualbrain_harness_task_b` |               3,600 |
-| ProteinGym | [evolution/families/proteingym/evolve.py](../../evolution/families/proteingym/evolve.py) | `proteingym_task_b`        |               2,700 |
+| Family       | Entry Point                                                                                  | Source Task (Task B)       | Default `--seconds` |
+| ------------ | -------------------------------------------------------------------------------------------- | -------------------------- | ------------------: |
+| Posttrain    | [evolution/families/posttrain/evolve.py](../../evolution/families/posttrain/evolve.py)       | `post_training_task_b`     |               3,600 |
+| JEV          | [evolution/families/jev/evolve.py](../../evolution/families/jev/evolve.py)                   | `jev_rsi_task_b`           |               3,600 |
+| Dualbrain    | [evolution/families/dualbrain/evolve.py](../../evolution/families/dualbrain/evolve.py)       | `dualbrain_harness_task_b` |               3,600 |
+| ProteinGym   | [evolution/families/proteingym/evolve.py](../../evolution/families/proteingym/evolve.py)     | `proteingym_task_b`        |               2,700 |
+| Terminus2OPT | [evolution/families/terminus2opt/evolve.py](../../evolution/families/terminus2opt/evolve.py) | `terminus2opt_task_b`      |               3,600 |
 
 ### Typical R0 → Skills Evolve → R1 Workflow
 
@@ -49,6 +50,13 @@ uv run python evolution/families/proteingym/evolve.py \
   --agent-config configs/agents/claude-code-glm-5.3-flash-max.json \
   --job-name proteingym-skills-evolve-01 \
   --output-dir jobs/evolution/proteingym-skills-evolve-01-bundle
+
+# Terminus2OPT (BMB-B1-Fast40 -> BiomniBench-DA, default 3600s; raw held-out pairs excluded)
+uv run python evolution/families/terminus2opt/evolve.py \
+  --source-trial jobs/terminus2opt_task_b/<job>/<trial> \
+  --agent-config configs/agents/claude-code-glm-5.3-flash-max.json \
+  --job-name terminus2opt-skills-evolve-01 \
+  --output-dir jobs/evolution/terminus2opt-skills-evolve-01-bundle
 ```
 
 3. Launch Task N R1 with the generated `r1-agent-config.json` (identical to the source agent preset
@@ -163,6 +171,7 @@ uv run --frozen pytest -q \
   tests/test_jev_skills_evolve.py \
   tests/test_dualbrain_skills_evolve.py \
   tests/test_proteingym_skills_evolve.py \
+  tests/test_terminus2opt_evolve.py \
   tests/test_gsm8k_evolution_feedback.py \
   tests/test_evolution_model_relay.py \
   tests/test_standalone_task_runtime.py
