@@ -16,6 +16,7 @@ from infra.agent_runtime import ExperienceSpec, write_identity
 from infra.claude_agent import PreparedClaudeOptions
 from infra.codex_agent import PreparedCodexOptions
 from infra.env_config import add_env_argument, environment_scope, load_environment
+from infra.task_launcher import add_environment_arguments, validate_environment_args
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -131,6 +132,9 @@ def run_evolution(
     base_url=None,
     api_key_name=None,
     env_file=None,
+    env_import_path=None,
+    env_backend=None,
+    env_kwargs=None,
     root=ROOT,
 ):
     """Run an isolated Skills Evolve container from a completed trial and freeze its package."""
@@ -191,6 +195,9 @@ def run_evolution(
             root,
             seconds,
             gateway_mount=gateway_mount,
+            env_import_path=env_import_path,
+            env_backend=env_backend,
+            env_kwargs=env_kwargs,
         )
         write_identity(preparation / "job.json", config)
         harbor_bin = Path(sys.executable).with_name("harbor")
@@ -267,6 +274,7 @@ def build_cli_parser(*, description, default_seconds=3600, default_image=DEFAULT
     parser.add_argument("--seconds", type=int, default=default_seconds)
     parser.add_argument("--image", default=default_image)
     add_env_argument(parser)
+    add_environment_arguments(parser)
     return parser
 
 
@@ -286,6 +294,7 @@ def run_cli(
         default_image=default_image,
     )
     args = parser.parse_args(argv)
+    validate_environment_args(parser, args)
     receipt = run_evolution(
         source_trial=args.source_trial,
         evaluation=args.evaluation,
@@ -300,6 +309,9 @@ def run_cli(
         seconds=args.seconds,
         image=args.image,
         env_file=args.env_file,
+        env_import_path=args.env_import_path,
+        env_backend=args.env_backend,
+        env_kwargs=args.env_kwarg,
     )
     print(json.dumps(receipt, indent=2))
     return 0

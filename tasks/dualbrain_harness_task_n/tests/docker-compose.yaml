@@ -1,4 +1,5 @@
 # Sources are resolved and checked by CUAEnvironment before Compose starts.
+# Every mount is a non-nested directory; entrypoint.sh wires in-container links and read-only overlays.
 services:
   main:
     command: [sleep, infinity]
@@ -11,56 +12,32 @@ services:
       bind:
         create_host_path: false
     - type: bind
-      source: ${HB_TASK_SITES_DIR:?Use the task launcher}/docker_sites_client.py
-      target: /opt/docker_sites_client.py
+      source: ${HB_TASK_CREDENTIALS_DIR:?Use the task launcher}
+      target: /run/hb-credentials
       read_only: true
       bind:
         create_host_path: false
     - type: bind
-      source: ${HB_TASK_SITES_DIR:?Use the task launcher}/site-images.json
-      target: /opt/site-images.json
+      source: ${HB_TASK_SITES_DIR:?Use the task launcher}
+      target: /opt/cua-sites
       read_only: true
       bind:
         create_host_path: false
     - type: bind
-      source: ${HB_TASK_SITES_DIR:?Use the task launcher}/sites_up.sh
-      target: /opt/task-tree/assets/infer/env/sites_up.sh
+      source: ${HB_TASK_SCORING_ADAPTER_DIR:?Use the task launcher}
+      target: /opt/cua-scoring-adapter
       read_only: true
       bind:
         create_host_path: false
     - type: bind
-      source: ${HB_TASK_SITES_DIR:?Use the task launcher}/sites_down.sh
-      target: /opt/task-tree/assets/infer/env/sites_down.sh
-      read_only: true
-      bind:
-        create_host_path: false
-    - type: bind
-      source: ${HB_TASK_SITES_DIR:?Use the task launcher}/load_images.sh
-      target: /opt/task-tree/assets/infer/env/load_images.sh
+      source: ${HB_TASK_SOURCE_SITE_SCRIPTS:?Use the task launcher}
+      target: /opt/task-site-scripts
       read_only: true
       bind:
         create_host_path: false
     - type: bind
       source: ${HB_TASK_SOURCE_EVALUATOR:?Use the task launcher}
       target: /opt/task-evaluator
-      read_only: true
-      bind:
-        create_host_path: false
-    - type: bind
-      source: ${HB_TASK_SCORING_ADAPTER:?Use the task launcher}
-      target: /opt/task-tree/assets/infer/evaluator/score.py
-      read_only: true
-      bind:
-        create_host_path: false
-    - type: bind
-      source: ${HB_TASK_SOURCE_SITE_SCRIPTS:?Use the task launcher}
-      target: /opt/task-tree/assets/infer/env
-      read_only: true
-      bind:
-        create_host_path: false
-    - type: bind
-      source: ${HB_TASK_SOURCE_EVALUATOR:?Use the task launcher}
-      target: /opt/task-tree/assets/infer/evaluator
       read_only: true
       bind:
         create_host_path: false
@@ -79,12 +56,6 @@ services:
     - type: bind
       source: ${HB_TASK_RUNTIME:?Use the task launcher}
       target: /opt/task-tree/assets/infer/envs
-      read_only: true
-      bind:
-        create_host_path: false
-    - type: bind
-      source: ${HB_TASK_CREDENTIALS:?Use the task launcher}
-      target: /opt/task-tree/assets/infer/.env
       read_only: true
       bind:
         create_host_path: false

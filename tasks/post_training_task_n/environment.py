@@ -3,6 +3,8 @@
 from tasks.post_training_common.environment import (
     PTBEnvironment as _SharedPTBEnvironment,
     PTBOptions,
+    PTBTaskMixin,
+    PTBTaskOptions,
     shared_inputs,
 )
 
@@ -14,5 +16,7 @@ class PTBEnvironment(_SharedPTBEnvironment):
 __all__ = [
     "PTBEnvironment",
     "PTBOptions",
+    "PTBTaskMixin",
+    "PTBTaskOptions",
     "shared_inputs",
 ]

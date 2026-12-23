@@ -13,9 +13,29 @@ from tasks.proteingym_common.launcher import build_config as shared_build_config
 from tasks.proteingym_common.launcher import main as launch
 
 
-def build_config(hours, environment, agent_config, gpu_devices=None, variant="gpu"):
+def build_config(
+    hours,
+    environment,
+    agent_config,
+    gpu_devices=None,
+    variant="gpu",
+    *,
+    env_import_path=None,
+    env_backend=None,
+    env_kwargs=None,
+):
     """This task's research configuration; the budgets and mounts live in the shared launcher."""
-    return shared_build_config(ROOT, hours, environment, agent_config, gpu_devices, variant)
+    return shared_build_config(
+        ROOT,
+        hours,
+        environment,
+        agent_config,
+        gpu_devices,
+        variant,
+        env_import_path=env_import_path,
+        env_backend=env_backend,
+        env_kwargs=env_kwargs,
+    )
 
 
 @configured_entry

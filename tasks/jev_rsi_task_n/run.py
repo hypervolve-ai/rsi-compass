@@ -16,10 +16,21 @@ from tasks.jev_rsi_common.launcher import (
 JOBS_DIR = "jobs/jev_rsi_task_n"
 TASK_PATH = "tasks/jev_rsi_task_n"
 ENVIRONMENT_IMPORT_PATH = "tasks.jev_rsi_task_n.environment:JEVEnvironment"
+TASK_MIXIN_IMPORT_PATH = "tasks.jev_rsi_task_n.environment:JEVTaskMixin"
 REGRADE_MODULE = "tasks.jev_rsi_task_n.regrade"
 
 
-def build_config(hours, agent, job_name=None, gpu_devices=None, gpus=None):
+def build_config(
+    hours,
+    agent,
+    job_name=None,
+    gpu_devices=None,
+    gpus=None,
+    *,
+    env_import_path=None,
+    env_backend=None,
+    env_kwargs=None,
+):
     return shared_build_config(
         ROOT,
         hours,
@@ -27,9 +38,13 @@ def build_config(hours, agent, job_name=None, gpu_devices=None, gpus=None):
         jobs_dir=JOBS_DIR,
         task_path=TASK_PATH,
         environment_import_path=ENVIRONMENT_IMPORT_PATH,
+        task_mixin_import_path=TASK_MIXIN_IMPORT_PATH,
         job_name=job_name,
         gpu_devices=gpu_devices,
         gpus=gpus,
+        env_import_path=env_import_path,
+        env_backend=env_backend,
+        env_kwargs=env_kwargs,
     )
 
 
@@ -42,6 +57,7 @@ def main(argv=None):
         jobs_dir=JOBS_DIR,
         task_path=TASK_PATH,
         environment_import_path=ENVIRONMENT_IMPORT_PATH,
+        task_mixin_import_path=TASK_MIXIN_IMPORT_PATH,
         regrade_module=REGRADE_MODULE,
         runner=run_harbor,
         build_config_fn=build_config,

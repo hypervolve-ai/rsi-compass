@@ -27,6 +27,11 @@ from evolution.skills_evolve.runner import CLAUDE_MODEL_ALIAS_KEYS, SAFE_JOB_NAM
 from evolution.skills_evolve.runtime import trial_in
 from infra.agent_runtime import write_identity
 from infra.gpu_selection import gpu_devices as normalize_gpu_devices
+from infra.task_launcher import (
+    format_env_kwarg_cli_args,
+    merge_environment_kwargs,
+    validate_environment_import_path,
+)
 
 __all__ = [
     "FamilySearchSpec",
@@ -321,9 +326,18 @@ class HarborTaskEvaluator:
         api_key_name: str | None = None,
         env_file: Path | None = None,
         env: dict[str, str] | None = None,
+        env_import_path: str | None = None,
+        env_backend: str | None = None,
+        env_kwargs: dict[str, Any] | list[tuple[str, Any]] | None = None,
         root: Path | None = None,
         subprocess_runner: Callable[[list[str], Path, Path, dict[str, str]], int] | None = None,
     ) -> None:
+        if env_import_path is not None and env_backend is not None:
+            raise ValueError("Cannot combine --env-import-path with --env-backend")
+        if env_import_path is not None:
+            validate_environment_import_path(env_import_path)
+        if env_backend is not None:
+            validate_environment_import_path(env_backend, flag="--env-backend")
         self.spec = spec
         self.evolution_job_name = evolution_job_name
         self.base_agent_config_path = Path(base_agent_config_path).resolve()
@@ -338,6 +352,9 @@ class HarborTaskEvaluator:
         self.api_key_name = api_key_name
         self.env_file = Path(env_file).resolve() if env_file is not None else None
         self.env = dict(env) if env is not None else {}
+        self.env_import_path = env_import_path
+        self.env_backend = env_backend
+        self.env_kwargs = merge_environment_kwargs(env_kwargs)
         self.root = (
             Path(root).resolve() if root is not None else Path(__file__).resolve().parents[2]
         )
@@ -393,6 +410,12 @@ class HarborTaskEvaluator:
             cmd += [str(arg) for arg in slot_args]
         if self.env_file is not None:
             cmd += ["--env-file", str(self.env_file)]
+        if self.env_import_path is not None:
+            cmd += ["--env-import-path", self.env_import_path]
+        elif self.env_backend is not None:
+            cmd += ["--env-backend", self.env_backend]
+        if self.env_kwargs:
+            cmd += format_env_kwarg_cli_args(self.env_kwargs)
         return cmd
 
     async def evaluate_config(

@@ -160,7 +160,7 @@ def test_jev_research_phases_and_new_scoring_work_without_export(
 
 
 def test_jev_cell_values_and_runtime_location_come_from_task_materials(tmp_path, monkeypatch):
-    from infra.task_environment import TaskDockerEnvironment
+    from infra.task_environment import TaskEnvironmentMixin
     from tasks.jev_rsi_task_b import environment, run
 
     target = runtime_copy("jev_rsi_task_b", tmp_path)
@@ -185,7 +185,7 @@ def test_jev_cell_values_and_runtime_location_come_from_task_materials(tmp_path,
         task_env_config=task.config.environment,
         hours=3,
     )
-    monkeypatch.setattr(TaskDockerEnvironment, "_prepare_compose_sources", lambda self: None)
+    monkeypatch.setattr(TaskEnvironmentMixin, "_prepare_base_sources", lambda self: {})
     env._prepare_compose_sources()
     assert env._compose_sources["HB_TASK_TRAIN_ENV"] == str(tmp_path / "declared-runtime")
     assert (

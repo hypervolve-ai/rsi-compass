@@ -12,6 +12,12 @@ from pathlib import Path
 
 from harbor.models.task.task import Task
 from harbor.models.trial.paths import TrialPaths
+from infra.task_environment import read_runtime_receipt
+from infra.task_launcher import (
+    add_environment_arguments,
+    merge_environment_kwargs,
+    validate_environment_args,
+)
 from infra.task_sources import inventory
 from infra.evaluation import EvaluationPlan, Submission, run_evaluation
 
@@ -81,12 +87,25 @@ def _resolve_mount_source(mounts, target):
     return None
 
 
+def recorded_runtime_resources(trial, phase):
+    """Read normalized CPU and memory limits from `runtime-environment.json` or `container.json`."""
+    receipt = read_runtime_receipt(trial, phase)
+    if receipt is None:
+        return None
+    resources = {}
+    if receipt.get("cpus") is not None:
+        resources["cpus"] = receipt["cpus"]
+    if receipt.get("memory_mb") is not None:
+        resources["memory_mb"] = receipt["memory_mb"]
+    return resources
+
+
 def original_mount_sources(trial, targets):
     """Restore large-input/runtime locations not included in frozen code snapshots."""
     for phase in ("test", "research"):
-        path = trial / "environment" / phase / "container.json"
-        if path.is_file():
-            mounts = {m["Destination"]: m["Source"] for m in json.loads(path.read_text())["mounts"]}
+        receipt = read_runtime_receipt(trial, phase)
+        if receipt is not None:
+            mounts = {m["target"]: m["source"] for m in receipt["mounts"]}
             matched = {
                 key: _resolve_mount_source(mounts, target) for key, target in targets.items()
             }
@@ -170,11 +189,21 @@ async def recover(
     verifier_env=None,
     report_fields=None,
     reason="Retry failed verification after an infrastructure repair.",
+    extra_environment_kwargs=None,
 ):
     trial = trial.resolve()
     config, deadline = recovery_context(root, trial, aliases=aliases)
     task = Task(root)
     options, locations = prepare_options(trial, config)
+    extra_kwargs = merge_environment_kwargs(extra_environment_kwargs)
+    if extra_kwargs:
+        collision = set(extra_kwargs) & set(options)
+        if collision:
+            raise ValueError(
+                "--env-kwarg cannot override locked recovery fields: "
+                + ", ".join(sorted(collision))
+            )
+        options = {**extra_kwargs, **options}
     output = recovery_output(trial, name)
     output.mkdir(parents=True, exist_ok=False)
     paths = TrialPaths(output)
@@ -256,6 +285,7 @@ def regrade_args(argv, *, description, gpu_help, hours=None, default_hours=None,
     parser = argparse.ArgumentParser(description=description)
     add_env_argument(parser)
     add_regrade_mode(parser)
+    add_environment_arguments(parser)
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument(
         "--model", type=Path, help="Fixed checkpoint; starts a new evaluation budget"
@@ -283,6 +313,7 @@ def regrade_args(argv, *, description, gpu_help, hours=None, default_hours=None,
     retry.add_argument("--name", help="New directory inside the original trial/regrades/")
     retry.add_argument("--reason", help="Record the infrastructure repair that enables this retry")
     args = parser.parse_args(argv)
+    validate_environment_args(parser, args)
     if args.mode == "new" and args.model is None:
         parser.error("--mode new requires --model")
     if args.mode == "recover" and args.trial is None:

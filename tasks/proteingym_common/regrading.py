@@ -13,6 +13,7 @@ import asyncio
 from datetime import datetime, timezone
 import json
 from pathlib import Path
+import sys
 
 from harbor.models.task.task import Task
 from harbor.models.trial.paths import TrialPaths
@@ -20,7 +21,13 @@ from harbor.models.trial.paths import TrialPaths
 from infra.env_config import add_env_argument
 from infra.evaluation import EvaluationPlan, Submission, run_evaluation
 from infra.gpu_selection import gpu_devices as normalize_gpu_devices
-from infra.task_launcher import validate_output_path
+from infra.task_launcher import (
+    add_environment_arguments,
+    merge_environment_kwargs,
+    resolve_environment_class,
+    validate_environment_args,
+    validate_output_path,
+)
 from infra.verifier_recovery import (
     add_regrade_mode,
     checkpoint_hashes,
@@ -29,7 +36,12 @@ from infra.verifier_recovery import (
     recovery_output,
 )
 
-from .environment import ENVIRONMENT_NAMES, environment_class
+from .environment import (
+    ENVIRONMENT_NAMES,
+    ProteinGymCPUTaskMixin,
+    ProteinGymTaskMixin,
+    environment_class,
+)
 from .launcher import VERIFIER_SECONDS, jobs_dir
 from .paths import legacy_task_name
 
@@ -43,16 +55,32 @@ def verifier_env(seconds) -> dict:
 
 def recovery_options(trial: Path, config: dict):
     """Keep the original GPU; this task mounts no external tree, so no locations are restored."""
-    options = dict(config["environment"].get("kwargs") or {})
+    # Extract only ProteinGym's own locked task option so composed-backend metadata and
+    # backend-specific kwargs from the original trial never fail strict options validation or
+    # collide with recovery --env-kwarg flags.
+    raw = config["environment"].get("kwargs") or {}
     phase, devices = recorded_gpu_devices(trial)
-    device = ",".join(devices) if phase else options.get("gpu_device")
+    device = ",".join(devices) if phase else raw.get("gpu_device")
+    options = {}
     if device is not None:
         options["gpu_device"] = normalize_gpu_devices(device, {1})
     return options, {}
 
 
-async def regrade(root: Path, submission: Path, job_name: str, variant: str, gpu_devices=None):
+async def regrade(
+    root: Path,
+    submission: Path,
+    job_name: str,
+    variant: str,
+    gpu_devices=None,
+    *,
+    environment_class_override=None,
+    env_kwargs=None,
+):
     device = normalize_gpu_devices(gpu_devices, {1})
+    extra_kwargs = merge_environment_kwargs(env_kwargs)
+    if "gpu_device" in extra_kwargs:
+        raise ValueError("--env-kwarg cannot set 'gpu_device'; use --gpu-devices")
     directory = jobs_dir(root)
     validate_output_path(root, {"jobs_dir": directory, "job_name": job_name}, jobs_dir=directory)
     output = root.parents[1] / directory / job_name
@@ -73,11 +101,11 @@ async def regrade(root: Path, submission: Path, job_name: str, variant: str, gpu
         task=task,
         paths=paths,
         submission=Submission(source, SUBMISSION_ARTIFACT),
-        environment_class=environment_class(variant),
+        environment_class=environment_class_override or environment_class(variant),
         environment_name=root.name + "-regrade",
         session_id=job_name,
         timeout_sec=VERIFIER_SECONDS,
-        environment_kwargs={"gpu_device": device},
+        environment_kwargs={**extra_kwargs, "gpu_device": device},
         artifacts=task.config.artifacts,
         verifier_env=verifier_env,
     )
@@ -85,7 +113,16 @@ async def regrade(root: Path, submission: Path, job_name: str, variant: str, gpu
     print(json.dumps(report["evaluation"]))
 
 
-async def recover(root: Path, trial: Path, name: str, variant: str, reason: str):
+async def recover(
+    root: Path,
+    trial: Path,
+    name: str,
+    variant: str,
+    reason: str,
+    *,
+    environment_class_override=None,
+    env_kwargs=None,
+):
     """Retry a failed verifier with the trial's own submission and original deadline.
 
     This follows the shared recovery contract (eligibility checks, original absolute deadline,
@@ -97,6 +134,15 @@ async def recover(root: Path, trial: Path, name: str, variant: str, reason: str)
     trial = trial.resolve()
     config, deadline = recovery_context(root, trial, aliases=(legacy_task_name(root.name),))
     options, _ = recovery_options(trial, config)
+    extra_kwargs = merge_environment_kwargs(env_kwargs)
+    if extra_kwargs:
+        collision = set(extra_kwargs) & set(options)
+        if collision:
+            raise ValueError(
+                "--env-kwarg cannot override locked recovery fields: "
+                + ", ".join(sorted(collision))
+            )
+        options = {**extra_kwargs, **options}
     output = recovery_output(trial, name)
     output.mkdir(parents=True, exist_ok=False)
     paths = TrialPaths(output)
@@ -133,7 +179,7 @@ async def recover(root: Path, trial: Path, name: str, variant: str, reason: str)
             hashes=lambda value: value,
             expected_hashes=before,
         ),
-        environment_class=environment_class(variant),
+        environment_class=environment_class_override or environment_class(variant),
         environment_name=root.name + "-recover",
         session_id=name,
         timeout_sec=(deadline - datetime.now(timezone.utc)).total_seconds(),
@@ -150,6 +196,7 @@ def parse_args(argv, description):
     parser = argparse.ArgumentParser(description=description)
     add_env_argument(parser)
     add_regrade_mode(parser)
+    add_environment_arguments(parser)
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument(
         "--model", type=Path, help="Fixed submission directory; starts a new evaluation budget"
@@ -170,6 +217,14 @@ def parse_args(argv, description):
     retry.add_argument("--name", help="New directory inside the original trial/regrades/")
     retry.add_argument("--reason", help="Record the infrastructure repair that enables this retry")
     args = parser.parse_args(argv)
+    raw_argv = sys.argv[1:] if argv is None else argv
+    if args.env_import_path is not None:
+        explicit_variant = any(
+            token == "--environment" or token.startswith("--environment=") for token in raw_argv
+        )
+        if explicit_variant:
+            parser.error("--env-import-path cannot be combined with --environment")
+    validate_environment_args(parser, args)
     if args.mode == "new" and args.model is None:
         parser.error("--mode new requires --model")
     if args.mode == "recover" and args.trial is None:
@@ -194,8 +249,44 @@ def parse_args(argv, description):
 
 def main(root: Path, argv=None) -> int:
     args = parse_args(argv, __doc__)
+    default_cls = environment_class(args.environment)
+    task_mixin = ProteinGymTaskMixin if args.environment == "gpu" else ProteinGymCPUTaskMixin
+    selected_cls = resolve_environment_class(
+        default_cls,
+        task_mixin=task_mixin,
+        env_import_path=args.env_import_path,
+        env_backend=args.env_backend,
+    )
     if args.mode == "recover":
-        asyncio.run(recover(root, args.trial, args.name, args.environment, args.reason))
+        if selected_cls is default_cls and not args.env_kwarg:
+            asyncio.run(recover(root, args.trial, args.name, args.environment, args.reason))
+        else:
+            asyncio.run(
+                recover(
+                    root,
+                    args.trial,
+                    args.name,
+                    args.environment,
+                    args.reason,
+                    environment_class_override=selected_cls,
+                    env_kwargs=args.env_kwarg,
+                )
+            )
     else:
-        asyncio.run(regrade(root, args.model, args.job_name, args.environment, args.gpu_devices))
+        if selected_cls is default_cls and not args.env_kwarg:
+            asyncio.run(
+                regrade(root, args.model, args.job_name, args.environment, args.gpu_devices)
+            )
+        else:
+            asyncio.run(
+                regrade(
+                    root,
+                    args.model,
+                    args.job_name,
+                    args.environment,
+                    args.gpu_devices,
+                    environment_class_override=selected_cls,
+                    env_kwargs=args.env_kwarg,
+                )
+            )
     return 0

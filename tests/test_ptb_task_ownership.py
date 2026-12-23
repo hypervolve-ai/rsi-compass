@@ -17,7 +17,7 @@ from harbor.models.task.task import Task
 from harbor.models.trial.config import AgentConfig
 from harbor.models.trial.paths import TrialPaths
 
-from infra.task_environment import TaskDockerEnvironment
+from infra.task_environment import TaskDockerEnvironment, TaskEnvironmentMixin
 from infra.claude_agent import PreparedClaude
 
 
@@ -75,9 +75,9 @@ def test_task_environment_loads_its_own_sources_and_phase(task, phase, tmp_path,
         "HB_TASK_SOURCE_" + name.upper(): str(tmp_path / name) for name in ("tree", "eval_tools")
     }
     monkeypatch.setattr(
-        TaskDockerEnvironment,
-        "_prepare_compose_sources",
-        lambda self: self._compose_sources.update(frozen),
+        TaskEnvironmentMixin,
+        "_prepare_base_sources",
+        lambda self: dict(frozen),
     )
     for key in (
         "PTB_TASK_B_TREE",

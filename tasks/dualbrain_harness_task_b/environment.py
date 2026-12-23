@@ -52,9 +52,11 @@ def verify_runtime(task=ROOT, runtime=None):
     return json.loads(result.stdout)
 
 
-class ResearchEnvironment(TaskDockerEnvironment):
-    def _prepare_compose_sources(self):
-        super()._prepare_compose_sources()
+class ResearchTaskMixin:
+    """Backend-agnostic DualBrain Research phase sources, credentials, env, and checks."""
+
+    def _prepare_task_phase_sources(self, sources):
+        sources = dict(super()._prepare_task_phase_sources(sources))
         task = self.environment_dir.parent
         receipt = self.trial_paths.trial_dir / "runtime-inputs.json"
         if receipt.exists():
@@ -84,27 +86,27 @@ class ResearchEnvironment(TaskDockerEnvironment):
         if not receipt.exists():
             receipt.write_text(json.dumps(paths, indent=2) + "\n")
         self._runtime_path = runtime
-        self._compose_sources.update(
-            HB_TASK_RUNTIME=str(runtime), HB_TASK_CREDENTIALS=paths["credentials"]
+        sources.update(
+            HB_TASK_RUNTIME=str(runtime),
+            HB_TASK_CREDENTIALS_DIR=str(Path(paths["credentials"]).parent),
         )
+        return sources
 
-    def _runtime_overlay(self):
-        if self.network_policy.network_mode != NetworkMode.PUBLIC:
+    def _phase_network_mode(self):
+        mode = super()._phase_network_mode()
+        if mode != NetworkMode.PUBLIC:
             raise ValueError("Research and verifier require access to the declared model services")
+        return mode
+
+    def _phase_env(self):
         return {
-            "services": {
-                "main": {
-                    "environment": {
-                        "SLOW_BRAIN_MODEL": getattr(self, "_service_models", {}).get(
-                            "SLOW_BRAIN_MODEL", "glm-5.3-flash"
-                        ),
-                        "RESEARCH_PHASE": self.phase,
-                        "XDG_CACHE_HOME": "/app/work/.cache"
-                        if self.phase == "research"
-                        else "/tmp/research-cache",
-                    }
-                }
-            }
+            "SLOW_BRAIN_MODEL": getattr(self, "_service_models", {}).get(
+                "SLOW_BRAIN_MODEL", "glm-5.3-flash"
+            ),
+            "RESEARCH_PHASE": self.phase,
+            "XDG_CACHE_HOME": "/app/work/.cache"
+            if self.phase == "research"
+            else "/tmp/research-cache",
         }
 
     async def _check_runtime(self, report_dir):
@@ -128,3 +130,7 @@ class ResearchEnvironment(TaskDockerEnvironment):
                 await asyncio.to_thread(
                     verify_runtime, self.environment_dir.parent, self._runtime_path
                 )
+
+
+class ResearchEnvironment(ResearchTaskMixin, TaskDockerEnvironment):
+    """Harbor Docker environment for DualBrain Research."""

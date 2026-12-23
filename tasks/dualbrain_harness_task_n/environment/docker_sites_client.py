@@ -27,7 +27,10 @@ def request(action, instance=None, sites=None):
 def forward():
     namespace = os.environ["CUA_SITE_NAMESPACE"]
     instances = [int(value) for value in os.environ["CUA_ALLOWED"].split()]
-    catalog = json.loads(Path("/opt/site-images.json").read_text())
+    catalog_path = Path(__file__).resolve().with_name("site-images.json")
+    if not catalog_path.is_file():
+        catalog_path = Path("/opt/site-images.json")
+    catalog = json.loads(catalog_path.read_text())
 
     class Forward(socketserver.BaseRequestHandler):
         def handle(self):

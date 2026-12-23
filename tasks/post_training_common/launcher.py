@@ -11,8 +11,15 @@ from harbor.models.task.task import Task
 from infra.agent_config import add_agent_arguments, resolve_agent
 from infra.env_config import current_environment
 from infra.gpu_selection import gpu_devices as normalize_gpu_devices
-from infra.task_launcher import forward_proxy_environment, launch_environment, run_harbor
-from infra.task_launcher import validate_output_path as validate_task_output_path
+from infra.task_launcher import (
+    add_environment_arguments,
+    apply_environment_override,
+    forward_proxy_environment,
+    launch_environment,
+    run_harbor,
+    validate_environment_args,
+    validate_output_path as validate_task_output_path,
+)
 
 
 def validate_output_path(root, config, *, jobs_dir):
@@ -38,8 +45,12 @@ def build_config(
     *,
     jobs_dir,
     environment_import_path,
+    task_mixin_import_path=None,
     gpu_devices=None,
     validator=None,
+    env_import_path=None,
+    env_backend=None,
+    env_kwargs=None,
 ):
     if not (agent_config.get("name") or agent_config.get("import_path")):
         raise ValueError("Select a Harbor agent by name or import_path")
@@ -63,6 +74,13 @@ def build_config(
     if device:
         config["environment"]["kwargs"] = {"gpu_device": device}
     forward_proxy_environment(config, environment, extra_keys=("HF_ENDPOINT",))
+    apply_environment_override(
+        config,
+        env_import_path,
+        env_backend=env_backend,
+        task_mixin=task_mixin_import_path,
+        env_kwargs=env_kwargs,
+    )
     if validator is not None:
         validator(config)
     else:
@@ -76,6 +94,7 @@ def main(
     *,
     jobs_dir,
     environment_import_path,
+    task_mixin_import_path=None,
     regrade_module,
     runner=run_harbor,
     build_config_fn=None,
@@ -94,10 +113,12 @@ def main(
         epilog="Research is the default. For new evaluations or failed-scoring retries: run.py regrade --help",
     )
     add_agent_arguments(parser)
+    add_environment_arguments(parser)
     parser.add_argument("--job-name", help="Experiment directory name under jobs/<benchmark>")
     parser.add_argument("--gpu-devices", help="One GPU ID/UUID")
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args(argv)
+    validate_environment_args(parser, args)
     if version("harbor") != "0.26.0":
         raise SystemExit("The PTB runner requires Harbor 0.26.0")
     resolution = resolve_agent(args)
@@ -114,6 +135,13 @@ def main(
         raise SystemExit("Run with uv run python so Harbor is on PATH")
     if build_config_fn is not None:
         config = build_config_fn(env, agent, args.gpu_devices)
+        apply_environment_override(
+            config,
+            args.env_import_path,
+            env_backend=args.env_backend,
+            task_mixin=task_mixin_import_path,
+            env_kwargs=args.env_kwarg,
+        )
     else:
         config = build_config(
             root,
@@ -121,8 +149,12 @@ def main(
             agent,
             jobs_dir=jobs_dir,
             environment_import_path=environment_import_path,
+            task_mixin_import_path=task_mixin_import_path,
             gpu_devices=args.gpu_devices,
             validator=validator,
+            env_import_path=args.env_import_path,
+            env_backend=args.env_backend,
+            env_kwargs=args.env_kwarg,
         )
     if args.job_name is not None:
         config["job_name"] = args.job_name

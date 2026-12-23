@@ -173,7 +173,9 @@ def validate_complete(out, metrics, expected_ids, *, slow_model=SLOW_MODEL):
 
 def run_source_scorer():
     """Preserve source scoring; make final website deletion fail closed and retryable."""
-    sys.path.insert(0, "/opt")
+    for directory in ("/opt/cua-sites", "/opt"):
+        if Path(directory).is_dir() and directory not in sys.path:
+            sys.path.insert(0, directory)
     from finish_research import cleanup_sites
     from docker_sites_client import request
 

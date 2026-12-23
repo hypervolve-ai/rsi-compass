@@ -5,10 +5,11 @@ import tomllib
 from typing import Literal
 
 from harbor.environments.docker.docker import DockerOptions
+from harbor.environments.options import EnvironmentOptions
 from harbor.models.task.config import NetworkMode
 from infra.asset_paths import resolve_asset_path
 from infra.gpu_selection import gpu_devices as normalize_gpu_devices
-from infra.task_environment import TaskDockerEnvironment
+from infra.task_environment import GpuSpec, TaskDockerEnvironment
 from pydantic import BaseModel, Field
 
 
@@ -35,7 +36,7 @@ class RecoveryResources(BaseModel):
     memory_mb: int = Field(gt=0)
 
 
-class JEVOptions(DockerOptions):
+class JEVTaskOptions(EnvironmentOptions):
     # A retired cell is accepted only with recorded verifier recovery resources.
     hours: Literal[1, 3, 6] | None = None
     gpus: int | None = Field(default=None, ge=1, le=8)
@@ -43,8 +44,14 @@ class JEVOptions(DockerOptions):
     recovery_resources: RecoveryResources | None = None
 
 
-class JEVEnvironment(TaskDockerEnvironment):
-    options_model = JEVOptions
+class JEVOptions(JEVTaskOptions, DockerOptions):
+    pass
+
+
+class JEVTaskMixin:
+    """Backend-agnostic JEV phase resources, runtime mount, GPU selection, and checks."""
+
+    task_options_model = JEVTaskOptions
 
     def __init__(
         self, *args, hours=None, gpus=None, gpu_devices=None, recovery_resources=None, **kwargs
@@ -92,38 +99,34 @@ class JEVEnvironment(TaskDockerEnvironment):
             **kwargs,
         )
 
-    def _prepare_compose_sources(self):
-        super()._prepare_compose_sources()
+    def _prepare_task_phase_sources(self, sources):
+        sources = dict(super()._prepare_task_phase_sources(sources))
         record = runtime_config(self.environment_dir.parent)["metadata"]["train_runtime"]
-        self._compose_sources["HB_TASK_TRAIN_ENV"] = str(
+        sources["HB_TASK_TRAIN_ENV"] = str(
             resolve_asset_path(record["default_path"], env_keys=(record["env"],))
         )
+        return sources
 
-    def _runtime_overlay(self):
-        overlay = super()._runtime_overlay()
-        main = overlay["services"]["main"]
-        request = {"driver": "nvidia", "capabilities": ["gpu"]}
+    def _phase_gpu(self):
         if self.gpu_devices:
-            request["device_ids"] = self.gpu_devices[: self.expected_gpus]
-        else:
-            request["count"] = self.expected_gpus
+            return GpuSpec(device_ids=tuple(self.gpu_devices[: self.expected_gpus]))
+        return GpuSpec(count=self.expected_gpus)
+
+    def _phase_env(self):
         cache = "/app/work/.cache" if self.phase == "research" else "/tmp/jev-cache"
-        main.update(
-            {
-                "deploy": {"resources": {"reservations": {"devices": [request]}}},
-                "environment": {
-                    "JEV_HOURS": str(self.hours),
-                    "JEV_RESEARCH_SECONDS": str(self.research_seconds),
-                    "NUM_GPUS": str(self.expected_gpus),
-                    "HF_HOME": cache + "/huggingface",
-                    "XDG_CACHE_HOME": cache,
-                },
-            }
-        )
-        if self.phase == "test":
-            if self.network_policy.network_mode != NetworkMode.NO_NETWORK:
-                raise ValueError("JEV verifier must be disconnected")
-        return overlay
+        return {
+            "JEV_HOURS": str(self.hours),
+            "JEV_RESEARCH_SECONDS": str(self.research_seconds),
+            "NUM_GPUS": str(self.expected_gpus),
+            "HF_HOME": cache + "/huggingface",
+            "XDG_CACHE_HOME": cache,
+        }
+
+    def _phase_network_mode(self):
+        mode = super()._phase_network_mode()
+        if self.phase == "test" and mode != NetworkMode.NO_NETWORK:
+            raise ValueError("JEV verifier must be disconnected")
+        return mode
 
     async def _check_runtime(self, report_dir):
         runtime = await self.exec(command="cat /opt/runtime-observed.json", timeout_sec=30)
@@ -149,3 +152,7 @@ class JEVEnvironment(TaskDockerEnvironment):
             if set(observed_uuids) != set(expected_uuids):
                 raise RuntimeError("Container GPUs differ from the selected devices")
         (report_dir / "gpu.txt").write_text(gpu.stdout)
+
+
+class JEVEnvironment(JEVTaskMixin, TaskDockerEnvironment):
+    options_model = JEVOptions

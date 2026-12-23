@@ -27,7 +27,6 @@ import sys
 import time
 from typing import Any, Callable
 
-from harbor.environments.docker.docker import DockerEnvironment
 from harbor.models.job.config import JobConfig
 from harbor.models.task.task import Task
 
@@ -40,17 +39,24 @@ from evolution.search.genome import (
     render_template,
 )
 from evolution.search.store import EVALUATED, EVALUATING, FAILED, INVALID, PENDING, REJECTED, Node
-from evolution.skills_evolve.environment import EvolutionEnvironment
+from evolution.skills_evolve.environment import EvolutionEnvironment, EvolutionTaskMixin
 from evolution.skills_evolve.evidence import MAX_EVIDENCE
 from evolution.skills_evolve.model_relay import REMOTE_PROXY, model_gateway, prepare_offline_cli
 from evolution.skills_evolve.runner import DEFAULT_IMAGE, extract_secrets, harbor_subprocess_env
 from evolution.skills_evolve.runtime import trial_in
 from infra.agent_runtime import write_identity
+from infra.task_environment import TaskEnvironmentMixin, read_runtime_receipt_dir
+from infra.task_launcher import (
+    apply_environment_override,
+    merge_environment_kwargs,
+    validate_environment_import_path,
+)
 
 __all__ = [
     "ARCHIVE_MAX_BYTES",
     "IsolatedContainerMutator",
     "SearchEvolutionEnvironment",
+    "SearchEvolutionTaskMixin",
     "build_archive_snapshot",
     "build_mutation_task",
     "format_archive",
@@ -106,14 +112,16 @@ def _artifact_download_error(trial: Path) -> str | None:
     return None
 
 
-class SearchEvolutionEnvironment(EvolutionEnvironment):
-    """EvolutionEnvironment that also enforces read-only mounting of ``/archive`` when present."""
+class SearchEvolutionTaskMixin(EvolutionTaskMixin):
+    """Backend-agnostic isolation and output-mode normalization for search mutation turns."""
 
     async def _check_runtime(self, report_dir):
         await super()._check_runtime(report_dir)
-        record = json.loads((report_dir / "container.json").read_text())
-        mounts = {mount["Destination"]: mount for mount in record["mounts"]}
-        if "/archive" in mounts and mounts["/archive"]["RW"]:
+        record = read_runtime_receipt_dir(report_dir, phase=self.phase)
+        if record is None:
+            raise RuntimeError("Missing runtime environment receipt")
+        mounts = {mount["target"]: mount for mount in record["mounts"]}
+        if "/archive" in mounts and mounts["/archive"].get("read_only") is not True:
             raise RuntimeError("Evolution archive must be mounted read-only: /archive")
 
     async def _collect_research(self):
@@ -121,10 +129,10 @@ class SearchEvolutionEnvironment(EvolutionEnvironment):
         if result.return_code != 0:
             return result
         # Agents copying directories from read-only /archive or /evidence with cp -a preserve
-        # 0555 modes; ensure owner-writable bits on regular entries before host-side docker cp
-        # extracts the tar stream as a non-root user.
-        chmod_result = await DockerEnvironment.exec(
-            self, command=_NORMALIZE_OUTPUT_MODES_CMD, timeout_sec=60, user="root"
+        # 0555 modes; ensure owner-writable bits on regular entries before host-side download
+        # extracts the archive as a non-root user.
+        chmod_result = await super(TaskEnvironmentMixin, self).exec(
+            command=_NORMALIZE_OUTPUT_MODES_CMD, timeout_sec=60, user="root"
         )
         if chmod_result.return_code != 0:
             receipt = self.trial_paths.trial_dir / "environment/research/collection.json"
@@ -142,6 +150,10 @@ class SearchEvolutionEnvironment(EvolutionEnvironment):
             )
             return chmod_result
         return result
+
+
+class SearchEvolutionEnvironment(SearchEvolutionTaskMixin, EvolutionEnvironment):
+    """EvolutionEnvironment that also enforces read-only mounting of ``/archive`` when present."""
 
 
 def _fmt_reward(value: float | None) -> str:
@@ -435,6 +447,9 @@ def _mutation_job_config(
     *,
     gateway_mount: dict[str, Any] | None = None,
     archive_dir: Path | None = None,
+    env_import_path: str | None = None,
+    env_backend: str | None = None,
+    env_kwargs: dict[str, Any] | list[tuple[str, Any]] | None = None,
 ) -> dict[str, Any]:
     selected = deepcopy(agent)
     selected["override_timeout_sec"] = seconds
@@ -471,6 +486,13 @@ def _mutation_job_config(
         },
         "verifier": {"disable": True},
     }
+    apply_environment_override(
+        config,
+        env_import_path,
+        env_backend=env_backend,
+        task_mixin="evolution.search.mutator:SearchEvolutionTaskMixin",
+        env_kwargs=env_kwargs,
+    )
     JobConfig.model_validate(config)
     return config
 
@@ -523,9 +545,18 @@ class IsolatedContainerMutator:
         include_archive: bool = False,
         turn_seconds: int = 1800,
         image: str = DEFAULT_IMAGE,
+        env_import_path: str | None = None,
+        env_backend: str | None = None,
+        env_kwargs: dict[str, Any] | list[tuple[str, Any]] | None = None,
         root: Path | None = None,
         harbor_runner: Callable[[list[str], Path, dict[str, str]], None] | None = None,
     ) -> None:
+        if env_import_path is not None and env_backend is not None:
+            raise ValueError("Cannot combine --env-import-path with --env-backend")
+        if env_import_path is not None:
+            validate_environment_import_path(env_import_path)
+        if env_backend is not None:
+            validate_environment_import_path(env_backend, flag="--env-backend")
         self.base_agent = deepcopy(base_agent)
         self.env = dict(env)
         self.evidence_snapshot_fn = evidence_snapshot_fn
@@ -535,6 +566,9 @@ class IsolatedContainerMutator:
         self.include_archive = include_archive
         self.turn_seconds = turn_seconds
         self.image = image
+        self.env_import_path = env_import_path
+        self.env_backend = env_backend
+        self.env_kwargs = merge_environment_kwargs(env_kwargs)
         self.root = Path(root) if root is not None else Path(__file__).resolve().parents[2]
         self.harbor_runner = harbor_runner
         self._cli_prepared = False
@@ -667,6 +701,9 @@ class IsolatedContainerMutator:
                     self.turn_seconds,
                     gateway_mount=gateway_mount,
                     archive_dir=archive_dir,
+                    env_import_path=self.env_import_path,
+                    env_backend=self.env_backend,
+                    env_kwargs=self.env_kwargs,
                 )
                 write_identity(prepare_dir / "job.json", job_config)
                 harbor_bin = Path(sys.executable).with_name("harbor")
