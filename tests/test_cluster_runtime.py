@@ -1206,3 +1206,56 @@ def test_terminus2opt_regrade_harness_routes_to_cluster_runner(tmp_path, monkeyp
     assert called == ["validate_in_cluster", "run_batch"]
     assert report["status"] == "completed"
     assert (out_dir / "reward.json").is_file()
+
+
+def test_terminus2opt_model_gateway_mailbox_clears_stale_requests(tmp_path):
+    """Reusing a trial mailbox_dir clears stale req/*.json instead of replaying prior attempts."""
+    import base64
+    from http.server import BaseHTTPRequestHandler
+    import socketserver
+    import threading
+    import time
+
+    from tasks.terminus2opt_common.model_gateway import ModelGrant, model_gateway_mailbox
+
+    received: list[dict] = []
+
+    class FakeUpstream(BaseHTTPRequestHandler):
+        def log_message(self, *_args):
+            pass
+
+        def do_POST(self):
+            size = int(self.headers.get("Content-Length", "0"))
+            received.append(json.loads(self.rfile.read(size)))
+            resp = b'{"id":"cmpl-stale","choices":[],"usage":{}}'
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(resp)))
+            self.end_headers()
+            self.wfile.write(resp)
+
+    mailbox_dir = tmp_path / "model-mailbox"
+    (mailbox_dir / "req").mkdir(parents=True)
+    (mailbox_dir / "req" / "stale-req.json").write_text(
+        json.dumps(
+            {
+                "id": "stale-req",
+                "path": "/v1/chat/completions",
+                "body_b64": base64.b64encode(b'{"model":"gpt-test","messages":[]}').decode(),
+            }
+        )
+    )
+
+    with socketserver.ThreadingTCPServer(("127.0.0.1", 0), FakeUpstream) as upstream:
+        port = upstream.server_address[1]
+        thread = threading.Thread(target=upstream.serve_forever, daemon=True)
+        thread.start()
+        try:
+            grant = ModelGrant("gpt-test", max_requests=5)
+            with model_gateway_mailbox(mailbox_dir, grant, f"http://127.0.0.1:{port}", "secret"):
+                time.sleep(0.2)
+            assert received == []
+            assert grant.summary()["requests"] == 0
+        finally:
+            upstream.shutdown()
+            thread.join(timeout=5)

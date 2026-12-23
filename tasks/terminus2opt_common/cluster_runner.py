@@ -245,6 +245,18 @@ def make_cluster_trial_runner(
 
         trial_dir = Path(trial_dir).resolve()
         trial_dir.mkdir(parents=True, exist_ok=True)
+        for stale in (
+            "workspace",
+            "workspace-files",
+            "logs",
+            "runtime",
+            "model-mailbox",
+            "rpc",
+            "staged-mounts",
+        ):
+            stale_path = trial_dir / stale
+            if stale_path.exists():
+                shutil.rmtree(stale_path)
         workspace_dir = trial_dir / "workspace"
         logs_dir = trial_dir / "logs"
         runtime_dir = trial_dir / "runtime"

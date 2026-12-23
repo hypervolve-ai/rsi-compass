@@ -8,6 +8,7 @@ import http.client
 import json
 import os
 from pathlib import Path
+import shutil
 import socketserver
 import threading
 import time
@@ -493,6 +494,8 @@ def model_gateway_mailbox(
     upstream_base = _normalize_v1_base(base_url)
     opener = build_direct_opener(upstream_base)
     root = Path(mailbox_dir).resolve()
+    if root.exists():
+        shutil.rmtree(root)
     req_dir = root / "req"
     res_dir = root / "res"
     for directory in (root, req_dir, res_dir):
