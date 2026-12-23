@@ -392,12 +392,20 @@ images:
     gpu_image: registry.example/pg:v1
 """
     )
-    monkeypatch.delenv("RSI_SANDBOX_GATEWAY_URL", raising=False)
-    monkeypatch.delenv("ENV_GATEWAY_URL", raising=False)
-    monkeypatch.delenv("RSI_GPU_PROXY_URL", raising=False)
-    monkeypatch.delenv("GPU_PROXY_URL", raising=False)
-    monkeypatch.delenv("ENV_GATEWAY_KEY", raising=False)
-    monkeypatch.delenv("GPU_PROXY_KEY", raising=False)
+    for var in (
+        "RSI_STORAGE_ROOT",
+        "RSI_STORAGE_CLAIM",
+        "ENV_GATEWAY_URL",
+        "ENV_GATEWAY_KEY",
+        "ENV_GATEWAY_CLUSTER",
+        "ENV_GATEWAY_IMAGE_TAG",
+        "GPU_PROXY_URL",
+        "GPU_PROXY_KEY",
+        "GPU_PROXY_CLUSTER",
+        "GPU_PROXY_PARTITION",
+        "GPU_PROXY_IMAGE",
+    ):
+        monkeypatch.delenv(var, raising=False)
 
     profile = load_cluster_profile(ClusterSandboxOptions(cluster_config=str(cfg)))
     assert profile.storage_claim == "test-pvc"
@@ -1511,12 +1519,25 @@ def test_cluster_defaults_avoid_internal_environment_bindings(monkeypatch):
 
     for var in (
         "RSI_CLUSTER_CONFIG",
-        "RSI_SANDBOX_API_KEY",
+        "RSI_STORAGE_ROOT",
+        "RSI_STORAGE_CLAIM",
+        "ENV_GATEWAY_URL",
         "ENV_GATEWAY_KEY",
+        "ENV_GATEWAY_CLUSTER",
+        "ENV_GATEWAY_IMAGE_TAG",
+        "GPU_PROXY_URL",
+        "GPU_PROXY_KEY",
+        "GPU_PROXY_CLUSTER",
+        "GPU_PROXY_PARTITION",
+        "GPU_PROXY_IMAGE",
+        "RSI_SANDBOX_API_KEY",
+        "RSI_GPU_PROXY_KEY",
         "CRG_GATEWAY_KEY",
     ):
         monkeypatch.delenv(var, raising=False)
     monkeypatch.setenv("CRG_GATEWAY_KEY", "should-be-ignored")
+    monkeypatch.setenv("RSI_SANDBOX_API_KEY", "should-be-ignored")
+    monkeypatch.setenv("RSI_GPU_PROXY_KEY", "should-be-ignored")
 
     cfg = GatewayConfig()
     assert cfg.mount_type == "pvc"
@@ -1526,6 +1547,15 @@ def test_cluster_defaults_avoid_internal_environment_bindings(monkeypatch):
     assert profile.gateway.mount_type == "pvc"
     assert profile.gateway.reserved_mounts == ("/app/results",)
     assert profile.gateway.api_key == ""
+    assert profile.gpu_proxy.api_key == ""
+
+    monkeypatch.setenv("ENV_GATEWAY_KEY", "gw-tok")
+    monkeypatch.setenv("GPU_PROXY_KEY", "gpu-tok")
+    monkeypatch.setenv("RSI_STORAGE_ROOT", "/shared")
+    profile_env = load_cluster_profile()
+    assert profile_env.gateway.api_key == "gw-tok"
+    assert profile_env.gpu_proxy.api_key == "gpu-tok"
+    assert profile_env.storage_root == "/shared"
 
     class _DummyCUA(CUATaskMixin):
         def _resolved_site_backend(self) -> str:

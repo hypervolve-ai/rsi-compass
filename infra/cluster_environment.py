@@ -299,28 +299,22 @@ def load_cluster_profile(options: ClusterSandboxOptions | None = None) -> Cluste
     gpu_raw = raw.get("gpu_proxy") if isinstance(raw.get("gpu_proxy"), dict) else {}
 
     storage_root = (
-        opts.storage_root
-        or os.environ.get("RSI_SANDBOX_STORAGE_ROOT")
-        or raw.get("storage_root")
-        or None
+        opts.storage_root or os.environ.get("RSI_STORAGE_ROOT") or raw.get("storage_root") or None
     )
     storage_claim = (
         opts.storage_claim
-        or os.environ.get("RSI_SANDBOX_STORAGE_CLAIM")
+        or os.environ.get("RSI_STORAGE_CLAIM")
         or raw.get("storage_claim")
         or None
     )
 
     gw_url = (
-        opts.gateway_url
-        or os.environ.get("RSI_SANDBOX_GATEWAY_URL")
-        or os.environ.get("ENV_GATEWAY_URL")
-        or str(gw_raw.get("url") or "")
+        opts.gateway_url or os.environ.get("ENV_GATEWAY_URL") or str(gw_raw.get("url") or "")
     ).strip()
     gw_key = _resolve_api_key(
         explicit_env=gw_raw.get("api_key_env"),
         key_file=gw_raw.get("api_key_file"),
-        fallback_envs=("RSI_SANDBOX_API_KEY", "ENV_GATEWAY_KEY"),
+        fallback_envs=("ENV_GATEWAY_KEY",),
     )
     reserved = gw_raw.get("reserved_mounts")
     reserved_tuple = (
@@ -332,14 +326,14 @@ def load_cluster_profile(options: ClusterSandboxOptions | None = None) -> Cluste
         url=gw_url.rstrip("/"),
         cluster_name=(
             opts.gateway_cluster
-            or os.environ.get("RSI_SANDBOX_CLUSTER")
+            or os.environ.get("ENV_GATEWAY_CLUSTER")
             or gw_raw.get("cluster_name")
             or None
         ),
         api_key=gw_key,
         default_image_tag=(
             opts.gateway_image_tag
-            or os.environ.get("RSI_SANDBOX_IMAGE_TAG")
+            or os.environ.get("ENV_GATEWAY_IMAGE_TAG")
             or gw_raw.get("default_image_tag")
             or None
         ),
@@ -349,34 +343,31 @@ def load_cluster_profile(options: ClusterSandboxOptions | None = None) -> Cluste
     )
 
     gpu_url = (
-        opts.gpu_proxy_url
-        or os.environ.get("RSI_GPU_PROXY_URL")
-        or os.environ.get("GPU_PROXY_URL")
-        or str(gpu_raw.get("url") or "")
+        opts.gpu_proxy_url or os.environ.get("GPU_PROXY_URL") or str(gpu_raw.get("url") or "")
     ).strip()
     gpu_key = _resolve_api_key(
         explicit_env=gpu_raw.get("api_key_env"),
         key_file=gpu_raw.get("api_key_file"),
-        fallback_envs=("RSI_GPU_PROXY_KEY", "GPU_PROXY_KEY"),
+        fallback_envs=("GPU_PROXY_KEY",),
     )
     gpu_proxy = GpuProxyConfig(
         url=gpu_url.rstrip("/"),
         cluster=(
             opts.gpu_proxy_cluster
-            or os.environ.get("RSI_GPU_PROXY_CLUSTER")
+            or os.environ.get("GPU_PROXY_CLUSTER")
             or gpu_raw.get("cluster")
             or None
         ),
         partition=(
             opts.gpu_proxy_partition
-            or os.environ.get("RSI_GPU_PROXY_PARTITION")
+            or os.environ.get("GPU_PROXY_PARTITION")
             or gpu_raw.get("partition")
             or None
         ),
         api_key=gpu_key,
         default_image=(
             opts.gpu_proxy_image
-            or os.environ.get("RSI_GPU_PROXY_IMAGE")
+            or os.environ.get("GPU_PROXY_IMAGE")
             or gpu_raw.get("default_image")
             or None
         ),
