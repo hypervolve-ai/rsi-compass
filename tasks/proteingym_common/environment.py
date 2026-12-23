@@ -165,6 +165,62 @@ class ProteinGymTaskMixin:
         """Give the inference container the verifier's own single GPU."""
         return self.gpu_device or self._observed_gpu
 
+    async def _run_inference(self, env: dict) -> dict:
+        """Run the submission in its own offline container before the trusted grader starts."""
+        if self._inference_dir is None or "/app/output" not in self._artifact_inputs:
+            raise RuntimeError("Inference isolation is not prepared; refusing to score")
+        budget = float(env.get(BUDGET_VARIABLE) or VERIFIER_SECONDS)
+        if hasattr(self, "_get_profile") and hasattr(self, "_resource"):
+            profile = self._get_profile()
+            resource = self._resource
+            image = (
+                resource.image_id
+                if resource is not None
+                else profile.resolve_gpu_image(task_name=self.task_name, base_image=None)
+            )
+            receipt = await inference.run_cluster(
+                run_dir=self._inference_dir,
+                hidden_inputs=self._asset_dirs["hidden"] / inference.INPUT_NAME,
+                image=image,
+                models_dir=self._asset_dirs["models"],
+                submission_dir=self._artifact_inputs["/app/output"],
+                profile=profile,
+                gpus=int(self._effective_gpus or 0),
+                cpus=self.task_env_config.cpus,
+                memory_mb=self.task_env_config.memory_mb,
+                budget_seconds=budget,
+                session=self.session_id,
+            )
+        else:
+            receipt = await inference.run(
+                run_dir=self._inference_dir,
+                hidden_inputs=self._asset_dirs["hidden"] / inference.INPUT_NAME,
+                image=await self._main_image(),
+                models_dir=self._asset_dirs["models"],
+                submission_dir=self._artifact_inputs["/app/output"],
+                gpu_device=self._inference_gpu(),
+                cpus=self.task_env_config.cpus,
+                memory_mb=self.task_env_config.memory_mb,
+                budget_seconds=budget,
+                session=self.session_id,
+            )
+        report = self.trial_paths.trial_dir / "environment" / "test" / "inference-receipt.json"
+        report.parent.mkdir(parents=True, exist_ok=True)
+        report.write_text(json.dumps(receipt, indent=2) + "\n")
+        return receipt
+
+    async def exec(self, command, **kwargs):
+        # Harbor's verifier (native trial and the shared fixed-submission path used by both
+        # regrade modes) runs the test script through exactly this call. Inference happens first,
+        # in a separate container; the test script itself only scores.
+        if (
+            self.phase == "test"
+            and TEST_SCRIPT in command
+            and not command.lstrip().startswith(("chmod", "test "))
+        ):
+            await self._run_inference(kwargs.get("env") or {})
+        return await super().exec(command, **kwargs)
+
 
 class ProteinGymCPUTaskMixin(ProteinGymTaskMixin):
     """Backend-agnostic CPU-only contract-probe mixin for ProteinGym tasks."""
@@ -261,40 +317,6 @@ class ProteinGymEnvironment(ProteinGymTaskMixin, TaskDockerEnvironment):
         if process.returncode or not stdout.strip():
             raise RuntimeError("Cannot resolve the verifier image: " + stderr.decode())
         return stdout.decode().strip()
-
-    async def _run_inference(self, env: dict) -> dict:
-        """Run the submission in its own offline container before the trusted grader starts."""
-        if self._inference_dir is None or "/app/output" not in self._artifact_inputs:
-            raise RuntimeError("Inference isolation is not prepared; refusing to score")
-        budget = float(env.get(BUDGET_VARIABLE) or VERIFIER_SECONDS)
-        receipt = await inference.run(
-            run_dir=self._inference_dir,
-            hidden_inputs=self._asset_dirs["hidden"] / inference.INPUT_NAME,
-            image=await self._main_image(),
-            models_dir=self._asset_dirs["models"],
-            submission_dir=self._artifact_inputs["/app/output"],
-            gpu_device=self._inference_gpu(),
-            cpus=self.task_env_config.cpus,
-            memory_mb=self.task_env_config.memory_mb,
-            budget_seconds=budget,
-            session=self.session_id,
-        )
-        report = self.trial_paths.trial_dir / "environment" / "test" / "inference-receipt.json"
-        report.parent.mkdir(parents=True, exist_ok=True)
-        report.write_text(json.dumps(receipt, indent=2) + "\n")
-        return receipt
-
-    async def exec(self, command, **kwargs):
-        # Harbor's verifier (native trial and the shared fixed-submission path used by both
-        # regrade modes) runs the test script through exactly this call. Inference happens first,
-        # in a separate container; the test script itself only scores.
-        if (
-            self.phase == "test"
-            and TEST_SCRIPT in command
-            and not command.lstrip().startswith(("chmod", "test "))
-        ):
-            await self._run_inference(kwargs.get("env") or {})
-        return await super().exec(command, **kwargs)
 
 
 class ProteinGymCPUEnvironment(ProteinGymCPUTaskMixin, ProteinGymEnvironment):

@@ -56,6 +56,8 @@ class PhaseEvaluator:
         *,
         seed_dev_cache: Path | None = None,
         seed_val_cache: Path | None = None,
+        cluster_profile: Any | None = None,
+        target_worker_venv: Path | None = None,
     ) -> None:
         self.spec = spec
         self.trial = Path(trial)
@@ -68,6 +70,10 @@ class PhaseEvaluator:
         self.endpoints = endpoints
         self.seed_dev_cache = Path(seed_dev_cache) if seed_dev_cache is not None else None
         self.seed_val_cache = Path(seed_val_cache) if seed_val_cache is not None else None
+        self.cluster_profile = cluster_profile
+        self.target_worker_venv = (
+            Path(target_worker_venv) if target_worker_venv is not None else None
+        )
 
         self.manifest_path = spec.root / "manifest.json"
         self.manifest = load_manifest(self.manifest_path)
@@ -105,10 +111,29 @@ class PhaseEvaluator:
     def remaining_rollouts(self) -> int:
         return self.spec.dev_rollout_budget - self.used_rollouts()
 
+    def _trial_runner(self):
+        if self.cluster_profile is None:
+            return None
+        from .cluster_runner import make_cluster_trial_runner
+
+        return make_cluster_trial_runner(self.cluster_profile, worker_venv=self.target_worker_venv)
+
     async def verify_candidate(self, candidate_dir: Path) -> None:
         static_validate_candidate(
             self.spec, candidate_dir, forbidden_case_ids=self.forbidden_case_ids
         )
+        if self.cluster_profile is not None:
+            from .cluster_runner import validate_in_cluster
+
+            await asyncio.to_thread(
+                validate_in_cluster,
+                self.spec,
+                candidate_dir,
+                self.cluster_profile,
+                staging_root=self.dev,
+                worker_venv=self.target_worker_venv,
+            )
+            return
         await asyncio.to_thread(validate_in_container, self.spec, candidate_dir)
 
     def _public_trace(self, path: Path) -> str | None:
@@ -391,6 +416,7 @@ class PhaseEvaluator:
             endpoints=self.endpoints,
             duration_estimates=self.estimates,
             feedback_dir=feedback_dir,
+            trial_runner=self._trial_runner(),
         )
         rows = batch_rows.get("candidate", [])
         summary = self._build_dev_summary(
@@ -481,6 +507,7 @@ class PhaseEvaluator:
                 concurrency=self.val_concurrency,
                 endpoints=self.endpoints,
                 duration_estimates=self.estimates,
+                trial_runner=self._trial_runner(),
             )
             seed_rows = cached_seed_rows
             final_rows = batch_rows.get("final", [])
@@ -506,6 +533,7 @@ class PhaseEvaluator:
                 concurrency=self.val_concurrency,
                 endpoints=self.endpoints,
                 duration_estimates=self.estimates,
+                trial_runner=self._trial_runner(),
             )
             seed_rows = batch_rows.get("seed", [])
             final_rows = seed_rows if identical else batch_rows.get("final", [])

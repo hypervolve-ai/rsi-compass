@@ -5,7 +5,9 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import base64
 from contextlib import contextmanager
+from http.server import BaseHTTPRequestHandler
 import importlib
 import inspect
 import json
@@ -18,9 +20,11 @@ import socket
 import socketserver
 import sys
 import threading
+import time
 from types import SimpleNamespace
 from typing import Any
 from urllib.parse import urlsplit
+from uuid import uuid4
 
 os.environ.setdefault("LITELLM_LOCAL_MODEL_COST_MAP", "True")
 
@@ -79,6 +83,75 @@ def _local_model_url(socket_path: str):
                     pass
 
     with socketserver.ThreadingTCPServer(("127.0.0.1", 0), Bridge) as server:
+        server.daemon_threads = True
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            yield f"http://127.0.0.1:{server.server_address[1]}/v1"
+        finally:
+            server.shutdown()
+            thread.join(timeout=5)
+
+
+@contextmanager
+def _local_model_url_mailbox(mailbox_dir: str):
+    """Bridge a shared-FS model mailbox onto a local loopback HTTP port inside a remote pod."""
+    root = Path(mailbox_dir)
+    req_dir = root / "req"
+    res_dir = root / "res"
+
+    class MailboxHandler(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def log_message(self, *_args: Any) -> None:
+            pass
+
+        def do_POST(self) -> None:
+            size = int(self.headers.get("Content-Length", "0"))
+            raw = self.rfile.read(size) if size > 0 else b""
+            req_id = uuid4().hex[:16]
+            tmp = req_dir / f".{req_id}.tmp"
+            req_file = req_dir / f"{req_id}.json"
+            res_file = res_dir / f"{req_id}.json"
+            tmp.write_text(
+                json.dumps(
+                    {
+                        "id": req_id,
+                        "path": self.path,
+                        "body_b64": base64.b64encode(raw).decode("ascii"),
+                    }
+                )
+                + "\n",
+                encoding="utf-8",
+            )
+            os.replace(tmp, req_file)
+            deadline = time.monotonic() + 600.0
+            while time.monotonic() < deadline:
+                if res_file.is_file():
+                    try:
+                        resp = json.loads(res_file.read_text(encoding="utf-8"))
+                        body = base64.b64decode(resp.get("body_b64") or "")
+                        self.send_response(int(resp.get("status", 502)))
+                        self.send_header(
+                            "Content-Type", str(resp.get("content_type") or "application/json")
+                        )
+                        self.send_header("Content-Length", str(len(body)))
+                        self.send_header("Connection", "close")
+                        self.end_headers()
+                        self.wfile.write(body)
+                        return
+                    except (OSError, ValueError):
+                        pass
+                time.sleep(0.05)
+            err = b'{"error":{"code":"mailbox_timeout","message":"Model proxy timed out"}}'
+            self.send_response(504)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(err)))
+            self.send_header("Connection", "close")
+            self.end_headers()
+            self.wfile.write(err)
+
+    with socketserver.ThreadingTCPServer(("127.0.0.1", 0), MailboxHandler) as server:
         server.daemon_threads = True
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
@@ -258,13 +331,17 @@ async def run_worker(settings: dict[str, Any], request: dict[str, Any]) -> int:
         return 2
 
     socket_path = settings.get("model_socket")
+    mailbox_dir = settings.get("model_mailbox")
     collect_files = list(settings.get("collect_workspace_files") or [])
 
-    with (
-        _local_model_url(socket_path)
-        if socket_path
-        else _noop_ctx(os.environ.get("OPENAI_BASE_URL", "")) as base_url
-    ):
+    if mailbox_dir:
+        model_ctx = _local_model_url_mailbox(mailbox_dir)
+    elif socket_path:
+        model_ctx = _local_model_url(socket_path)
+    else:
+        model_ctx = _noop_ctx(os.environ.get("OPENAI_BASE_URL", ""))
+
+    with model_ctx as base_url:
         _configure_no_proxy(base_url)
         os.environ["OPENAI_BASE_URL"] = base_url
         os.environ["OPENAI_API_BASE"] = base_url
