@@ -211,8 +211,8 @@ class GatewayConfig:
     cluster_name: str | None = None
     api_key: str = ""
     default_image_tag: str | None = None
-    mount_type: str = "cpfs"
-    reserved_mounts: tuple[str, ...] = ("/app/results", "/hypervolve/share/sandbox")
+    mount_type: str = "pvc"
+    reserved_mounts: tuple[str, ...] = ("/app/results",)
     use_proxy: bool = False
 
 
@@ -320,13 +320,13 @@ def load_cluster_profile(options: ClusterSandboxOptions | None = None) -> Cluste
     gw_key = _resolve_api_key(
         explicit_env=gw_raw.get("api_key_env"),
         key_file=gw_raw.get("api_key_file"),
-        fallback_envs=("RSI_SANDBOX_API_KEY", "ENV_GATEWAY_KEY", "CRG_GATEWAY_KEY"),
+        fallback_envs=("RSI_SANDBOX_API_KEY", "ENV_GATEWAY_KEY"),
     )
     reserved = gw_raw.get("reserved_mounts")
     reserved_tuple = (
         tuple(str(item) for item in reserved)
         if isinstance(reserved, (list, tuple))
-        else ("/app/results", "/hypervolve/share/sandbox")
+        else ("/app/results",)
     )
     gateway = GatewayConfig(
         url=gw_url.rstrip("/"),
@@ -343,7 +343,7 @@ def load_cluster_profile(options: ClusterSandboxOptions | None = None) -> Cluste
             or gw_raw.get("default_image_tag")
             or None
         ),
-        mount_type=str(gw_raw.get("mount_type") or "cpfs"),
+        mount_type=str(gw_raw.get("mount_type") or "pvc"),
         reserved_mounts=reserved_tuple,
         use_proxy=bool(gw_raw.get("use_proxy", False)),
     )

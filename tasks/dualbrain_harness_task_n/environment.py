@@ -317,10 +317,11 @@ class CUATaskMixin:
         return (
             "CHROME=/opt/task-tree/assets/infer/envs/ms-playwright/chromium-1117/chrome-linux/chrome; "
             'if [ -x "$CHROME" ] && [ "$(ldd "$CHROME" 2>/dev/null | grep -c "not found")" -gt 0 ]; then '
+            'if [ -n "${APT_MIRROR:-}" ]; then '
             "rm -f /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources 2>/dev/null || true; "
-            'MIRROR="${APT_MIRROR:-http://mirrors.tuna.tsinghua.edu.cn/ubuntu}"; '
             'printf "deb %s noble main universe\\ndeb %s noble-updates main universe\\n'
-            'deb %s noble-security main universe\\n" "$MIRROR" "$MIRROR" "$MIRROR" > /etc/apt/sources.list; '
+            'deb %s noble-security main universe\\n" "$APT_MIRROR" "$APT_MIRROR" "$APT_MIRROR" > /etc/apt/sources.list; '
+            "fi; "
             "apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends "
             "libnss3 libnspr4 libatk1.0-0t64 libatk-bridge2.0-0t64 libcups2t64 libdrm2 libxkbcommon0 "
             "libatspi2.0-0t64 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libgbm1 libpango-1.0-0 "

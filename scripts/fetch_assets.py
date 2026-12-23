@@ -244,8 +244,8 @@ def safe_extract_tar_gz(
             verify_safe_tar_members(tar, dest_dir)
 
     staging = Path(tempfile.mkdtemp(prefix=f".extract-{dest_dir.name}-", dir=dest_dir.parent))
-    # Ensure extracted asset roots are world-traversable (0755) like `/hypervolve/share/tasks/*`
-    # so unprivileged user-namespace sandboxes (`unshare -rn`) can read them on shared storage.
+    # Ensure extracted asset roots are world-traversable (0755) so unprivileged
+    # user-namespace sandboxes (`unshare -rn`) can read them on shared storage.
     os.chmod(staging, 0o755)
     moved: list[tuple[Path, Path, int | None]] = []
     try:

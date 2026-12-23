@@ -180,9 +180,9 @@ def render_gateway_custom_mounts(
     *,
     claim_name: str,
     storage_root: Path | str,
-    mount_type: str = "cpfs",
+    mount_type: str = "pvc",
 ) -> list[dict[str, object]]:
-    """Translate normalized mounts into `env-gateway` `custom_mounts` PVC descriptors."""
+    """Translate normalized mounts into sandbox-gateway `custom_mounts` PVC descriptors."""
     if not claim_name or not claim_name.strip():
         raise ValueError("claim_name must be a non-empty string")
     if not mounts:

@@ -134,20 +134,24 @@ def test_render_gateway_and_volume_specs(tmp_path):
     gw = render_gateway_custom_mounts(mounts, claim_name="pvc-shared", storage_root=storage)
     assert gw == [
         {
-            "type": "cpfs",
+            "type": "pvc",
             "claim_name": "pvc-shared",
             "sub_path": "c",
             "mount_path": "/app/work",
             "read_only": False,
         },
         {
-            "type": "cpfs",
+            "type": "pvc",
             "claim_name": "pvc-shared",
             "sub_path": "a/b",
             "mount_path": "/opt/ro",
             "read_only": True,
         },
     ]
+    gw_custom = render_gateway_custom_mounts(
+        mounts[:1], claim_name="pvc-shared", storage_root=storage, mount_type="nfs"
+    )
+    assert gw_custom[0]["type"] == "nfs"
     vols = render_volume_specs(mounts)
     assert vols == [f"{d2.resolve()}:/app/work:rw", f"{d1.resolve()}:/opt/ro:ro"]
 
@@ -1056,7 +1060,7 @@ def test_terminus2opt_plan_workspace_mounts_handles_reserved_overlap(tmp_path):
     split_mounts, split_prep = _plan_workspace_mounts(
         ws,
         "/app",
-        ("/app/results", "/hypervolve/share/sandbox"),
+        ("/app/results", "/var/run/gateway-reserved"),
         files_staging_dir=tmp_path / "files2",
     )
     targets = {m.target: m for m in split_mounts}
@@ -1075,7 +1079,7 @@ def test_terminus2opt_plan_workspace_mounts_handles_reserved_overlap(tmp_path):
         split_mounts,
         storage_root=str(tmp_path),
         staging_dir=tmp_path / "staged",
-        reserved_targets=("/app/results", "/hypervolve/share/sandbox"),
+        reserved_targets=("/app/results", "/var/run/gateway-reserved"),
     )
     assert {m.target for m in normalized} == {"/app/data", "/meta-workspace-files"}
 
@@ -1498,3 +1502,37 @@ def test_reassemble_chat_completion_sse_tool_calls_and_truncation():
     ]
     with pytest.raises(http.client.IncompleteRead):
         reassemble_chat_completion_sse(truncated)
+
+
+def test_cluster_defaults_avoid_internal_environment_bindings(monkeypatch):
+    """Portable defaults omit site-specific storage types, reserved paths, keys, and mirrors."""
+    from infra.cluster_environment import GatewayConfig, load_cluster_profile
+    from tasks.dualbrain_harness_task_n.environment import CUATaskMixin
+
+    for var in (
+        "RSI_CLUSTER_CONFIG",
+        "RSI_SANDBOX_API_KEY",
+        "ENV_GATEWAY_KEY",
+        "CRG_GATEWAY_KEY",
+    ):
+        monkeypatch.delenv(var, raising=False)
+    monkeypatch.setenv("CRG_GATEWAY_KEY", "should-be-ignored")
+
+    cfg = GatewayConfig()
+    assert cfg.mount_type == "pvc"
+    assert cfg.reserved_mounts == ("/app/results",)
+
+    profile = load_cluster_profile()
+    assert profile.gateway.mount_type == "pvc"
+    assert profile.gateway.reserved_mounts == ("/app/results",)
+    assert profile.gateway.api_key == ""
+
+    class _DummyCUA(CUATaskMixin):
+        def _resolved_site_backend(self) -> str:
+            return "gateway"
+
+    cmds = _DummyCUA._phase_bootstrap_extra_commands(_DummyCUA.__new__(_DummyCUA))
+    joined = "\n".join(cmds)
+    assert "APT_MIRROR" in joined
+    assert "tsinghua" not in joined
+    assert "tuna" not in joined
