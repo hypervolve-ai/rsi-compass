@@ -1128,3 +1128,81 @@ def test_worker_host_readable_dirs_relaxes_0600_files(tmp_path):
         except subprocess.TimeoutExpired:
             proc.kill()
             proc.wait(timeout=5)
+
+
+def test_terminus2opt_regrade_harness_routes_to_cluster_runner(tmp_path, monkeypatch):
+    """regrade_harness with cluster_profile uses cluster validation/runner and skips Docker."""
+    from types import SimpleNamespace
+
+    from infra.cluster_environment import ClusterProfile, GatewayConfig
+    from tasks.terminus2opt_common import cluster_runner, regrading as reg_mod
+    from tasks.terminus2opt_task_b.spec import SPEC
+
+    harness_dir = tmp_path / "cand"
+    harness_dir.mkdir()
+    (harness_dir / "harness.py").write_text("# modified candidate\nclass AgentHarness: pass\n")
+    out_dir = tmp_path / "regrade_out"
+    called: list[str] = []
+
+    monkeypatch.setattr(reg_mod, "verify_prepared_assets", lambda *_a, **_kw: None)
+    monkeypatch.setattr(
+        reg_mod,
+        "resolve_service_endpoints",
+        lambda *_a, **_kw: SimpleNamespace(
+            target_base_url="https://example.invalid/v1",
+            target_api_key="k",
+            judge_base_url="https://example.invalid/v1",
+            judge_api_key="k",
+        ),
+    )
+    monkeypatch.setattr(reg_mod, "static_validate_candidate", lambda *_a, **_kw: None)
+    monkeypatch.setattr(
+        reg_mod,
+        "validate_in_container",
+        lambda *_a, **_kw: pytest.fail("Docker validate must not be called in cluster mode"),
+    )
+    monkeypatch.setattr(
+        cluster_runner,
+        "validate_in_cluster",
+        lambda spec, cand, profile, **kw: called.append("validate_in_cluster"),
+    )
+    fake_runner = object()
+    monkeypatch.setattr(
+        cluster_runner,
+        "make_cluster_trial_runner",
+        lambda profile, **kw: fake_runner,
+    )
+
+    def fake_run_batch(spec, **kwargs):
+        assert kwargs["trial_runner"] is fake_runner
+        called.append("run_batch")
+        cases = kwargs["cases"]
+        repeats = kwargs["repeats"]
+        rows = [
+            {"case_id": c, "repetition": r, "status": "scored", "score": 1.0}
+            for r in range(1, repeats + 1)
+            for c in cases
+        ]
+        return {v: rows for v in kwargs["versions"]}
+
+    monkeypatch.setattr(reg_mod, "run_batch", fake_run_batch)
+    profile = ClusterProfile(
+        storage_root=str(tmp_path),
+        storage_claim="claim",
+        gateway=GatewayConfig(url="https://gw.example.invalid"),
+    )
+    report = reg_mod.regrade_harness(
+        SPEC,
+        harness_dir=harness_dir,
+        output_dir=out_dir,
+        assets_dir=tmp_path,
+        network="10.248.0.0/20",
+        concurrency=2,
+        cases=["hb017"],
+        repeats=1,
+        cluster_profile=profile,
+        target_worker_venv=tmp_path / "venv",
+    )
+    assert called == ["validate_in_cluster", "run_batch"]
+    assert report["status"] == "completed"
+    assert (out_dir / "reward.json").is_file()
