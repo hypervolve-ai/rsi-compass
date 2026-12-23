@@ -1,0 +1,65 @@
+{
+  "agent_user": null,
+  "has_py_overlay": false,
+  "research": {
+    "steps": [
+      {
+        "dst": "/workspace",
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-research/workspace"
+      },
+      {
+        "clean_dst": true,
+        "dst": "/opt/comp_self_engine",
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-research/engine"
+      },
+      {
+        "dst": "/opt/models/Qwen3-0.6B",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-models/Qwen3-0.6B"
+      },
+      {
+        "dst": "/workspace/models",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-models/seeds_val"
+      },
+      {
+        "mode": "a-w",
+        "op": "chmod",
+        "paths": [
+          "/opt/comp_self_engine"
+        ],
+        "recursive": true
+      }
+    ],
+    "wait_socket": null
+  },
+  "schema_version": 1,
+  "service_users": [],
+  "task": "scale_rsi_compositional_self_improvement",
+  "test": {
+    "steps": [
+      {
+        "dst": "/tests",
+        "exclude_children": [
+          "test.sh"
+        ],
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-hidden"
+      },
+      {
+        "dst": "/opt/models/Qwen3-0.6B",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-models/Qwen3-0.6B"
+      },
+      {
+        "dst": "/tests/models",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-models/seeds_val"
+      }
+    ]
+  },
+  "upstream_slug": "compositional-self-improvement",
+  "user_ranges": []
+}

@@ -1,0 +1,88 @@
+{
+  "agent_user": null,
+  "has_py_overlay": false,
+  "research": {
+    "steps": [
+      {
+        "dst": "/workspace",
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-research/workspace"
+      },
+      {
+        "dst": "/opt/benchmarks",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-research/benchmarks"
+      },
+      {
+        "dst": "/opt/models",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-models/models"
+      },
+      {
+        "dst": "/opt/hf-cache",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-models/hf-cache"
+      },
+      {
+        "dst": "/opt/hf-datasets",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-models/hf-datasets"
+      },
+      {
+        "dst": "/workspace/data",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-models/data"
+      },
+      {
+        "op": "mkdir",
+        "path": "/workspace/val_runs"
+      }
+    ],
+    "wait_socket": null
+  },
+  "schema_version": 1,
+  "service_users": [],
+  "task": "scale_rsi_relearning_resistant_unlearning",
+  "test": {
+    "steps": [
+      {
+        "dst": "/tests",
+        "exclude_children": [
+          "test.sh"
+        ],
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-hidden"
+      },
+      {
+        "dst": "/opt/models",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-models/models"
+      },
+      {
+        "dst": "/opt/hf-cache",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-models/hf-cache"
+      },
+      {
+        "dst": "/opt/hf-datasets",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-models/hf-datasets"
+      },
+      {
+        "dst": "/opt/data",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-models/data"
+      },
+      {
+        "mode": "go-rwx",
+        "op": "chmod",
+        "paths": [
+          "/tests"
+        ],
+        "recursive": true
+      }
+    ]
+  },
+  "upstream_slug": "relearning-resistant-unlearning",
+  "user_ranges": []
+}

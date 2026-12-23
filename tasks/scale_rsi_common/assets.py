@@ -21,6 +21,7 @@ import tarfile
 import tempfile
 import urllib.request
 
+from . import assets_extended
 from . import paths as asset_paths
 from .spec import (
     SPECS,
@@ -84,6 +85,20 @@ def _copy_entry(src: Path, dst: Path) -> None:
         shutil.copy2(src, dst)
 
 
+# Upstream commit 988ce13bacd3069206c1bc075d529a0f154ebd51 modified `task.toml` in three tasks
+# without regenerating their sibling `checksums.sha256` files. Pin the exact observed commit
+# digests here so verification still rejects any unexpected alteration to those files.
+_KNOWN_UPSTREAM_STALE_TASK_TOML: dict[str, str] = {
+    "legal-retrieval-augmented-reasoning": (
+        "7361d83b07253fc77f902cf4f59c2ba752286c2c02348342f92aa77d2cdcde52"
+    ),
+    "llm-hpo-harness": "e8c66b441fccdf2a86193125edeacfc38988acb9b500680a13bc3401070f51f4",
+    "prompt-injection-post-training": (
+        "cbe072fbdcbd35d49053fc34d6a68074401489e2a902d19a7945a1e13f572e3b"
+    ),
+}
+
+
 def _verify_upstream_checksums(upstream_task_dir: Path) -> None:
     """Verify upstream `checksums.sha256` against extracted task files."""
     checksums_file = upstream_task_dir / "checksums.sha256"
@@ -106,6 +121,11 @@ def _verify_upstream_checksums(upstream_task_dir: Path) -> None:
             raise FileNotFoundError(f"Missing upstream file listed in checksums.sha256: {rel}")
         actual = _sha256_file(target)
         if actual != expected:
+            if (
+                rel == "task.toml"
+                and _KNOWN_UPSTREAM_STALE_TASK_TOML.get(upstream_task_dir.name) == actual
+            ):
+                continue
             raise ValueError(
                 f"Upstream checksum mismatch for {upstream_task_dir.name}/{rel}: "
                 f"expected {expected}, got {actual}"
@@ -213,6 +233,80 @@ def _download_hf_snapshot(
     return local_dir
 
 
+_HF_ENDPOINT_SITECUSTOMIZE = """\
+import os
+import time
+import urllib.error
+import urllib.request
+
+_HF_ENDPOINT = os.environ.get("HF_ENDPOINT", "").strip().rstrip("/")
+_HF_ORIGIN = "https://huggingface.co"
+
+
+def _rewrite_hf_url(url):
+    if _HF_ENDPOINT and _HF_ENDPOINT != _HF_ORIGIN and isinstance(url, str):
+        if url.startswith(_HF_ORIGIN + "/"):
+            return _HF_ENDPOINT + url[len(_HF_ORIGIN):]
+    return url
+
+
+def _retry_delay(exc, attempt):
+    if isinstance(exc, urllib.error.HTTPError) and exc.code == 429:
+        retry_after = exc.headers.get("Retry-After") if exc.headers else None
+        if retry_after and retry_after.isdigit():
+            return min(int(retry_after), 60)
+        return 10 * (attempt + 1)
+    return 2 * (attempt + 1)
+
+
+if _HF_ENDPOINT and _HF_ENDPOINT != _HF_ORIGIN:
+    _orig_urlopen = urllib.request.urlopen
+    _orig_urlretrieve = urllib.request.urlretrieve
+
+    def _patched_urlopen(url, *args, **kwargs):
+        if isinstance(url, str):
+            url = _rewrite_hf_url(url)
+        elif isinstance(url, urllib.request.Request):
+            url.full_url = _rewrite_hf_url(url.full_url)
+        for attempt in range(5):
+            try:
+                return _orig_urlopen(url, *args, **kwargs)
+            except OSError as exc:
+                if isinstance(exc, urllib.error.HTTPError) and exc.code not in (429, 500, 502, 503, 504):
+                    raise
+                if attempt == 4:
+                    raise
+                time.sleep(_retry_delay(exc, attempt))
+
+    def _patched_urlretrieve(url, *args, **kwargs):
+        target = _rewrite_hf_url(url)
+        for attempt in range(5):
+            try:
+                return _orig_urlretrieve(target, *args, **kwargs)
+            except OSError as exc:
+                if isinstance(exc, urllib.error.HTTPError) and exc.code not in (429, 500, 502, 503, 504):
+                    raise
+                if attempt == 4:
+                    raise
+                time.sleep(_retry_delay(exc, attempt))
+
+    urllib.request.urlopen = _patched_urlopen
+    urllib.request.urlretrieve = _patched_urlretrieve
+
+    try:
+        import requests
+
+        _orig_session_request = requests.Session.request
+
+        def _patched_session_request(self, method, url, *args, **kwargs):
+            return _orig_session_request(self, method, _rewrite_hf_url(url), *args, **kwargs)
+
+        requests.Session.request = _patched_session_request
+    except Exception:
+        pass
+"""
+
+
 def _run_python_script(
     script: Path,
     args: list[str],
@@ -226,6 +320,13 @@ def _run_python_script(
     env.pop("TRANSFORMERS_OFFLINE", None)
     env.pop("UV_FROZEN", None)
     if env_overrides:
+        # Clear inherited HF sub-cache overrides whenever a script targets a custom HF_HOME
+        # so huggingface_hub writes snapshots under that task's cache directory instead of
+        # a host-global HF_HUB_CACHE.
+        if "HF_HOME" in env_overrides:
+            for key in ("HF_HUB_CACHE", "HUGGINGFACE_HUB_CACHE", "HF_DATASETS_CACHE"):
+                if key not in env_overrides:
+                    env.pop(key, None)
         env.update(env_overrides)
     pkgs = list(extra_packages)
     if pkgs and shutil.which("uv"):
@@ -235,7 +336,15 @@ def _run_python_script(
         cmd.extend(["python", str(script), *args])
     else:
         cmd = [sys.executable, str(script), *args]
-    result = subprocess.run(cmd, cwd=cwd, env=env, check=False)
+    hf_endpoint = env.get("HF_ENDPOINT", "").strip().rstrip("/")
+    with tempfile.TemporaryDirectory(prefix="scale-rsi-site-") as site_dir:
+        if hf_endpoint and hf_endpoint != "https://huggingface.co":
+            (Path(site_dir) / "sitecustomize.py").write_text(
+                _HF_ENDPOINT_SITECUSTOMIZE, encoding="utf-8"
+            )
+            existing_pp = env.get("PYTHONPATH", "")
+            env["PYTHONPATH"] = f"{site_dir}{os.pathsep}{existing_pp}" if existing_pp else site_dir
+        result = subprocess.run(cmd, cwd=cwd, env=env, check=False)
     if result.returncode != 0:
         raise RuntimeError(
             f"Asset preparation command failed (exit {result.returncode}): {' '.join(cmd)}"
@@ -429,6 +538,9 @@ def _prepare_task_specific(
             env.pop("HF_HUB_OFFLINE", None)
             env.pop("TRANSFORMERS_OFFLINE", None)
             env.pop("UV_FROZEN", None)
+            env.pop("HF_HUB_CACHE", None)
+            env.pop("HUGGINGFACE_HUB_CACHE", None)
+            env.pop("HF_DATASETS_CACHE", None)
             env["HF_HOME"] = str(hf_home)
             cmd = (
                 [
@@ -678,7 +790,19 @@ def _prepare_task_specific(
         )
 
     else:
-        raise ValueError(f"Unsupported Scale RSI Bench task slug: {slug!r}")
+        handled = assets_extended.prepare_extended_task(
+            spec,
+            upstream_task,
+            dest_root,
+            copy_tree=_copy_tree,
+            copy_entry=_copy_entry,
+            download_hf_snapshot=_download_hf_snapshot,
+            model_snapshot_complete=_model_snapshot_complete,
+            run_python_script=_run_python_script,
+            install_py_overlay=_install_py_overlay,
+        )
+        if not handled:
+            raise ValueError(f"Unsupported Scale RSI Bench task slug: {slug!r}")
 
 
 def _build_inventory(spec: ScaleRsiTaskSpec, dest_root: Path) -> dict:
@@ -788,7 +912,9 @@ def verify_prepared_assets(spec: ScaleRsiTaskSpec, dest_root: Path | None = None
             cfg_path = mroot / rel
             if not cfg_path.is_file():
                 raise ValueError(f"Prepared model config missing: {cfg_path}")
-            if not rel.startswith("hf_home/") and not _model_snapshot_complete(cfg_path.parent):
+            if not any(
+                part in ("hf_home", "hf-cache", "hf_cache", "hf", "hub") for part in Path(rel).parts
+            ) and not _model_snapshot_complete(cfg_path.parent):
                 raise ValueError(f"Prepared model snapshot incomplete: {cfg_path.parent}")
 
     if spec.has_py_overlay:

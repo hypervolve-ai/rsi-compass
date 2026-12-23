@@ -1,0 +1,89 @@
+{
+  "agent_user": null,
+  "has_py_overlay": false,
+  "research": {
+    "steps": [
+      {
+        "dst": "/workspace",
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-research/workspace",
+        "symlink_children": [
+          "data"
+        ]
+      },
+      {
+        "dst": "/opt/swe/envs",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-research/swe_envs"
+      },
+      {
+        "dst": "/opt/gradle-home",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-research/gradle_home"
+      },
+      {
+        "mode": "go-rwx",
+        "op": "chmod",
+        "optional": true,
+        "paths": [
+          "/workspace/validation/cases"
+        ],
+        "recursive": true
+      }
+    ],
+    "wait_socket": null
+  },
+  "schema_version": 1,
+  "service_users": [],
+  "task": "scale_rsi_coding_harness_evolution",
+  "test": {
+    "steps": [
+      {
+        "dst": "/tests",
+        "exclude_children": [
+          "test.sh"
+        ],
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-hidden/tests",
+        "symlink_children": [
+          "data"
+        ]
+      },
+      {
+        "dst": "/opt/swe/envs",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-hidden/swe_envs"
+      },
+      {
+        "dst": "/opt/gradle-home",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-hidden/gradle_home"
+      },
+      {
+        "mode": "go-rwx",
+        "op": "chmod",
+        "paths": [
+          "/tests"
+        ],
+        "recursive": true
+      }
+    ]
+  },
+  "upstream_slug": "coding-harness-evolution",
+  "user_ranges": [
+    {
+      "count": 16,
+      "prefix": "harness",
+      "shell": "/usr/sbin/nologin",
+      "start": 0,
+      "width": 0
+    },
+    {
+      "count": 16,
+      "prefix": "grader",
+      "shell": "/usr/sbin/nologin",
+      "start": 0,
+      "width": 0
+    }
+  ]
+}

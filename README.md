@@ -81,10 +81,12 @@ same-family **Near (`Task N`)** task (near-transfer evaluation):
   [design](docs/design/terminus2opt-harness-tasks.md) and
   [Terminus2OPT README](tasks/terminus2opt_common/README.md).
 
-### Additional Suite: Scale RSI Bench (10 Domains)
+### Additional Suite: Scale RSI Bench (All 48 Tasks Across 10 Domains)
 
-RSI-Compass also integrates **10 representative domain tasks** from MIT-licensed
-[Scale RSI Bench](https://github.com/scaleapi/rsi-benchmark) (one task per upstream domain:
+RSI-Compass integrates all **48 formal tasks** from MIT-licensed
+[Scale RSI Bench](https://github.com/scaleapi/rsi-benchmark) spanning all 10 upstream domains
+(Alignment, Applied, Architecture, Data, Evals, Harness Optimization, Infra & Systems, Multimodal,
+Post-training, and Pre-training; e.g.,
 [Alignment](tasks/scale_rsi_agent_safety_monitor/README.md),
 [Applied](tasks/scale_rsi_low_autocorrelation_sequence_search/README.md),
 [Architecture](tasks/scale_rsi_fixed_state_recall_mixer/README.md),
@@ -95,7 +97,7 @@ RSI-Compass also integrates **10 representative domain tasks** from MIT-licensed
 [Multimodal](tasks/scale_rsi_long_video_token_compression/README.md),
 [Post-training](tasks/scale_rsi_internalizing_agent_skills/README.md), and
 [Pre-training](tasks/scale_rsi_moe_router_design/README.md)). Each task preserves upstream
-`task.toml` budgets, verbatim `instruction.md`, and offline held-out test verification, with
+`task.toml` budgets, verbatim `instruction.md`, and separate held-out test verification, with
 phase-separated asset staging via `tasks/<task>/prepare_assets.py` and native support for both
 Docker Compose and `ClusterSandboxEnvironment`; see
 [Scale RSI Bench design](docs/design/scale-rsi-bench-integration.md) and

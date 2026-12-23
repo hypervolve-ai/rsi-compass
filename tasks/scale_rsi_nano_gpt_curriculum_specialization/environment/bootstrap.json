@@ -1,0 +1,55 @@
+{
+  "agent_user": null,
+  "has_py_overlay": false,
+  "research": {
+    "steps": [
+      {
+        "dst": "/workspace",
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-research",
+        "symlink_children": [
+          "data"
+        ]
+      },
+      {
+        "dst": "/opt/hf",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-models/hf_home"
+      }
+    ],
+    "wait_socket": null
+  },
+  "schema_version": 1,
+  "service_users": [],
+  "task": "scale_rsi_nano_gpt_curriculum_specialization",
+  "test": {
+    "steps": [
+      {
+        "dst": "/tests",
+        "exclude_children": [
+          "test.sh"
+        ],
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-hidden",
+        "symlink_children": [
+          "data"
+        ]
+      },
+      {
+        "dst": "/opt/hf",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-models/hf_home"
+      },
+      {
+        "mode": "a+rX,go-w",
+        "op": "chmod",
+        "paths": [
+          "/tests"
+        ],
+        "recursive": true
+      }
+    ]
+  },
+  "upstream_slug": "nano-gpt-curriculum-specialization",
+  "user_ranges": []
+}

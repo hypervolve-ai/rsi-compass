@@ -1,0 +1,25 @@
+services:
+  main:
+    command:
+    - sleep
+    - infinity
+    shm_size: 32gb
+    volumes:
+    - type: bind
+      source: ${HB_TASK_SOURCE_RESEARCH:?Use the task launcher}
+      target: /opt/scale-rsi-research
+      read_only: true
+      bind:
+        create_host_path: false
+    - type: bind
+      source: ${HB_TASK_SUBMISSION_DIR:?Use the task launcher}
+      target: /workspace/submission
+      read_only: false
+      bind:
+        create_host_path: false
+    - type: bind
+      source: ${HB_TASK_SOURCE_MODELS:?Use the task launcher}
+      target: /opt/scale-rsi-models
+      read_only: true
+      bind:
+        create_host_path: false

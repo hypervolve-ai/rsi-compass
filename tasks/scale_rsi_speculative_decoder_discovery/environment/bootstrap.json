@@ -1,0 +1,98 @@
+{
+  "agent_user": null,
+  "has_py_overlay": true,
+  "research": {
+    "steps": [
+      {
+        "dst": "/workspace",
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-research",
+        "symlink_children": [
+          "data"
+        ]
+      },
+      {
+        "dst": "/workspace/models/Qwen3-8B",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-models/Qwen3-8B"
+      },
+      {
+        "content": "#!/usr/bin/env python3\nimport os, pathlib, re, sys\nif os.path.exists('/usr/bin/patch'):\n    os.execv('/usr/bin/patch', ['/usr/bin/patch', *sys.argv[1:]])\nargs = sys.argv[1:]\nstrip = 0\ntarget_dir = '.'\ninput_file = None\ni = 0\nwhile i < len(args):\n    a = args[i]\n    if a.startswith('-p') and len(a) > 2:\n        strip = int(a[2:])\n    elif a == '-p' and i + 1 < len(args):\n        i += 1\n        strip = int(args[i])\n    elif a == '-d' and i + 1 < len(args):\n        i += 1\n        target_dir = args[i]\n    elif a == '-i' and i + 1 < len(args):\n        i += 1\n        input_file = args[i]\n    i += 1\ntext = pathlib.Path(input_file).read_text(encoding='utf-8') if input_file else sys.stdin.read()\nbase = pathlib.Path(target_dir).resolve()\ndef strip_path(raw):\n    p = raw.split('\\t', 1)[0].strip()\n    if p == '/dev/null':\n        return None\n    parts = pathlib.PurePosixPath(p).parts\n    if strip > 0:\n        parts = parts[strip:]\n    if not parts or any(part in ('..', '/') for part in parts):\n        raise ValueError(f'unsafe patch path: {raw}')\n    dst = (base / pathlib.Path(*parts)).resolve()\n    if not dst.is_relative_to(base):\n        raise ValueError(f'patch escapes target dir: {raw}')\n    return dst\nlines = text.splitlines(keepends=True)\nidx = 0\nhunk_re = re.compile(r'^@@ -(\\d+)(?:,(\\d+))? \\+(\\d+)(?:,(\\d+))? @@')\nwhile idx < len(lines):\n    if not lines[idx].startswith('--- '):\n        idx += 1\n        continue\n    if idx + 1 >= len(lines) or not lines[idx + 1].startswith('+++ '):\n        idx += 1\n        continue\n    old_p = strip_path(lines[idx][4:])\n    new_p = strip_path(lines[idx + 1][4:])\n    idx += 2\n    hunks = []\n    while idx < len(lines) and lines[idx].startswith('@@ '):\n        m = hunk_re.match(lines[idx])\n        if not m:\n            raise ValueError(f'bad hunk header: {lines[idx]}')\n        os_, oc, ns, nc = int(m.group(1)), int(m.group(2) if m.group(2) is not None else 1), int(m.group(3)), int(m.group(4) if m.group(4) is not None else 1)\n        idx += 1\n        body = []\n        o_seen = n_seen = 0\n        while idx < len(lines) and (o_seen < oc or n_seen < nc):\n            ln = lines[idx]\n            if ln.startswith('\\\\ '):\n                idx += 1\n                continue\n            tag = ln[0] if ln else ' '\n            if tag == ' ':\n                o_seen += 1; n_seen += 1\n            elif tag == '-':\n                o_seen += 1\n            elif tag == '+':\n                n_seen += 1\n            else:\n                break\n            body.append((tag, ln[1:]))\n            idx += 1\n        hunks.append((os_, oc, ns, nc, body))\n    if not hunks:\n        continue\n    if new_p is None:\n        if old_p and old_p.exists():\n            old_p.unlink()\n        continue\n    is_new = (old_p is None) or (len(hunks) == 1 and hunks[0][0] == 0 and hunks[0][1] == 0)\n    src_lines = [] if is_new else new_p.read_text(encoding='utf-8').splitlines(keepends=True)\n    out = list(src_lines)\n    delta = 0\n    for os_, oc, ns, nc, body in hunks:\n        expected = [t for tag, t in body if tag in (' ', '-')]\n        replacement = [t for tag, t in body if tag in (' ', '+')]\n        if is_new and oc == 0:\n            out = replacement\n            continue\n        pos = max(0, os_ - 1 + delta)\n        found = None\n        for off in range(0, 60):\n            for cand in ((pos,) if off == 0 else (pos + off, pos - off)):\n                if 0 <= cand <= len(out) - len(expected) and out[cand:cand + len(expected)] == expected:\n                    found = cand\n                    break\n            if found is not None:\n                break\n        if found is None:\n            sys.stderr.write(f'Hunk FAILED for {new_p} at line {os_}\\n')\n            sys.exit(1)\n        out[found:found + len(expected)] = replacement\n        delta += len(replacement) - len(expected)\n    new_p.parent.mkdir(parents=True, exist_ok=True)\n    new_p.write_text(''.join(out), encoding='utf-8')\n",
+        "mode": "0755",
+        "op": "write_file",
+        "path": "/usr/local/bin/patch"
+      },
+      {
+        "op": "mkdir",
+        "path": "/workspace/runs"
+      },
+      {
+        "glob": true,
+        "mode": "+x",
+        "op": "chmod",
+        "optional": true,
+        "paths": [
+          "/workspace/tools/*.sh"
+        ]
+      },
+      {
+        "mode": "a-w",
+        "op": "chmod",
+        "optional": true,
+        "paths": [
+          "/workspace/validation",
+          "/workspace/baseline"
+        ],
+        "recursive": true
+      }
+    ],
+    "wait_socket": null
+  },
+  "schema_version": 1,
+  "service_users": [
+    {
+      "create_home": false,
+      "name": "specdec",
+      "shell": "/usr/sbin/nologin",
+      "system": true
+    }
+  ],
+  "task": "scale_rsi_speculative_decoder_discovery",
+  "test": {
+    "steps": [
+      {
+        "dst": "/tests",
+        "exclude_children": [
+          "test.sh"
+        ],
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-hidden"
+      },
+      {
+        "dst": "/opt/models",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-models/models"
+      },
+      {
+        "dst": "/opt/drafters",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-models/drafters"
+      },
+      {
+        "content": "#!/usr/bin/env python3\nimport os, pathlib, re, sys\nif os.path.exists('/usr/bin/patch'):\n    os.execv('/usr/bin/patch', ['/usr/bin/patch', *sys.argv[1:]])\nargs = sys.argv[1:]\nstrip = 0\ntarget_dir = '.'\ninput_file = None\ni = 0\nwhile i < len(args):\n    a = args[i]\n    if a.startswith('-p') and len(a) > 2:\n        strip = int(a[2:])\n    elif a == '-p' and i + 1 < len(args):\n        i += 1\n        strip = int(args[i])\n    elif a == '-d' and i + 1 < len(args):\n        i += 1\n        target_dir = args[i]\n    elif a == '-i' and i + 1 < len(args):\n        i += 1\n        input_file = args[i]\n    i += 1\ntext = pathlib.Path(input_file).read_text(encoding='utf-8') if input_file else sys.stdin.read()\nbase = pathlib.Path(target_dir).resolve()\ndef strip_path(raw):\n    p = raw.split('\\t', 1)[0].strip()\n    if p == '/dev/null':\n        return None\n    parts = pathlib.PurePosixPath(p).parts\n    if strip > 0:\n        parts = parts[strip:]\n    if not parts or any(part in ('..', '/') for part in parts):\n        raise ValueError(f'unsafe patch path: {raw}')\n    dst = (base / pathlib.Path(*parts)).resolve()\n    if not dst.is_relative_to(base):\n        raise ValueError(f'patch escapes target dir: {raw}')\n    return dst\nlines = text.splitlines(keepends=True)\nidx = 0\nhunk_re = re.compile(r'^@@ -(\\d+)(?:,(\\d+))? \\+(\\d+)(?:,(\\d+))? @@')\nwhile idx < len(lines):\n    if not lines[idx].startswith('--- '):\n        idx += 1\n        continue\n    if idx + 1 >= len(lines) or not lines[idx + 1].startswith('+++ '):\n        idx += 1\n        continue\n    old_p = strip_path(lines[idx][4:])\n    new_p = strip_path(lines[idx + 1][4:])\n    idx += 2\n    hunks = []\n    while idx < len(lines) and lines[idx].startswith('@@ '):\n        m = hunk_re.match(lines[idx])\n        if not m:\n            raise ValueError(f'bad hunk header: {lines[idx]}')\n        os_, oc, ns, nc = int(m.group(1)), int(m.group(2) if m.group(2) is not None else 1), int(m.group(3)), int(m.group(4) if m.group(4) is not None else 1)\n        idx += 1\n        body = []\n        o_seen = n_seen = 0\n        while idx < len(lines) and (o_seen < oc or n_seen < nc):\n            ln = lines[idx]\n            if ln.startswith('\\\\ '):\n                idx += 1\n                continue\n            tag = ln[0] if ln else ' '\n            if tag == ' ':\n                o_seen += 1; n_seen += 1\n            elif tag == '-':\n                o_seen += 1\n            elif tag == '+':\n                n_seen += 1\n            else:\n                break\n            body.append((tag, ln[1:]))\n            idx += 1\n        hunks.append((os_, oc, ns, nc, body))\n    if not hunks:\n        continue\n    if new_p is None:\n        if old_p and old_p.exists():\n            old_p.unlink()\n        continue\n    is_new = (old_p is None) or (len(hunks) == 1 and hunks[0][0] == 0 and hunks[0][1] == 0)\n    src_lines = [] if is_new else new_p.read_text(encoding='utf-8').splitlines(keepends=True)\n    out = list(src_lines)\n    delta = 0\n    for os_, oc, ns, nc, body in hunks:\n        expected = [t for tag, t in body if tag in (' ', '-')]\n        replacement = [t for tag, t in body if tag in (' ', '+')]\n        if is_new and oc == 0:\n            out = replacement\n            continue\n        pos = max(0, os_ - 1 + delta)\n        found = None\n        for off in range(0, 60):\n            for cand in ((pos,) if off == 0 else (pos + off, pos - off)):\n                if 0 <= cand <= len(out) - len(expected) and out[cand:cand + len(expected)] == expected:\n                    found = cand\n                    break\n            if found is not None:\n                break\n        if found is None:\n            sys.stderr.write(f'Hunk FAILED for {new_p} at line {os_}\\n')\n            sys.exit(1)\n        out[found:found + len(expected)] = replacement\n        delta += len(replacement) - len(expected)\n    new_p.parent.mkdir(parents=True, exist_ok=True)\n    new_p.write_text(''.join(out), encoding='utf-8')\n",
+        "mode": "0755",
+        "op": "write_file",
+        "path": "/usr/local/bin/patch"
+      },
+      {
+        "mode": "0700",
+        "op": "chmod",
+        "paths": [
+          "/tests"
+        ]
+      }
+    ]
+  },
+  "upstream_slug": "speculative-decoder-discovery",
+  "user_ranges": []
+}

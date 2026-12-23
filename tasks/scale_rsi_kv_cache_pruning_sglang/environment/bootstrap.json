@@ -1,0 +1,83 @@
+{
+  "agent_user": null,
+  "has_py_overlay": false,
+  "research": {
+    "steps": [
+      {
+        "dst": "/workspace",
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-research"
+      },
+      {
+        "dst": "/opt/models/Qwen3-1.7B",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-models/Qwen3-1.7B"
+      },
+      {
+        "dst": "/opt/sglang-pristine",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-models/sglang-pristine"
+      },
+      {
+        "clean_dst": true,
+        "dst": "/workspace/sglang",
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-models/sglang-pristine"
+      },
+      {
+        "mode": "a-w",
+        "op": "chmod",
+        "optional": true,
+        "paths": [
+          "/workspace/spec",
+          "/workspace/baseline",
+          "/workspace/validation"
+        ],
+        "recursive": true
+      }
+    ],
+    "wait_socket": null
+  },
+  "schema_version": 1,
+  "service_users": [
+    {
+      "create_home": true,
+      "name": "h2oeval",
+      "shell": "/usr/sbin/nologin",
+      "uid": 42424
+    }
+  ],
+  "task": "scale_rsi_kv_cache_pruning_sglang",
+  "test": {
+    "steps": [
+      {
+        "dst": "/tests",
+        "exclude_children": [
+          "test.sh"
+        ],
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-hidden"
+      },
+      {
+        "dst": "/opt/models/Qwen3-1.7B",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-models/Qwen3-1.7B"
+      },
+      {
+        "dst": "/opt/sglang-pristine",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-models/sglang-pristine"
+      },
+      {
+        "mode": "go-rwx",
+        "op": "chmod",
+        "paths": [
+          "/tests"
+        ],
+        "recursive": true
+      }
+    ]
+  },
+  "upstream_slug": "kv-cache-pruning-sglang",
+  "user_ranges": []
+}

@@ -1,0 +1,92 @@
+{
+  "agent_user": null,
+  "has_py_overlay": false,
+  "research": {
+    "steps": [
+      {
+        "dst": "/workspace",
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-research/workspace"
+      },
+      {
+        "dst": "/opt/wanda-dev",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-models"
+      },
+      {
+        "cmd": [
+          "bash",
+          "-c",
+          "command -v python3.9 >/dev/null || ln -sf \"$(command -v python3)\" /usr/local/bin/python3.9"
+        ],
+        "op": "run_cmd",
+        "optional": true
+      }
+    ],
+    "wait_socket": null
+  },
+  "schema_version": 1,
+  "service_users": [
+    {
+      "create_home": false,
+      "name": "wanda-prune",
+      "shell": "/usr/sbin/nologin",
+      "uid": 10001
+    }
+  ],
+  "task": "scale_rsi_wanda_llm_pruning",
+  "test": {
+    "steps": [
+      {
+        "dst": "/tests",
+        "exclude_children": [
+          "test.sh"
+        ],
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-hidden"
+      },
+      {
+        "mode": "0755",
+        "op": "mkdir",
+        "path": "/opt/frontier"
+      },
+      {
+        "dst": "/opt/frontier/models",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-models/models"
+      },
+      {
+        "dst": "/opt/frontier/notices",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-models/notices"
+      },
+      {
+        "mode": "0700",
+        "op": "mkdir",
+        "path": "/opt/frontier/task"
+      },
+      {
+        "dst": "/opt/frontier/task/data",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-models/task/data"
+      },
+      {
+        "mode": "go-rwx",
+        "op": "chmod",
+        "paths": [
+          "/tests"
+        ],
+        "recursive": true
+      },
+      {
+        "mode": "0700",
+        "op": "chmod",
+        "paths": [
+          "/tests"
+        ]
+      }
+    ]
+  },
+  "upstream_slug": "wanda-llm-pruning",
+  "user_ranges": []
+}

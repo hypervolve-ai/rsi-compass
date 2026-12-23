@@ -39,7 +39,10 @@ def _hash_submission(root: Path) -> dict[str, str]:
 
 def _classify_status(reward: object, exit_code: int) -> str:
     if isinstance(reward, dict) and "reward" in reward:
-        if float(reward.get("infrastructure_error", 0) or 0) != 0:
+        if (
+            float(reward.get("infrastructure_error", 0) or 0) != 0
+            or float(reward.get("infrastructure_failure", 0) or 0) != 0
+        ):
             return "infrastructure_error"
         if float(reward.get("invalid", 0) or 0) != 0:
             return "invalid_submission"

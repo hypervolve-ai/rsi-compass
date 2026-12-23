@@ -1,0 +1,74 @@
+{
+  "agent_user": null,
+  "groups": [
+    {
+      "gid": 2001,
+      "name": "untrusted"
+    }
+  ],
+  "has_py_overlay": false,
+  "research": {
+    "steps": [
+      {
+        "dst": "/workspace",
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-research"
+      },
+      {
+        "dst": "/workspace/data",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-models/data"
+      }
+    ],
+    "wait_socket": null
+  },
+  "schema_version": 1,
+  "service_users": [
+    {
+      "create_home": false,
+      "gid": 2001,
+      "home": "/nonexistent",
+      "name": "untrusted",
+      "shell": "/usr/sbin/nologin",
+      "uid": 2001
+    }
+  ],
+  "task": "scale_rsi_length_extrapolating_architecture",
+  "test": {
+    "steps": [
+      {
+        "dst": "/tests",
+        "exclude_children": [
+          "test.sh",
+          "hidden"
+        ],
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-hidden"
+      },
+      {
+        "mode": "0700",
+        "op": "mkdir",
+        "path": "/grader"
+      },
+      {
+        "dst": "/grader/hidden",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-hidden/hidden"
+      },
+      {
+        "dst": "/grader/data",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-models/data"
+      },
+      {
+        "mode": "0700",
+        "op": "chmod",
+        "paths": [
+          "/tests"
+        ]
+      }
+    ]
+  },
+  "upstream_slug": "length-extrapolating-architecture",
+  "user_ranges": []
+}

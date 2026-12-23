@@ -71,10 +71,12 @@ def build_config(
     }
 
     kwargs: dict = {}
+    max_gpus = max(spec.gpus_research, spec.gpus_verifier)
     if gpu_devices is not None:
-        if spec.gpus_research <= 0:
+        if max_gpus <= 0:
             raise ValueError(f"{spec.task_dir_name} is CPU-only and does not accept --gpu-devices")
-        device = normalize_gpu_devices(gpu_devices, {spec.gpus_research})
+        allowed_counts = {count for count in (spec.gpus_research, spec.gpus_verifier) if count > 0}
+        device = normalize_gpu_devices(gpu_devices, allowed_counts)
         if device:
             kwargs["gpu_devices"] = device
     if assets is not None:
@@ -122,10 +124,14 @@ def main(
         type=Path,
         help="Prepared Scale RSI Bench task asset directory override",
     )
-    if spec.gpus_research > 0:
+    max_gpus = max(spec.gpus_research, spec.gpus_verifier)
+    if max_gpus > 0:
         parser.add_argument(
             "--gpu-devices",
-            help=f"Comma-separated GPU ID(s)/UUID(s) ({spec.gpus_research} GPU required)",
+            help=(
+                "Comma-separated GPU ID(s)/UUID(s) "
+                f"({spec.gpus_research} research / {spec.gpus_verifier} verifier GPU(s))"
+            ),
         )
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args(argv)

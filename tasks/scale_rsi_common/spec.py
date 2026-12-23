@@ -1,9 +1,11 @@
-"""Frozen task specifications for the ten domain-representative Scale RSI Bench tasks."""
+"""Frozen task specifications for all 48 formal Scale RSI Bench tasks."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 from pathlib import Path
+
+from .specs_catalog import build_extended_specs
 
 UPSTREAM_REPO = "https://github.com/scaleapi/rsi-benchmark"
 UPSTREAM_COMMIT = "988ce13bacd3069206c1bc075d529a0f154ebd51"
@@ -48,6 +50,9 @@ class ScaleRsiTaskSpec:
     pylib_packages: tuple[str, ...] = ()
     research_extra_env: dict[str, str] = field(default_factory=dict)
     verifier_extra_env: dict[str, str] = field(default_factory=dict)
+    passthrough_env_vars: tuple[str, ...] = ()
+    frozen_service_env_vars: tuple[str, ...] = ()
+    runtime_requirement: str | None = None
 
     @property
     def root(self) -> Path:
@@ -424,6 +429,9 @@ SPECS: dict[str, ScaleRsiTaskSpec] = {
         py_overlay_packages=("decord==0.6.0", "qwen-vl-utils==0.0.8", "av"),
     ),
 }
+
+
+SPECS.update(build_extended_specs(ScaleRsiTaskSpec))
 
 
 def spec_for(task_dir_name: str) -> ScaleRsiTaskSpec:

@@ -1,0 +1,124 @@
+{
+  "agent_user": null,
+  "has_py_overlay": true,
+  "research": {
+    "steps": [
+      {
+        "dst": "/workspace",
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-research"
+      },
+      {
+        "dst": "/opt/weights",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-models/weights"
+      },
+      {
+        "dst": "/opt/metric-assets",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-models/metric-assets"
+      },
+      {
+        "mode": "+x",
+        "op": "chmod",
+        "optional": true,
+        "paths": [
+          "/workspace/check_budget.sh",
+          "/workspace/quota_dashboard.py"
+        ]
+      }
+    ],
+    "wait_socket": null
+  },
+  "schema_version": 1,
+  "service_users": [],
+  "task": "scale_rsi_sana_video2_hot_inference",
+  "test": {
+    "steps": [
+      {
+        "dst": "/tests",
+        "exclude_children": [
+          "test.sh"
+        ],
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-hidden/tests"
+      },
+      {
+        "clean_dst": true,
+        "dst": "/opt/private-baseline",
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-hidden/private_baseline"
+      },
+      {
+        "clean_dst": true,
+        "dst": "/opt/private-eval",
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-hidden/private_eval"
+      },
+      {
+        "dst": "/opt/weights",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-models/weights"
+      },
+      {
+        "dst": "/opt/metric-assets",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-models/metric-assets"
+      },
+      {
+        "mode": "go-rwx",
+        "op": "chmod",
+        "paths": [
+          "/opt/private-baseline"
+        ],
+        "recursive": true
+      },
+      {
+        "mode": "0700",
+        "op": "chmod",
+        "paths": [
+          "/opt/private-eval"
+        ]
+      },
+      {
+        "mode": "0600",
+        "op": "chmod",
+        "optional": true,
+        "paths": [
+          "/opt/private-eval/heldout-cases.json"
+        ]
+      },
+      {
+        "mode": "0711",
+        "op": "chmod",
+        "paths": [
+          "/tests"
+        ]
+      },
+      {
+        "mode": "0755",
+        "op": "chmod",
+        "optional": true,
+        "paths": [
+          "/tests/candidate_worker.py",
+          "/tests/candidate_runtime.py"
+        ]
+      },
+      {
+        "mode": "0700",
+        "op": "chmod",
+        "optional": true,
+        "paths": [
+          "/tests/secure_measure.py",
+          "/tests/verify.py",
+          "/tests/measure.py",
+          "/tests/score.py",
+          "/tests/safe_io.py",
+          "/tests/all-cases.json"
+        ]
+      }
+    ]
+  },
+  "upstream_slug": "sana-video2-hot-inference",
+  "user_ranges": []
+}

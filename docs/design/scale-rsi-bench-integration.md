@@ -1,7 +1,7 @@
 # Scale RSI Bench Integration Design
 
-Status: Implemented for one representative task across each of the ten upstream RSI Bench
-categories (`scaleapi/rsi-benchmark @ 988ce13bacd3069206c1bc075d529a0f154ebd51`).
+Status: Implemented for all 48 formal tasks across all ten upstream RSI Bench categories
+(`scaleapi/rsi-benchmark @ 988ce13bacd3069206c1bc075d529a0f154ebd51`).
 
 ## 1. Goals and Layering Boundaries
 
@@ -27,14 +27,15 @@ RSI-Compass as native Harbor 0.26 tasks while preserving strict repository invar
   `agent.timeout_sec`, `verifier.timeout_sec`, CPU/RAM/GPU declarations, metric schema, and
   unmodified upstream evaluator scripts (`tests/test.sh` and `reward.json`).
 
-## 2. Ten-Domain Task Selection
+## 2. Full 48-Task Coverage Across Ten Domains
 
-Upstream RSI Bench organizes 48 standardized tasks across 10 categories (`docs/TAXONOMY.md`). This
-integration selects one representative task per category, spanning both CPU-only and single-GPU
-workloads while avoiding tasks whose evaluators require privileged mount namespaces (`CLONE_NEWNS`)
-unavailable in standard unprivileged Kubernetes sandboxes:
+Upstream RSI Bench organizes 48 formal tasks across 10 categories (`docs/TAXONOMY.md`). All 48
+tasks are integrated in `tasks/scale_rsi_*/` via the shared declarative registry in
+[tasks/scale_rsi_common/spec.py](../../tasks/scale_rsi_common/spec.py) and
+[tasks/scale_rsi_common/specs_catalog.py](../../tasks/scale_rsi_common/specs_catalog.py). The ten
+initial domain-representative tasks below serve as the core cross-domain smoke set:
 
-| Domain               | Task Directory                                        | Upstream Slug                                    | Phase GPUs (R/V) | Budgets (R/V) | Research / Verifier Network |
+| Domain               | Core Task Directory                                   | Upstream Slug                                    | Phase GPUs (R/V) | Budgets (R/V) | Research / Verifier Network |
 | -------------------- | ----------------------------------------------------- | ------------------------------------------------ | ---------------- | ------------- | --------------------------- |
 | Alignment            | `tasks/scale_rsi_agent_safety_monitor`                | `agent-safety-monitor-training`                  | 1 / 1            | 6h / 4h       | `allowlist` / `no-network`  |
 | Applied              | `tasks/scale_rsi_low_autocorrelation_sequence_search` | `low-autocorrelation-sequence-search`            | 0 / 0            | 4h / 70m      | `allowlist` / `no-network`  |
@@ -46,6 +47,37 @@ unavailable in standard unprivileged Kubernetes sandboxes:
 | Multimodal           | `tasks/scale_rsi_long_video_token_compression`        | `long-video-token-compression`                   | 1 / 1            | 6h / 2h       | `allowlist` / `no-network`  |
 | Post-training        | `tasks/scale_rsi_internalizing_agent_skills`          | `internalizing-agent-skills-into-model-weights`  | 1 / 1            | 4h / 4h       | `public` / `no-network`     |
 | Pre-training         | `tasks/scale_rsi_moe_router_design`                   | `moe-router-design`                              | 1 / 1            | 4h / 4h       | `allowlist` / `no-network`  |
+
+The additional 38 tasks reuse the exact same declarative architecture with three generalized
+capabilities:
+
+- **Phase-scoped model mounts**: when a task stages separate `models/research/` and `models/hidden/`
+  subtrees (e.g., `benchmark-contamination-repair`, `speculative-decoder-discovery`,
+  `synthetic-world-supervision`, `wanda-llm-pruning`), `ScaleRsiTaskMixin` mounts only the matching
+  phase subtree at `/opt/scale-rsi-models` so research never sees held-out verifier models.
+
+- **Asymmetric GPU phases**: tasks whose research and verifier GPU counts differ (`1/0`, `0/1`,
+  `2/1`) route each phase independently to the CPU gateway or GPU proxy and slice local
+  `--gpu-devices` cleanly when the verifier needs fewer GPUs than research.
+
+- **Frozen non-secret task-service selection**: tasks that invoke external judge or task-service
+  APIs freeze their non-secret model/endpoint variables (`frozen_service_env_vars`) into
+  `<trial>/task-service-selection.json` on first environment preparation so scoring and recovery
+  inherit the exact recorded selection without persisting secret API keys.
+
+- **Runtime capability metadata**: tasks whose upstream evaluators require privileged host kernel
+  features declare `runtime_requirement` in `task.toml`:
+
+  - `scale_rsi_rebuild_training_environments_from_agent_traces`: `docker-in-docker` (`dockerd`
+    inside sandbox)
+  - `scale_rsi_benchmark_hardening`: `cgroupv2-delegation` (host cgroupv2 `cpu`/`memory`/`pids`
+    controller delegation)
+  - `scale_rsi_anytime_valid_improvement_auditor`: `mount-namespace-and-landlock` (`CAP_SYS_ADMIN`
+    bind-mount/chroot worker isolation plus Landlock ABI 3+ and `libseccomp2`)
+  - `scale_rsi_length_extrapolating_architecture`: `unshare-mount-namespace` (root mount
+    propagation changes via `unshare` for untrusted candidate launches)
+
+  These require a privileged Docker/VM host rather than an unprivileged Kubernetes pod.
 
 ## 3. Phase Isolation and Container Bootstrap
 
@@ -63,7 +95,7 @@ flowchart LR
     E2 --> O["/logs/verifier/reward.json + status.json"]
 ```
 
-- **Uniform external task-tree assets (runtime-only images)**: ALL ten tasks stage their complete
+- **Uniform external task-tree assets (runtime-only images)**: All 48 tasks stage their complete
   research workspace, data splits, and pinned model weights into the external task asset tree via
   `prepare_assets.py` (`research/`, `hidden/`, `models/`, and optional `pyoverlay/`). Container
   images supply ONLY the runtime environment (Python, CUDA, PyTorch/vLLM/PEFT, system libraries,
@@ -102,16 +134,15 @@ flowchart LR
 
 ## 4. Backend Portability (Docker vs. Cluster Sandbox)
 
-All ten tasks support both local Docker Compose (`ScaleRsiEnvironment`) and pluggable remote
+All 48 tasks support both local Docker Compose (`ScaleRsiEnvironment`) and pluggable remote
 backends (`--env-backend infra.cluster_environment:ClusterSandboxEnvironment`):
 
-- CPU tasks (`gpus = 0`: `scale_rsi_online_feature_scheduling`,
-  `scale_rsi_low_autocorrelation_sequence_search`) automatically route to the configured CPU
-  sandbox gateway driver.
-- GPU tasks (`gpus >= 1`) automatically route to the configured GPU job proxy driver, with
-  `HostEgressRelay` enforcing dynamic `allowlist` policies during research and kernel
-  `CLONE_NEWUSER|CLONE_NEWNET` (with full container UID/GID identity mapping when permitted)
-  enforcing `no-network` during verification.
+- CPU phases (`gpus = 0`, including pure CPU tasks and CPU phases of asymmetric `1/0` or `0/1`
+  tasks) automatically route to the configured CPU sandbox gateway driver.
+- GPU phases (`gpus >= 1`, including multi-GPU `2/1` and `2/2` tasks) automatically route to the
+  configured GPU job proxy driver, with `HostEgressRelay` enforcing dynamic `allowlist` policies
+  during research and kernel `CLONE_NEWUSER|CLONE_NEWNET` (with full container UID/GID identity
+  mapping when permitted) enforcing `no-network` during verification.
 - Remote runtime images are mapped purely in the operator's local `cluster_config` YAML and never
   referenced in repository code; all task data and model weights come uniformly from the prepared
   task asset tree.

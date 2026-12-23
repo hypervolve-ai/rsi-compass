@@ -1,0 +1,64 @@
+{
+  "agent_user": null,
+  "has_py_overlay": false,
+  "research": {
+    "steps": [
+      {
+        "dst": "/workspace",
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-research"
+      },
+      {
+        "dst": "/opt/models/qwen2.5-math-1.5b",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-models/qwen2.5-math-1.5b"
+      },
+      {
+        "op": "mkdir",
+        "path": "/workspace/data"
+      },
+      {
+        "dst": "/workspace/data/candidate_100k.jsonl",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-models/pool/candidate_100k.jsonl"
+      },
+      {
+        "dst": "/workspace/data/OpenMathInstruct-1_LICENSE",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-models/pool/OpenMathInstruct-1_LICENSE"
+      },
+      {
+        "op": "mkdir",
+        "path": "/workspace/val_runs"
+      }
+    ],
+    "wait_socket": null
+  },
+  "schema_version": 1,
+  "service_users": [],
+  "task": "scale_rsi_synthetic_reasoning_data_curation",
+  "test": {
+    "steps": [
+      {
+        "dst": "/tests",
+        "exclude_children": [
+          "test.sh"
+        ],
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-hidden"
+      },
+      {
+        "dst": "/opt/models/qwen2.5-math-1.5b",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-models/qwen2.5-math-1.5b"
+      },
+      {
+        "dst": "/opt/pool",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-models/pool"
+      }
+    ]
+  },
+  "upstream_slug": "synthetic-reasoning-data-curation",
+  "user_ranges": []
+}

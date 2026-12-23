@@ -1,8 +1,9 @@
 # Scale RSI Bench Development and Operations Guide
 
 This guide covers preparing assets, running dry-runs and experiments, mapping runtime cluster
-images, and verifying the ten integrated Scale RSI Bench domain tasks. For architectural decisions
-and isolation invariants, see [Scale RSI Bench Integration Design](../design/scale-rsi-bench-integration.md).
+images, and verifying all 48 integrated Scale RSI Bench tasks across 10 domains. For architectural
+decisions and isolation invariants, see
+[Scale RSI Bench Integration Design](../design/scale-rsi-bench-integration.md).
 
 ## 1. Preparing Pinned Assets
 
@@ -12,7 +13,9 @@ Each task ships a `prepare_assets.py` CLI that downloads the pinned upstream rep
 and `pyoverlay/` where required), and records a SHA-256 `inventory.json`.
 
 Assets default to `~/.cache/rsi-compass/assets/scale_rsi_bench/<task>` (or
-`$HYPERVOLVE_ASSETS/scale_rsi_bench/<task>`, overridden by `SCALE_RSI_ASSETS`):
+`$HYPERVOLVE_ASSETS/scale_rsi_bench/<task>`, overridden by `SCALE_RSI_ASSETS`). When `HF_ENDPOINT`
+is set in the host environment, `prepare_assets.py` propagates it to both `huggingface_hub` and
+upstream Python data-preparation helpers without modifying upstream scripts:
 
 ```bash
 # Prepare one task
@@ -21,7 +24,7 @@ uv run python tasks/scale_rsi_online_feature_scheduling/prepare_assets.py
 # Verify an already-prepared task (also called by infra/validate_tasks.py --external)
 uv run python tasks/scale_rsi_online_feature_scheduling/prepare_assets.py --verify-only
 
-# Prepare all ten tasks, optionally reusing a local upstream clone at the pinned commit
+# Prepare selected or all 48 tasks, optionally reusing a local upstream clone at the pinned commit
 uv run python -m tasks.scale_rsi_common.assets --tasks all --upstream-checkout /path/to/rsi-benchmark
 ```
 
@@ -62,11 +65,11 @@ uv run python tasks/scale_rsi_online_feature_scheduling/run.py \
 
 ## 3. Cluster Runtime Image Mapping (`cluster_config`)
 
-All ten tasks stage their full research workspace, data splits, and pinned model weights into the
+All 48 tasks stage their full research workspace, data splits, and pinned model weights into the
 external task asset tree via `prepare_assets.py`. Container images provide ONLY the runtime
 environment (Python/CUDA/vLLM/PEFT/system packages). When running via `ClusterSandboxEnvironment`
 without local Docker builds, map task names in your operator-local `cluster_config` YAML (`images:`)
-to compatible remote runtime images:
+to compatible remote runtime images. For the ten core smoke tasks, verified image families include:
 
 - **Shared Python 3.12 + PyTorch 2.8 / NumPy / Numba / vLLM 0.11 runtime image**:
   - `scale_rsi_online_feature_scheduling` (CPU gateway; Python 3.12 + `numpy==1.26.4`)
@@ -91,7 +94,10 @@ synchronization (`tests/test.sh` + `tests/grade.py`), mount isolation, Dockerfil
 parsing, CLI consistency, English-only hygiene, and dry-run `JobConfig` validation:
 
 ```bash
-# Re-sync shared container/verifier wrappers and bootstrap.json after editing tasks/scale_rsi_common/
+# Regenerate missing task packages from a pinned upstream checkout
+uv run python -m tasks.scale_rsi_common.generate --upstream-checkout /path/to/rsi-benchmark --only-missing
+
+# Re-sync shared container/verifier wrappers and bootstrap.json across all 48 tasks
 uv run python -m tasks.scale_rsi_common.bootstrap
 
 bash scripts/check.sh changed

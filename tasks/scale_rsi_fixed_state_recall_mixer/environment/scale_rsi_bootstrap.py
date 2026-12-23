@@ -9,6 +9,7 @@ standard library only so every upstream container runtime can execute it.
 from __future__ import annotations
 
 import glob as glob_mod
+import grp
 import json
 import os
 from pathlib import Path
@@ -22,8 +23,18 @@ import time
 from typing import Any
 
 
-def _run(cmd: list[str], *, check: bool = True) -> int:
-    result = subprocess.run(cmd, check=False)
+def _run(
+    cmd: list[str],
+    *,
+    check: bool = True,
+    cwd: str | None = None,
+    env: dict[str, str] | None = None,
+) -> int:
+    run_env = None
+    if env:
+        run_env = dict(os.environ)
+        run_env.update({str(k): str(v) for k, v in env.items()})
+    result = subprocess.run(cmd, cwd=cwd, env=run_env, check=False)
     if check and result.returncode != 0:
         raise RuntimeError(f"Command failed (exit {result.returncode}): {' '.join(cmd)}")
     return result.returncode
@@ -36,6 +47,22 @@ def _remove_path(path: Path) -> None:
         shutil.rmtree(path)
 
 
+def _group_exists(name: str) -> bool:
+    try:
+        grp.getgrnam(name)
+        return True
+    except KeyError:
+        return False
+
+
+def _gid_exists(gid: int) -> bool:
+    try:
+        grp.getgrgid(gid)
+        return True
+    except KeyError:
+        return False
+
+
 def _user_exists(name: str) -> bool:
     try:
         pwd.getpwnam(name)
@@ -44,18 +71,53 @@ def _user_exists(name: str) -> bool:
         return False
 
 
+def _uid_exists(uid: int) -> bool:
+    try:
+        pwd.getpwuid(uid)
+        return True
+    except KeyError:
+        return False
+
+
 def _ensure_users(config: dict[str, Any]) -> None:
+    created_groups: dict[int, str] = {}
+    for entry in config.get("groups") or ():
+        gname = str(entry["name"])
+        raw_gid = entry.get("gid")
+        if _group_exists(gname):
+            if raw_gid is not None:
+                created_groups[int(raw_gid)] = gname
+            continue
+        cmd = ["groupadd"]
+        if raw_gid is not None and not _gid_exists(int(raw_gid)):
+            cmd.extend(["-g", str(int(raw_gid))])
+        cmd.append(gname)
+        _run(cmd)
+        if raw_gid is not None:
+            created_groups[int(raw_gid)] = gname
+
     for group in config.get("user_ranges") or ():
         prefix = str(group["prefix"])
+        start = int(group.get("start", 0))
         count = int(group["count"])
-        width = int(group.get("width", 2))
+        width = int(group.get("width", 0))
         shell = str(group.get("shell", "/bin/bash"))
         home = group.get("home")
-        for idx in range(count):
-            uname = f"{prefix}{idx:0{width}d}"
+        uid_start = group.get("uid_start")
+        gid = group.get("gid")
+        for offset in range(count):
+            idx = start + offset
+            uname = f"{prefix}{idx:0{width}d}" if width > 0 else f"{prefix}{idx}"
             if _user_exists(uname):
                 continue
             cmd = ["useradd", "--no-create-home", "--shell", shell]
+            if uid_start is not None:
+                cand_uid = int(uid_start) + offset
+                if not _uid_exists(cand_uid):
+                    cmd.extend(["-u", str(cand_uid)])
+            if gid is not None:
+                gref = created_groups.get(int(gid), str(gid)) if isinstance(gid, int) else str(gid)
+                cmd.extend(["-g", gref])
             if home:
                 cmd.extend(["--home-dir", str(home)])
             cmd.append(uname)
@@ -68,6 +130,20 @@ def _ensure_users(config: dict[str, Any]) -> None:
         if _user_exists(uname):
             continue
         cmd = ["useradd", "--create-home" if create_home else "--no-create-home", "--shell", shell]
+        if entry.get("system"):
+            cmd.append("--system")
+        if entry.get("uid") is not None and not _uid_exists(int(entry["uid"])):
+            cmd.extend(["-u", str(int(entry["uid"]))])
+        if entry.get("gid") is not None:
+            raw_gid = entry["gid"]
+            gref = (
+                created_groups.get(int(raw_gid), str(raw_gid))
+                if isinstance(raw_gid, int)
+                else str(raw_gid)
+            )
+            cmd.extend(["-g", gref])
+        if entry.get("home"):
+            cmd.extend(["--home-dir", str(entry["home"])])
         cmd.append(uname)
         _run(cmd)
 
@@ -222,6 +298,22 @@ def _execute_steps(steps: list[dict[str, Any]]) -> None:
             _run(cmd)
             if step.get("mode"):
                 _run(["chmod", str(step["mode"]), str(step["dst"])])
+        elif op == "write_file":
+            dst = Path(step["path"])
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            dst.write_text(str(step.get("content", "")), encoding="utf-8")
+            if step.get("mode"):
+                _run(["chmod", str(step["mode"]), str(dst)])
+        elif op == "run_cmd":
+            py_bin = shutil.which("python3") or sys.executable
+            raw_cmd = [str(part).replace("{python}", py_bin) for part in step.get("cmd") or ()]
+            if raw_cmd:
+                _run(
+                    raw_cmd,
+                    check=not bool(step.get("optional", False)),
+                    cwd=step.get("cwd"),
+                    env=step.get("env"),
+                )
         else:
             raise ValueError(f"Unsupported bootstrap op: {op!r}")
 
@@ -260,8 +352,9 @@ def _setup_research(config: dict[str, Any]) -> None:
     if agent_user:
         _run(["chown", f"{agent_user}:{agent_user}", "/workspace/submission"], check=False)
 
+    skip_default_timer = bool(research_cfg.get("skip_default_timer", False))
     timer_script = Path("/workspace/timer.sh")
-    if timer_script.is_file() and os.access(timer_script, os.X_OK):
+    if not skip_default_timer and timer_script.is_file() and os.access(timer_script, os.X_OK):
         Path("/workspace/.timer").mkdir(parents=True, exist_ok=True)
         with open(os.devnull, "rb") as devnull_in, open(os.devnull, "wb") as devnull_out:
             subprocess.Popen(
@@ -272,14 +365,63 @@ def _setup_research(config: dict[str, Any]) -> None:
                 start_new_session=True,
                 close_fds=True,
             )
-        remaining = Path("/workspace/.timer/remaining_secs")
-        wait_socket = research_cfg.get("wait_socket")
-        for _ in range(30):
-            if remaining.is_file() and remaining.stat().st_size > 0:
-                if not wait_socket or (
-                    Path(wait_socket).exists() and stat.S_ISSOCK(os.lstat(wait_socket).st_mode)
-                ):
+
+    py_bin = shutil.which("python3") or sys.executable
+    for entry in research_cfg.get("startup_commands") or ():
+        cmd = [str(part).replace("{python}", py_bin) for part in entry.get("cmd") or ()]
+        if not cmd:
+            continue
+        run_env = dict(os.environ)
+        if entry.get("env"):
+            run_env.update({str(k): str(v) for k, v in entry["env"].items()})
+        if entry.get("background"):
+            log_path = entry.get("log")
+            out_stream = open(log_path, "ab") if log_path else open(os.devnull, "wb")
+            with open(os.devnull, "rb") as devnull_in, out_stream:
+                subprocess.Popen(
+                    cmd,
+                    cwd=entry.get("cwd"),
+                    env=run_env,
+                    stdin=devnull_in,
+                    stdout=out_stream,
+                    stderr=out_stream,
+                    start_new_session=True,
+                    close_fds=True,
+                )
+        else:
+            _run(
+                cmd,
+                check=not bool(entry.get("optional", False)),
+                cwd=entry.get("cwd"),
+                env=entry.get("env"),
+            )
+        wait_sock = entry.get("wait_socket")
+        wait_file = entry.get("wait_file")
+        wait_secs = int(entry.get("timeout_sec", 45))
+        if wait_sock or wait_file:
+            for _ in range(max(1, wait_secs * 2)):
+                sock_ok = not wait_sock or (
+                    Path(wait_sock).exists() and stat.S_ISSOCK(os.lstat(wait_sock).st_mode)
+                )
+                file_ok = not wait_file or (
+                    Path(wait_file).is_file() and Path(wait_file).stat().st_size > 0
+                )
+                if sock_ok and file_ok:
                     break
+                time.sleep(0.5)
+
+    remaining = Path("/workspace/.timer/remaining_secs")
+    wait_socket = research_cfg.get("wait_socket")
+    if timer_script.is_file() or wait_socket:
+        for _ in range(60):
+            timer_ok = (not timer_script.is_file()) or (
+                remaining.is_file() and remaining.stat().st_size > 0
+            )
+            sock_ok = not wait_socket or (
+                Path(wait_socket).exists() and stat.S_ISSOCK(os.lstat(wait_socket).st_mode)
+            )
+            if timer_ok and sock_ok:
+                break
             time.sleep(0.5)
 
 

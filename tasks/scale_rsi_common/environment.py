@@ -13,6 +13,7 @@ Enforces strict phase isolation between research and hidden verification:
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 from typing import Any
 
@@ -63,16 +64,22 @@ class ScaleRsiTaskMixin:
         self.expected_gpus = (
             self.SPEC.gpus_verifier if self.phase == "test" else self.SPEC.gpus_research
         )
+        max_gpus = max(self.SPEC.gpus_research, self.SPEC.gpus_verifier)
         if self.expected_gpus > 0:
-            normalized = normalize_gpu_devices(gpu_devices, {self.expected_gpus})
-            self.gpu_devices = normalized.split(",") if normalized else None
+            allowed_counts = {self.expected_gpus}
+            if self.phase == "test" and self.SPEC.gpus_research > self.expected_gpus:
+                allowed_counts.add(self.SPEC.gpus_research)
+            normalized = normalize_gpu_devices(gpu_devices, allowed_counts)
+            devices = normalized.split(",") if normalized else None
+            self.gpu_devices = devices[: self.expected_gpus] if devices else None
         else:
-            if gpu_devices is not None and str(gpu_devices).strip():
+            if max_gpus <= 0 and gpu_devices is not None and str(gpu_devices).strip():
                 raise ValueError(
                     f"{self.SPEC.task_dir_name} phase={self.phase!r} is CPU-only "
                     "and does not accept --gpu-devices"
                 )
             self.gpu_devices = None
+        self._frozen_service_env: dict[str, str] = {}
 
     @property
     def task_name(self) -> str:
@@ -115,7 +122,9 @@ class ScaleRsiTaskMixin:
                     f"Prepared shared model directory is missing: {models_root}\n"
                     f"Run tasks/{self.SPEC.task_dir_name}/prepare_assets.py first."
                 )
-            sources["HB_TASK_SOURCE_MODELS"] = str(models_root.resolve())
+            phase_subdir = models_root / ("research" if self.phase == "research" else "hidden")
+            selected_models = phase_subdir if phase_subdir.is_dir() else models_root
+            sources["HB_TASK_SOURCE_MODELS"] = str(selected_models.resolve())
 
         if self.SPEC.has_py_overlay:
             overlay_root = asset_paths.pyoverlay_dir(root)
@@ -126,7 +135,37 @@ class ScaleRsiTaskMixin:
                 )
             sources["HB_TASK_SOURCE_PYOVERLAY"] = str(overlay_root.resolve())
 
+        self._frozen_service_env = self._freeze_or_load_service_env()
         return sources
+
+    def _service_selection_path(self) -> Path | None:
+        trial_paths = getattr(self, "trial_paths", None)
+        trial_dir = getattr(trial_paths, "trial_dir", None)
+        if trial_dir is None:
+            return None
+        return Path(trial_dir) / "task-service-selection.json"
+
+    def _freeze_or_load_service_env(self) -> dict[str, str]:
+        assert self.SPEC is not None
+        names = tuple(
+            name
+            for name in self.SPEC.frozen_service_env_vars
+            if not any(tok in name.upper() for tok in ("KEY", "TOKEN", "SECRET", "PASSWORD"))
+        )
+        if not names:
+            return {}
+        selection_path = self._service_selection_path()
+        if selection_path is not None and selection_path.is_file():
+            loaded = json.loads(selection_path.read_text(encoding="utf-8"))
+            if isinstance(loaded, dict):
+                return {str(k): str(v) for k, v in loaded.items() if k in names and v}
+        selected = {name: os.environ[name] for name in names if os.environ.get(name)}
+        if selection_path is not None and selected:
+            selection_path.parent.mkdir(parents=True, exist_ok=True)
+            selection_path.write_text(
+                json.dumps(selected, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+            )
+        return selected
 
     def _phase_gpu(self) -> GpuSpec | None:
         if self.expected_gpus <= 0:
@@ -155,6 +194,13 @@ class ScaleRsiTaskMixin:
             env.update(self.SPEC.research_extra_env)
         else:
             env.update(self.SPEC.verifier_extra_env)
+        for name in self.SPEC.passthrough_env_vars:
+            if name in self._frozen_service_env:
+                env[name] = self._frozen_service_env[name]
+            elif os.environ.get(name):
+                env[name] = os.environ[name]
+        for name, value in self._frozen_service_env.items():
+            env[name] = value
         return env
 
     async def _check_runtime(self, report_dir: Path) -> None:

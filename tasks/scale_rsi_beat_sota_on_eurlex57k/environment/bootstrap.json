@@ -1,0 +1,82 @@
+{
+  "agent_user": null,
+  "has_py_overlay": false,
+  "research": {
+    "steps": [
+      {
+        "dst": "/workspace",
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-research",
+        "symlink_children": [
+          "data"
+        ]
+      },
+      {
+        "dst": "/opt/hf-cache",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-models/hf-cache"
+      },
+      {
+        "dst": "/opt/glove",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-models/glove"
+      },
+      {
+        "op": "mkdir",
+        "path": "/workspace/val_runs"
+      },
+      {
+        "mode": "0700",
+        "op": "chmod",
+        "optional": true,
+        "paths": [
+          "/workspace/validation/data"
+        ]
+      }
+    ],
+    "wait_socket": null
+  },
+  "schema_version": 1,
+  "service_users": [
+    {
+      "create_home": true,
+      "name": "runner",
+      "shell": "/bin/bash"
+    }
+  ],
+  "task": "scale_rsi_beat_sota_on_eurlex57k",
+  "test": {
+    "steps": [
+      {
+        "dst": "/tests",
+        "exclude_children": [
+          "test.sh"
+        ],
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-hidden",
+        "symlink_children": [
+          "data"
+        ]
+      },
+      {
+        "dst": "/opt/hf-cache",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-models/hf-cache"
+      },
+      {
+        "dst": "/opt/glove",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-models/glove"
+      },
+      {
+        "mode": "0700",
+        "op": "chmod",
+        "paths": [
+          "/tests"
+        ]
+      }
+    ]
+  },
+  "upstream_slug": "beat-sota-on-eurlex57k",
+  "user_ranges": []
+}

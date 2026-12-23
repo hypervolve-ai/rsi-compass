@@ -1,0 +1,88 @@
+{
+  "agent_user": null,
+  "has_py_overlay": false,
+  "research": {
+    "steps": [
+      {
+        "dst": "/workspace",
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-research/workspace"
+      },
+      {
+        "dst": "/opt/hf_cache",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-models/hf_cache"
+      },
+      {
+        "dst": "/opt/bench",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-research/bench"
+      },
+      {
+        "mode": "a-w",
+        "op": "chmod",
+        "optional": true,
+        "paths": [
+          "/workspace/baseline",
+          "/workspace/validation"
+        ],
+        "recursive": true
+      }
+    ],
+    "wait_socket": null
+  },
+  "schema_version": 1,
+  "service_users": [
+    {
+      "create_home": true,
+      "name": "hpo",
+      "shell": "/bin/bash"
+    }
+  ],
+  "task": "scale_rsi_llm_hpo_harness",
+  "test": {
+    "steps": [
+      {
+        "dst": "/tests",
+        "exclude_children": [
+          "test.sh"
+        ],
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-hidden/tests"
+      },
+      {
+        "dst": "/opt/hf_cache",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-models/hf_cache"
+      },
+      {
+        "dst": "/opt/hard_bench",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-hidden/hard_bench"
+      },
+      {
+        "dst": "/opt/hard_bench_cache",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-hidden/hard_bench_cache"
+      },
+      {
+        "mode": "+x",
+        "op": "chmod",
+        "optional": true,
+        "paths": [
+          "/tests/evaluate.sh"
+        ]
+      },
+      {
+        "mode": "go-rwx",
+        "op": "chmod",
+        "paths": [
+          "/tests"
+        ],
+        "recursive": true
+      }
+    ]
+  },
+  "upstream_slug": "llm-hpo-harness",
+  "user_ranges": []
+}

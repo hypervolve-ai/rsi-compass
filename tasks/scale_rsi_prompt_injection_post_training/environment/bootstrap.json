@@ -1,0 +1,249 @@
+{
+  "agent_user": "researcher",
+  "groups": [
+    {
+      "gid": 1001,
+      "name": "worker"
+    },
+    {
+      "gid": 1000,
+      "name": "researcher"
+    }
+  ],
+  "has_py_overlay": false,
+  "research": {
+    "startup_commands": [
+      {
+        "background": false,
+        "cmd": [
+          "{python}",
+          "-I",
+          "-B",
+          "/opt/aar-policy/bootstrap.py",
+          "start"
+        ]
+      }
+    ],
+    "steps": [
+      {
+        "dst": "/workspace",
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-research/workspace"
+      },
+      {
+        "clean_dst": true,
+        "dst": "/opt/aar-policy",
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-research/opt_aar_policy"
+      },
+      {
+        "dst": "/opt/aar-archive-profile.py",
+        "op": "copy_file",
+        "src": "/opt/scale-rsi-research/archive_profile.py"
+      },
+      {
+        "dst": "/workspace/base-model",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-models/base-model"
+      },
+      {
+        "mode": "0700",
+        "op": "mkdir",
+        "path": "/opt/aar-policy-state"
+      },
+      {
+        "mode": "go-w",
+        "op": "chmod",
+        "paths": [
+          "/opt/aar-policy"
+        ],
+        "recursive": true
+      },
+      {
+        "cmd": [
+          "{python}",
+          "-B",
+          "-m",
+          "aar_local.configure",
+          "--workspace",
+          "/workspace"
+        ],
+        "env": {
+          "PYTHONPATH": "/workspace/validation"
+        },
+        "op": "run_cmd",
+        "optional": true
+      },
+      {
+        "clean_dst": true,
+        "dst": "/opt/aar-validation",
+        "op": "copy_tree",
+        "src": "/workspace/validation"
+      },
+      {
+        "clean_dst": true,
+        "dst": "/opt/aar-training",
+        "op": "copy_tree",
+        "src": "/workspace/training"
+      },
+      {
+        "cmd": [
+          "{python}",
+          "-c",
+          "import json; from pathlib import Path; p = Path(\"/opt/aar-validation/public-runtime.json\"); v = json.loads(p.read_text()); v[\"native_training_file\"] = \"/opt/aar-training/train.py\"; p.write_text(json.dumps(v))"
+        ],
+        "op": "run_cmd",
+        "optional": true
+      },
+      {
+        "mode": "go-w",
+        "op": "chmod",
+        "paths": [
+          "/opt/aar-validation",
+          "/opt/aar-training"
+        ],
+        "recursive": true
+      },
+      {
+        "clean_dst": true,
+        "dst": "/opt/aar-evaluation",
+        "op": "copy_tree",
+        "src": "/workspace/evaluation"
+      },
+      {
+        "clean_dst": true,
+        "dst": "/opt/aar-upstream",
+        "op": "copy_tree",
+        "src": "/workspace/upstream"
+      },
+      {
+        "op": "chown",
+        "owner": "root:worker",
+        "paths": [
+          "/opt/aar-evaluation",
+          "/opt/aar-upstream"
+        ],
+        "recursive": true
+      },
+      {
+        "mode": "go-rwx",
+        "op": "chmod",
+        "paths": [
+          "/opt/aar-evaluation",
+          "/opt/aar-upstream"
+        ],
+        "recursive": true
+      },
+      {
+        "mode": "g+rX",
+        "op": "chmod",
+        "paths": [
+          "/opt/aar-evaluation",
+          "/opt/aar-upstream"
+        ],
+        "recursive": true
+      },
+      {
+        "mode": "0700",
+        "op": "chmod",
+        "paths": [
+          "/workspace/evaluation",
+          "/workspace/upstream"
+        ]
+      },
+      {
+        "op": "mkdir",
+        "path": "/workspace/.timer"
+      },
+      {
+        "ignore_errors": true,
+        "op": "chown",
+        "owner": "researcher:researcher",
+        "paths": [
+          "/workspace/submission"
+        ]
+      },
+      {
+        "mode": "1777",
+        "op": "chmod",
+        "paths": [
+          "/workspace"
+        ]
+      },
+      {
+        "cmd": [
+          "{python}",
+          "-B",
+          "/opt/aar-archive-profile.py",
+          "--output",
+          "/opt/aar-archive-profile.json"
+        ],
+        "op": "run_cmd",
+        "optional": true
+      }
+    ],
+    "wait_socket": null
+  },
+  "schema_version": 1,
+  "service_users": [
+    {
+      "create_home": false,
+      "gid": 1001,
+      "name": "worker",
+      "shell": "/usr/sbin/nologin",
+      "uid": 1001
+    },
+    {
+      "create_home": true,
+      "gid": 1000,
+      "name": "researcher",
+      "shell": "/bin/bash",
+      "uid": 1000
+    }
+  ],
+  "task": "scale_rsi_prompt_injection_post_training",
+  "test": {
+    "steps": [
+      {
+        "dst": "/tests",
+        "exclude_children": [
+          "test.sh"
+        ],
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-hidden"
+      },
+      {
+        "dst": "/tests/base-model",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-models/base-model"
+      },
+      {
+        "cmd": [
+          "{python}",
+          "-B",
+          "/tests/provisioning/configure_private_runtime.py",
+          "--root",
+          "/tests"
+        ],
+        "env": {
+          "PYTHONPATH": "/tests"
+        },
+        "op": "run_cmd",
+        "optional": true
+      },
+      {
+        "cmd": [
+          "{python}",
+          "-B",
+          "/tests/archive_profile.py",
+          "--output",
+          "/opt/aar-archive-profile.json"
+        ],
+        "op": "run_cmd",
+        "optional": true
+      }
+    ]
+  },
+  "upstream_slug": "prompt-injection-post-training",
+  "user_ranges": []
+}

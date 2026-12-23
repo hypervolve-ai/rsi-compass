@@ -1,0 +1,76 @@
+{
+  "agent_user": null,
+  "has_py_overlay": false,
+  "research": {
+    "steps": [
+      {
+        "dst": "/workspace",
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-research",
+        "symlink_children": [
+          "source-data",
+          "data"
+        ]
+      },
+      {
+        "dst": "/model/89644892e4d85e24eaac8bacfd4f463576704203",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-models/base-model"
+      },
+      {
+        "op": "mkdir",
+        "path": "/workspace/assets"
+      },
+      {
+        "op": "mkdir",
+        "path": "/workspace/image-cache"
+      },
+      {
+        "dst": "/workspace/assets/base-model",
+        "op": "symlink",
+        "src": "/model/89644892e4d85e24eaac8bacfd4f463576704203"
+      },
+      {
+        "mode": "+x",
+        "op": "chmod",
+        "optional": true,
+        "paths": [
+          "/workspace/validate_assets.sh"
+        ]
+      }
+    ],
+    "wait_socket": null
+  },
+  "schema_version": 1,
+  "service_users": [],
+  "task": "scale_rsi_improve_vlm_gui_grounding",
+  "test": {
+    "steps": [
+      {
+        "dst": "/tests",
+        "exclude_children": [
+          "test.sh"
+        ],
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-hidden/tests"
+      },
+      {
+        "dst": "/test-data",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-hidden/test-data"
+      },
+      {
+        "dst": "/model/89644892e4d85e24eaac8bacfd4f463576704203",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-models/base-model"
+      },
+      {
+        "dst": "/opt/base-model",
+        "op": "symlink",
+        "src": "/model/89644892e4d85e24eaac8bacfd4f463576704203"
+      }
+    ]
+  },
+  "upstream_slug": "improve-vlm-gui-grounding",
+  "user_ranges": []
+}

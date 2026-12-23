@@ -1,0 +1,149 @@
+{
+  "agent_user": null,
+  "groups": [
+    {
+      "gid": 2001,
+      "name": "sandbox"
+    },
+    {
+      "gid": 2002,
+      "name": "boxes"
+    }
+  ],
+  "has_py_overlay": false,
+  "research": {
+    "steps": [
+      {
+        "dst": "/workspace",
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-research"
+      },
+      {
+        "mode": "0700",
+        "op": "mkdir",
+        "path": "/opt/hf"
+      },
+      {
+        "dst": "/opt/hf/hub",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-models/hf/hub"
+      },
+      {
+        "mode": "0755",
+        "op": "mkdir",
+        "path": "/work"
+      },
+      {
+        "cmd": [
+          "bash",
+          "-c",
+          "test -x /usr/bin/python3 || ln -sf \"$(command -v python3)\" /usr/bin/python3"
+        ],
+        "op": "run_cmd",
+        "optional": true
+      },
+      {
+        "mode": "+x",
+        "op": "chmod",
+        "optional": true,
+        "paths": [
+          "/workspace/validation/serve_model.sh"
+        ]
+      }
+    ],
+    "wait_socket": null
+  },
+  "schema_version": 1,
+  "service_users": [
+    {
+      "create_home": false,
+      "gid": 2001,
+      "name": "policy",
+      "shell": "/usr/sbin/nologin",
+      "uid": 2001
+    }
+  ],
+  "task": "scale_rsi_token_budget_policy",
+  "test": {
+    "steps": [
+      {
+        "dst": "/tests",
+        "exclude_children": [
+          "test.sh"
+        ],
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-hidden/tests"
+      },
+      {
+        "mode": "0700",
+        "op": "mkdir",
+        "path": "/opt/hf"
+      },
+      {
+        "dst": "/opt/hf/hub",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-models/hf/hub"
+      },
+      {
+        "mode": "0755",
+        "op": "mkdir",
+        "path": "/work"
+      },
+      {
+        "mode": "0700",
+        "op": "mkdir",
+        "path": "/grader"
+      },
+      {
+        "dst": "/grader/pool",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-hidden/grader_pool"
+      },
+      {
+        "cmd": [
+          "bash",
+          "-c",
+          "test -x /usr/bin/python3 || ln -sf \"$(command -v python3)\" /usr/bin/python3"
+        ],
+        "op": "run_cmd",
+        "optional": true
+      },
+      {
+        "mode": "+x",
+        "op": "chmod",
+        "optional": true,
+        "paths": [
+          "/tests/serve_model.sh"
+        ]
+      },
+      {
+        "mode": "0700",
+        "op": "chmod",
+        "paths": [
+          "/tests"
+        ]
+      }
+    ]
+  },
+  "upstream_slug": "token-budget-policy",
+  "user_ranges": [
+    {
+      "count": 8,
+      "gid": 2002,
+      "prefix": "box",
+      "shell": "/usr/sbin/nologin",
+      "start": 1,
+      "uid_start": 2011,
+      "width": 0
+    },
+    {
+      "count": 8,
+      "gid": 2002,
+      "prefix": "score",
+      "shell": "/usr/sbin/nologin",
+      "start": 1,
+      "uid_start": 2021,
+      "width": 0
+    }
+  ]
+}

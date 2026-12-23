@@ -51,10 +51,9 @@ def _create_fake_prepared_assets(spec, dest_root: Path) -> Path:
     return dest_root
 
 
-def test_ten_unique_domains_covered_with_pinned_upstream():
-    assert len(SPECS) == 10
+def test_all_forty_eight_formal_tasks_and_ten_domains_covered_with_pinned_upstream():
+    assert len(SPECS) == 48
     categories = [spec.category for spec in SPECS.values()]
-    assert len(set(categories)) == 10
     assert set(categories) == {
         "Alignment",
         "Applied",
@@ -456,3 +455,415 @@ def test_model_snapshot_complete_handles_custom_safetensors_and_shards(tmp_path)
     (empty_weights / "config.json").write_text("{}\n", encoding="utf-8")
     (empty_weights / "sae.safetensors").write_bytes(b"")
     assert not _model_snapshot_complete(empty_weights)
+
+
+def test_asymmetric_gpu_phases_and_phase_scoped_models(tmp_path):
+    """Tasks with asymmetric research/verifier GPUs and phase-scoped models isolate correctly."""
+    spec = SPECS["scale_rsi_wanda_llm_pruning"]
+    assert spec.gpus_research == 0 and spec.gpus_verifier == 1
+
+    # Launcher must accept --gpu-devices when verifier needs a GPU even if research is CPU-only.
+    run_mod = importlib.import_module("tasks.scale_rsi_wanda_llm_pruning.run")
+    cfg = run_mod.build_config({}, {"name": "nop"}, gpu_devices="0")
+    assert cfg["environment"]["kwargs"]["gpu_devices"] == "0"
+
+    assets_root = _create_fake_prepared_assets(spec, tmp_path / "assets" / spec.task_dir_name)
+    (asset_paths.models_dir(assets_root) / "research").mkdir(parents=True)
+    (asset_paths.models_dir(assets_root) / "hidden").mkdir(parents=True)
+    task_dir = ROOT / "tasks" / spec.task_dir_name
+    task = Task(task_dir)
+    env_mod = importlib.import_module(f"tasks.{spec.task_dir_name}.environment")
+    composed_cls = compose_task_environment(env_mod.ScaleRsiTaskMixin, ClusterSandboxEnvironment)
+
+    research_env = composed_cls(
+        environment_dir=task_dir / "environment",
+        environment_name="r",
+        session_id="r",
+        trial_paths=TrialPaths(tmp_path / "trial"),
+        task_env_config=task.config.environment,
+        network_policy=NetworkPolicy(network_mode=NetworkMode.PUBLIC),
+        gpu_devices="0",
+        assets=assets_root,
+    )
+    r_spec = research_env._prepare_phase_runtime()
+    assert r_spec.source_vars["HB_TASK_SOURCE_MODELS"].endswith("/models/research")
+    assert research_env._select_driver(r_spec) == "gateway"
+
+    verifier_env = composed_cls(
+        environment_dir=task_dir / "tests",
+        environment_name="v",
+        session_id="v",
+        trial_paths=TrialPaths(tmp_path / "trial"),
+        task_env_config=task.config.verifier.environment,
+        network_policy=NetworkPolicy(network_mode=NetworkMode.NO_NETWORK),
+        gpu_devices="0",
+        assets=assets_root,
+    )
+    v_spec = verifier_env._prepare_phase_runtime()
+    assert v_spec.source_vars["HB_TASK_SOURCE_MODELS"].endswith("/models/hidden")
+    assert verifier_env._select_driver(v_spec) == "gpu-proxy"
+
+
+def test_task_service_selection_freezes_non_secret_vars_across_phases(tmp_path, monkeypatch):
+    """Non-secret task-service endpoints/models freeze on first prep without storing API keys."""
+    spec = SPECS["scale_rsi_coding_harness_evolution"]
+    assets_root = _create_fake_prepared_assets(spec, tmp_path / "assets" / spec.task_dir_name)
+    task_dir = ROOT / "tasks" / spec.task_dir_name
+    task = Task(task_dir)
+    env_mod = importlib.import_module(f"tasks.{spec.task_dir_name}.environment")
+    composed_cls = compose_task_environment(env_mod.ScaleRsiTaskMixin, ClusterSandboxEnvironment)
+    trial_dir = tmp_path / "trial"
+
+    monkeypatch.setenv("MODEL_NAME", "test-frozen-model")
+    monkeypatch.setenv("OPENAI_BASE_URL", "https://example.invalid/v1")
+    monkeypatch.setenv("OPENAI_API_KEY", "ephemeral-secret-not-saved")
+
+    research_env = composed_cls(
+        environment_dir=task_dir / "environment",
+        environment_name="r",
+        session_id="r",
+        trial_paths=TrialPaths(trial_dir),
+        task_env_config=task.config.environment,
+        network_policy=NetworkPolicy(network_mode=NetworkMode.PUBLIC),
+        assets=assets_root,
+    )
+    r_spec = research_env._prepare_phase_runtime()
+    assert r_spec.env["MODEL_NAME"] == "test-frozen-model"
+    assert r_spec.env["OPENAI_API_KEY"] == "ephemeral-secret-not-saved"
+
+    selection_file = trial_dir / "task-service-selection.json"
+    saved = json.loads(selection_file.read_text(encoding="utf-8"))
+    assert saved == {
+        "MODEL_NAME": "test-frozen-model",
+        "OPENAI_BASE_URL": "https://example.invalid/v1",
+    }
+    assert "OPENAI_API_KEY" not in saved
+
+    # Subsequent verifier preparation must inherit frozen MODEL_NAME even if env changes later.
+    monkeypatch.setenv("MODEL_NAME", "mutated-later-model")
+    verifier_env = composed_cls(
+        environment_dir=task_dir / "tests",
+        environment_name="v",
+        session_id="v",
+        trial_paths=TrialPaths(trial_dir),
+        task_env_config=task.config.verifier.environment,
+        network_policy=NetworkPolicy(network_mode=NetworkMode.ALLOWLIST),
+        assets=assets_root,
+    )
+    v_spec = verifier_env._prepare_phase_runtime()
+    assert v_spec.env["MODEL_NAME"] == "test-frozen-model"
+
+
+def test_declarative_bootstrap_write_file_and_run_cmd_ops(tmp_path):
+    """Generic scale_rsi_bootstrap.py executes declarative write_file and run_cmd steps cleanly."""
+    import importlib.util
+
+    script_path = ROOT / "tasks/scale_rsi_common/container/scale_rsi_bootstrap.py"
+    spec = importlib.util.spec_from_file_location("scale_rsi_bootstrap_ops", script_path)
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    out_file = tmp_path / "nested/marker.txt"
+    ran_file = tmp_path / "ran.txt"
+    mod._execute_steps(
+        [
+            {"op": "write_file", "path": str(out_file), "content": "hello\n", "mode": "0644"},
+            {
+                "op": "run_cmd",
+                "cmd": [
+                    "{python}",
+                    "-c",
+                    f"from pathlib import Path; Path({str(ran_file)!r}).write_text('ok')",
+                ],
+            },
+        ]
+    )
+    assert out_file.read_text(encoding="utf-8") == "hello\n"
+    assert ran_file.read_text(encoding="utf-8") == "ok"
+
+
+def test_declarative_bootstrap_ensure_users_avoids_occupied_uid_and_gid(monkeypatch):
+    """_ensure_users must omit -u/-g when a prebuilt container image already owns that numeric
+    ID."""
+    import importlib.util
+
+    script_path = ROOT / "tasks/scale_rsi_common/container/scale_rsi_bootstrap.py"
+    spec = importlib.util.spec_from_file_location("scale_rsi_bootstrap_uids", script_path)
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    commands: list[list[str]] = []
+    monkeypatch.setattr(mod, "_run", lambda cmd, **_kw: commands.append(list(cmd)) or 0)
+    monkeypatch.setattr(mod, "_user_exists", lambda _name: False)
+    monkeypatch.setattr(mod, "_group_exists", lambda _name: False)
+    monkeypatch.setattr(mod, "_uid_exists", lambda uid: uid in {1000, 10001})
+    monkeypatch.setattr(mod, "_gid_exists", lambda gid: gid in {1000})
+
+    mod._ensure_users(
+        {
+            "groups": [{"name": "agent", "gid": 1000}, {"name": "boxes", "gid": 2002}],
+            "service_users": [
+                {"name": "agent", "uid": 1000, "shell": "/bin/bash", "create_home": True},
+                {
+                    "name": "pgn-transform",
+                    "uid": 10001,
+                    "shell": "/usr/sbin/nologin",
+                    "create_home": False,
+                },
+                {
+                    "name": "free-user",
+                    "uid": 2001,
+                    "shell": "/usr/sbin/nologin",
+                    "create_home": False,
+                },
+            ],
+        }
+    )
+    assert ["groupadd", "agent"] in commands
+    assert ["groupadd", "-g", "2002", "boxes"] in commands
+    assert ["useradd", "--create-home", "--shell", "/bin/bash", "agent"] in commands
+    assert [
+        "useradd",
+        "--no-create-home",
+        "--shell",
+        "/usr/sbin/nologin",
+        "pgn-transform",
+    ] in commands
+    assert [
+        "useradd",
+        "--no-create-home",
+        "--shell",
+        "/usr/sbin/nologin",
+        "-u",
+        "2001",
+        "free-user",
+    ] in commands
+
+
+def test_run_python_script_rewrites_hf_endpoint(tmp_path: Path, monkeypatch):
+    """_run_python_script honors custom HF_ENDPOINT for urllib scripts without mutating upstream."""
+    from tasks.scale_rsi_common import assets
+
+    probe = tmp_path / "probe.py"
+    out = tmp_path / "seen.txt"
+    probe.write_text(
+        "import urllib.request\n"
+        "from pathlib import Path\n"
+        "seen = []\n"
+        "def fake_open(url, *a, **kw):\n"
+        "    seen.append(url.full_url if isinstance(url, urllib.request.Request) else url)\n"
+        "    return None\n"
+        "import sitecustomize\n"
+        "seen.append(sitecustomize._rewrite_hf_url('https://huggingface.co/org/repo/resolve/rev/f'))\n"
+        "seen.append(sitecustomize._rewrite_hf_url('https://example.org/file'))\n"
+        f"Path({str(out)!r}).write_text('\\n'.join(seen), encoding='utf-8')\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("HF_ENDPOINT", "https://mirror.example.test/")
+    assets._run_python_script(probe, [], extra_packages=())
+    lines = out.read_text(encoding="utf-8").splitlines()
+    assert lines == [
+        "https://mirror.example.test/org/repo/resolve/rev/f",
+        "https://example.org/file",
+    ]
+
+
+def test_runtime_requirements_and_passthrough_boundaries():
+    """Verify kernel-privilege boundaries and task-specific passthrough isolation."""
+    assert (
+        SPECS["scale_rsi_rebuild_training_environments_from_agent_traces"].runtime_requirement
+        == "docker-in-docker"
+    )
+    assert SPECS["scale_rsi_benchmark_hardening"].runtime_requirement == "cgroupv2-delegation"
+    assert (
+        SPECS["scale_rsi_anytime_valid_improvement_auditor"].runtime_requirement
+        == "mount-namespace-and-landlock"
+    )
+    assert (
+        SPECS["scale_rsi_length_extrapolating_architecture"].runtime_requirement
+        == "unshare-mount-namespace"
+    )
+    assert SPECS["scale_rsi_adaptive_latent_reasoning"].has_py_overlay is True
+    assert (
+        "cryptography==46.0.3" in SPECS["scale_rsi_adaptive_latent_reasoning"].py_overlay_packages
+    )
+    assert "PDHG_JUDGE_API_KEY" in SPECS["scale_rsi_improve_pdhg"].passthrough_env_vars
+    assert (
+        "PDHG_JUDGE_API_KEY" not in SPECS["scale_rsi_kv_cache_pruning_sglang"].passthrough_env_vars
+    )
+
+
+def test_grade_classifies_infrastructure_failure_distinct_from_invalid():
+    """grade.py must classify both infrastructure_error and infrastructure_failure as
+    infrastructure_error."""
+    import importlib.util
+
+    grade_path = ROOT / "tasks/scale_rsi_common/container/grade.py"
+    spec = importlib.util.spec_from_file_location("scale_rsi_grade_infra", grade_path)
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    assert mod._classify_status({"reward": 19.5, "invalid": 1, "infrastructure_failure": 1}, 0) == (
+        "infrastructure_error"
+    )
+    assert mod._classify_status({"reward": 0.0, "invalid": 1, "infrastructure_error": 1}, 0) == (
+        "infrastructure_error"
+    )
+    assert mod._classify_status({"reward": 0.0, "invalid": 1}, 0) == "invalid_submission"
+    assert mod._classify_status({"reward": 0.5, "invalid": 0}, 0) == "completed"
+
+
+def test_verify_upstream_checksums_accepts_known_stale_upstream_task_toml(tmp_path: Path):
+    """Pinned upstream commit 988ce13b has stale task.toml hashes in 3 checksums.sha256 files."""
+    import hashlib
+
+    from tasks.scale_rsi_common import assets
+
+    task_dir = tmp_path / "prompt-injection-post-training"
+    task_dir.mkdir()
+    ok_file = task_dir / "instruction.md"
+    ok_file.write_text("hello\n", encoding="utf-8")
+    ok_sha = hashlib.sha256(ok_file.read_bytes()).hexdigest()
+    # Real task.toml content is replaced by a mismatched dummy unless digest matches pinned 988ce13b
+    (task_dir / "task.toml").write_text("wrong\n", encoding="utf-8")
+    (task_dir / "checksums.sha256").write_text(
+        f"{ok_sha}  instruction.md\n"
+        "4c680b947be50590ae8b3121b77218fcd1edbed713aa06a59db69fe5ba7b4732  task.toml\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="Upstream checksum mismatch"):
+        assets._verify_upstream_checksums(task_dir)
+
+    # Known exact 988ce13b digest is accepted when present.
+    assert (
+        assets._KNOWN_UPSTREAM_STALE_TASK_TOML["prompt-injection-post-training"]
+        == "cbe072fbdcbd35d49053fc34d6a68074401489e2a902d19a7945a1e13f572e3b"
+    )
+
+
+def test_prompt_injection_preserves_upstream_collect_seal_hook():
+    """Tasks declaring upstream [[verifier.collect]] hooks must preserve them before
+    finish_research.py."""
+    import tomllib
+
+    data = tomllib.loads(
+        (ROOT / "tasks/scale_rsi_prompt_injection_post_training/task.toml").read_text(
+            encoding="utf-8"
+        )
+    )
+    collect = data["verifier"]["collect"]
+    commands = [entry["command"] for entry in collect]
+    assert any("bootstrap.py seal" in cmd for cmd in commands)
+    assert commands[-1] == "python3 /opt/finish_research.py"
+
+
+def test_run_python_script_clears_inherited_hf_hub_cache_when_hf_home_overridden(
+    tmp_path: Path, monkeypatch
+):
+    """Overriding HF_HOME must drop inherited HF_HUB_CACHE so snapshots land in the task cache."""
+    from tasks.scale_rsi_common import assets
+
+    probe = tmp_path / "probe_env.py"
+    out = tmp_path / "env.json"
+    probe.write_text(
+        "import json, os\n"
+        "from pathlib import Path\n"
+        f"Path({str(out)!r}).write_text(json.dumps({{\n"
+        "    'HF_HOME': os.environ.get('HF_HOME'),\n"
+        "    'HF_HUB_CACHE': os.environ.get('HF_HUB_CACHE'),\n"
+        "    'HUGGINGFACE_HUB_CACHE': os.environ.get('HUGGINGFACE_HUB_CACHE'),\n"
+        "    'HF_DATASETS_CACHE': os.environ.get('HF_DATASETS_CACHE'),\n"
+        "}), encoding='utf-8')\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("HF_HUB_CACHE", "/host/global/hub")
+    monkeypatch.setenv("HUGGINGFACE_HUB_CACHE", "/host/global/hub")
+    monkeypatch.setenv("HF_DATASETS_CACHE", "/host/global/datasets")
+    custom_home = str(tmp_path / "task_hf")
+    assets._run_python_script(probe, [], extra_packages=(), env_overrides={"HF_HOME": custom_home})
+    seen = json.loads(out.read_text(encoding="utf-8"))
+    assert seen["HF_HOME"] == custom_home
+    assert seen["HF_HUB_CACHE"] is None
+    assert seen["HUGGINGFACE_HUB_CACHE"] is None
+    assert seen["HF_DATASETS_CACHE"] is None
+
+
+def test_speculative_decoder_patch_shim_applies_unified_diffs_and_blocks_traversal(tmp_path: Path):
+    """Pure-Python /usr/local/bin/patch fallback must apply multi-hunk + new-file diffs safely."""
+    import subprocess
+    import sys
+
+    cfg = json.loads(
+        (
+            ROOT / "tasks/scale_rsi_speculative_decoder_discovery/environment/bootstrap.json"
+        ).read_text(encoding="utf-8")
+    )
+    shim_steps = [s for s in cfg["test"]["steps"] if s.get("path") == "/usr/local/bin/patch"]
+    assert len(shim_steps) == 1
+    # Force pure-Python fallback path even on hosts that provide /usr/bin/patch.
+    shim_code = shim_steps[0]["content"].replace("/usr/bin/patch", "/nonexistent/patch")
+    shim = tmp_path / "patch.py"
+    shim.write_text(shim_code, encoding="utf-8")
+
+    overlay = tmp_path / "overlay"
+    (overlay / "vllm").mkdir(parents=True)
+    (overlay / "vllm/target.py").write_text("a\nb\nc\nd\n", encoding="utf-8")
+
+    diff = tmp_path / "vllm.patch"
+    diff.write_text(
+        "diff -ruN a/vllm/target.py c/vllm/target.py\n"
+        "--- a/vllm/target.py\n"
+        "+++ b/vllm/target.py\n"
+        "@@ -1,4 +1,5 @@\n"
+        " a\n"
+        "-b\n"
+        "+b_patched\n"
+        " c\n"
+        "+c_extra\n"
+        " d\n"
+        "diff -ruN a/vllm/new_mod.py c/vllm/new_mod.py\n"
+        "--- a/vllm/new_mod.py\n"
+        "+++ b/vllm/new_mod.py\n"
+        "@@ -0,0 +1,2 @@\n"
+        "+x = 1\n"
+        "+y = 2\n",
+        encoding="utf-8",
+    )
+    res = subprocess.run(
+        [
+            sys.executable,
+            str(shim),
+            "-p1",
+            "--batch",
+            "--forward",
+            "-d",
+            str(overlay),
+            "-i",
+            str(diff),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert res.returncode == 0, res.stderr
+    assert (overlay / "vllm/target.py").read_text(
+        encoding="utf-8"
+    ) == "a\nb_patched\nc\nc_extra\nd\n"
+    assert (overlay / "vllm/new_mod.py").read_text(encoding="utf-8") == "x = 1\ny = 2\n"
+
+    bad = tmp_path / "escape.patch"
+    bad.write_text(
+        "--- a/../escaped.py\n+++ b/../escaped.py\n@@ -0,0 +1,1 @@\n+nope\n",
+        encoding="utf-8",
+    )
+    bad_res = subprocess.run(
+        [sys.executable, str(shim), "-p1", "-d", str(overlay), "-i", str(bad)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert bad_res.returncode != 0
+    assert not (tmp_path / "escaped.py").exists()

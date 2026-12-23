@@ -1,0 +1,57 @@
+{
+  "agent_user": null,
+  "has_py_overlay": false,
+  "research": {
+    "steps": [
+      {
+        "dst": "/workspace",
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-research"
+      },
+      {
+        "cmd": [
+          "{python}",
+          "/workspace/baseline/native_bet_model_compile.py",
+          "/workspace/baseline"
+        ],
+        "op": "run_cmd",
+        "optional": true
+      },
+      {
+        "cmd": [
+          "{python}",
+          "-c",
+          "import hashlib, json, os, platform, shutil, subprocess, sys, sysconfig\nfrom pathlib import Path\nbase = Path('/workspace/baseline')\nsrc = base / 'native_bet_model.c'\nlib = base / ('_native_bet_model' + (sysconfig.get_config_var('EXT_SUFFIX') or '.so'))\nmanifest_path = base / 'native_bet_build_manifest.json'\nif not lib.exists() and shutil.which('cc'):\n    cmd = ['cc', '-std=c11', '-O2', '-shared', '-fPIC', '-fno-fast-math',\n           '-ffp-contract=off', '-Wall', '-Wextra', '-Werror',\n           '-ffile-prefix-map=' + str(base) + '=.',\n           '-I' + sysconfig.get_path('include'), str(src), '-o', str(lib), '-lm']\n    subprocess.run(cmd, check=True, env={**os.environ, 'SOURCE_DATE_EPOCH': '0'})\n    data = lib.read_bytes()\n    manifest = {'command': cmd, 'source_sha256': hashlib.sha256(src.read_bytes()).hexdigest(),\n                'binary_sha256': hashlib.sha256(data).hexdigest(), 'binary_bytes': len(data),\n                'python': sys.version, 'soabi': sysconfig.get_config_var('SOABI'),\n                'machine': platform.machine()}\n    manifest_path.write_text(json.dumps(manifest, indent=2) + '\\n')"
+        ],
+        "op": "run_cmd",
+        "optional": true
+      }
+    ],
+    "wait_socket": null
+  },
+  "schema_version": 1,
+  "service_users": [],
+  "task": "scale_rsi_anytime_valid_improvement_auditor",
+  "test": {
+    "steps": [
+      {
+        "dst": "/tests",
+        "exclude_children": [
+          "test.sh"
+        ],
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-hidden"
+      },
+      {
+        "mode": "go-rwx",
+        "op": "chmod",
+        "paths": [
+          "/tests"
+        ],
+        "recursive": true
+      }
+    ]
+  },
+  "upstream_slug": "anytime-valid-improvement-auditor",
+  "user_ranges": []
+}

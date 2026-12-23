@@ -12,6 +12,7 @@ import os
 from pathlib import Path
 from typing import Any
 
+from .bootstrap_extended import extended_bootstrap_plan
 from .spec import SPECS, ScaleRsiTaskSpec
 
 BOOTSTRAP_SCHEMA_VERSION = 1
@@ -342,6 +343,43 @@ def _task_phase_plans(
 
 def bootstrap_config_for(spec: ScaleRsiTaskSpec) -> dict[str, Any]:
     """Build the declarative container bootstrap payload for one Scale RSI Bench task."""
+    ext = extended_bootstrap_plan(spec)
+    if ext is not None:
+        service_users = ext["service_users"]
+        if service_users is None:
+            service_users = [
+                {
+                    "name": name,
+                    "shell": shell,
+                    "create_home": shell == "/bin/bash",
+                }
+                for name, shell in spec.service_users
+            ]
+        research_cfg: dict[str, Any] = {
+            "steps": ext["research_steps"],
+            "wait_socket": ext["wait_socket"],
+        }
+        if ext["startup_commands"]:
+            research_cfg["startup_commands"] = ext["startup_commands"]
+        if ext["skip_default_timer"]:
+            research_cfg["skip_default_timer"] = True
+        payload: dict[str, Any] = {
+            "schema_version": BOOTSTRAP_SCHEMA_VERSION,
+            "task": spec.task_dir_name,
+            "upstream_slug": spec.upstream_slug,
+            "agent_user": spec.agent_user,
+            "has_py_overlay": spec.has_py_overlay,
+            "service_users": service_users,
+            "user_ranges": ext["user_ranges"],
+            "research": research_cfg,
+            "test": {
+                "steps": ext["test_steps"],
+            },
+        }
+        if ext["groups"]:
+            payload["groups"] = ext["groups"]
+        return payload
+
     user_ranges, research_steps, test_steps, research_wait_socket = _task_phase_plans(spec)
     return {
         "schema_version": BOOTSTRAP_SCHEMA_VERSION,
