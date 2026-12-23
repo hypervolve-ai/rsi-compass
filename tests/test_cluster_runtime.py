@@ -1566,3 +1566,53 @@ def test_cluster_defaults_avoid_internal_environment_bindings(monkeypatch):
     assert "APT_MIRROR" in joined
     assert "tsinghua" not in joined
     assert "tuna" not in joined
+
+
+def test_worker_netns_identity_id_map_helper_and_fallback(tmp_path):
+    """Multi-UID netns helper maps full 0..65535 when permitted and falls back to single-UID."""
+    import importlib.util
+
+    rpc_dir = tmp_path / "rpc"
+    stage_rpc_worker(rpc_dir, default_cwd=str(tmp_path), network_mode="no-network", use_netns=True)
+    spec = importlib.util.spec_from_file_location("staged_worker", rpc_dir / "worker.py")
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    # Full container range should map 0..65535 (or larger capped identity range)
+    assert mod._identity_map_count("0 0 4294967295\n") >= 65536
+    assert mod._identity_map_count("0 1000 1\n") == 1
+    assert mod._identity_map_count("") == 1
+
+    # Simulated root-container /proc/<pid> accepts 1:1 multi-UID mapping without touching setgroups
+    proc_ok = tmp_path / "proc_ok"
+    proc_ok.mkdir()
+    (proc_ok / "uid_map").write_text("", encoding="utf-8")
+    (proc_ok / "gid_map").write_text("", encoding="utf-8")
+    (proc_ok / "setgroups").write_text("allow\n", encoding="utf-8")
+    mapped = mod._write_child_id_maps(
+        proc_ok,
+        uid_range=65536,
+        gid_range=65536,
+        fallback_uid=0,
+        fallback_gid=0,
+    )
+    assert mapped == "identity"
+    assert (proc_ok / "uid_map").read_text(encoding="utf-8") == "0 0 65536\n"
+    assert (proc_ok / "gid_map").read_text(encoding="utf-8") == "0 0 65536\n"
+    assert (proc_ok / "setgroups").read_text(encoding="utf-8") == "allow\n"
+
+    # Simulated unprivileged host (uid_range=1) writes setgroups=deny + single-UID map
+    proc_unpriv = tmp_path / "proc_unpriv"
+    proc_unpriv.mkdir()
+    mapped_unpriv = mod._write_child_id_maps(
+        proc_unpriv,
+        uid_range=1,
+        gid_range=1,
+        fallback_uid=1000,
+        fallback_gid=1000,
+    )
+    assert mapped_unpriv == "single"
+    assert (proc_unpriv / "setgroups").read_text(encoding="utf-8") == "deny\n"
+    assert (proc_unpriv / "uid_map").read_text(encoding="utf-8") == "0 1000 1\n"
+    assert (proc_unpriv / "gid_map").read_text(encoding="utf-8") == "0 1000 1\n"

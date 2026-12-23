@@ -36,6 +36,7 @@ from __future__ import annotations
 import argparse
 import base64
 from concurrent.futures import ThreadPoolExecutor
+import ctypes
 import fcntl
 import fnmatch
 import ipaddress
@@ -59,6 +60,126 @@ from uuid import uuid4
 SIOCGIFFLAGS = 0x8913
 SIOCSIFFLAGS = 0x8914
 IFF_UP = 0x1
+CLONE_NEWUSER = 0x10000000
+CLONE_NEWNET = 0x40000000
+MAX_IDENTITY_ID_MAP = 4294967295
+
+
+def _identity_map_count(raw_map: str, *, cap: int = MAX_IDENTITY_ID_MAP) -> int:
+    """Return an identity 0..N ID range available in the parent user namespace (1 if unprivileged)."""
+    for line in raw_map.splitlines():
+        parts = line.split()
+        if len(parts) != 3:
+            continue
+        try:
+            inside, outside, length = int(parts[0]), int(parts[1]), int(parts[2])
+        except ValueError:
+            continue
+        if inside == 0 and outside == 0 and length > 1:
+            return min(length, cap)
+    return 1
+
+
+def _write_child_id_maps(
+    proc_dir: Path,
+    *,
+    uid_range: int,
+    gid_range: int,
+    fallback_uid: int,
+    fallback_gid: int,
+) -> str:
+    """Map full container UID/GID range into an isolated user+net namespace when CAP_SETUID allows."""
+    if uid_range > 1 and gid_range > 1:
+        uid_written = False
+        try:
+            (proc_dir / "uid_map").write_text(f"0 0 {uid_range}\\n", encoding="utf-8")
+            uid_written = True
+            (proc_dir / "gid_map").write_text(f"0 0 {gid_range}\\n", encoding="utf-8")
+            return "identity"
+        except OSError:
+            if uid_written:
+                try:
+                    (proc_dir / "setgroups").write_text("deny\\n", encoding="utf-8")
+                except OSError:
+                    pass
+                (proc_dir / "gid_map").write_text(f"0 {fallback_gid} 1\\n", encoding="utf-8")
+                return "single"
+    try:
+        (proc_dir / "setgroups").write_text("deny\\n", encoding="utf-8")
+    except OSError:
+        pass
+    (proc_dir / "uid_map").write_text(f"0 {fallback_uid} 1\\n", encoding="utf-8")
+    (proc_dir / "gid_map").write_text(f"0 {fallback_gid} 1\\n", encoding="utf-8")
+    return "single"
+
+
+def _spawn_in_isolated_netns(child_args: list[str]) -> int:
+    """Launch worker inside CLONE_NEWUSER|CLONE_NEWNET preserving multi-UID maps when root."""
+    c2p_r, c2p_w = os.pipe()
+    p2c_r, p2c_w = os.pipe()
+    proc: subprocess.Popen | None = None
+    try:
+        proc = subprocess.Popen(
+            [
+                sys.executable,
+                "-u",
+                __file__,
+                *child_args,
+                "--netns-ready-fd",
+                str(c2p_w),
+                "--netns-go-fd",
+                str(p2c_r),
+            ],
+            pass_fds=(c2p_w, p2c_r),
+        )
+        os.close(c2p_w)
+        c2p_w = -1
+        os.close(p2c_r)
+        p2c_r = -1
+
+        status = os.read(c2p_r, 16)
+        os.close(c2p_r)
+        c2p_r = -1
+        if status != b"OK":
+            os.close(p2c_w)
+            p2c_w = -1
+            proc.wait()
+            proc = None
+            return subprocess.run(
+                ["unshare", "-rn", sys.executable, "-u", __file__, *child_args],
+                check=False,
+            ).returncode
+
+        if os.geteuid() == 0:
+            try:
+                uid_range = _identity_map_count(Path("/proc/self/uid_map").read_text(encoding="utf-8"))
+                gid_range = _identity_map_count(Path("/proc/self/gid_map").read_text(encoding="utf-8"))
+            except OSError:
+                uid_range = gid_range = 1
+        else:
+            uid_range = gid_range = 1
+
+        _write_child_id_maps(
+            Path(f"/proc/{proc.pid}"),
+            uid_range=uid_range,
+            gid_range=gid_range,
+            fallback_uid=os.getuid(),
+            fallback_gid=os.getgid(),
+        )
+        os.write(p2c_w, b"GO")
+        os.close(p2c_w)
+        p2c_w = -1
+        return proc.wait()
+    finally:
+        for fd in (c2p_r, c2p_w, p2c_r, p2c_w):
+            if fd >= 0:
+                try:
+                    os.close(fd)
+                except OSError:
+                    pass
+        if proc is not None and proc.poll() is None:
+            proc.terminate()
+            proc.wait()
 
 
 def _atomic_write_json(path: Path, payload: dict) -> None:
@@ -928,7 +1049,34 @@ def main() -> int:
     parser.add_argument("--config", required=True)
     parser.add_argument("--in-netns", action="store_true")
     parser.add_argument("--allowlist-socket", default=None)
+    parser.add_argument("--netns-ready-fd", type=int, default=None)
+    parser.add_argument("--netns-go-fd", type=int, default=None)
     args = parser.parse_args()
+
+    if args.netns_ready_fd is not None and args.netns_go_fd is not None:
+        libc = ctypes.CDLL(None, use_errno=True)
+        rc = libc.unshare(CLONE_NEWUSER | CLONE_NEWNET)
+        if rc != 0:
+            try:
+                os.write(args.netns_ready_fd, b"ERR")
+            finally:
+                os.close(args.netns_ready_fd)
+                os.close(args.netns_go_fd)
+            return 125
+        os.write(args.netns_ready_fd, b"OK")
+        os.close(args.netns_ready_fd)
+        ack = b""
+        while len(ack) < 2:
+            chunk = os.read(args.netns_go_fd, 2 - len(ack))
+            if not chunk:
+                break
+            ack += chunk
+        os.close(args.netns_go_fd)
+        if ack != b"GO":
+            return 125
+        os.setgid(0)
+        os.setuid(0)
+        args.in_netns = True
 
     rpc_dir = Path(args.rpc_dir)
     config = json.loads(Path(args.config).read_text(encoding="utf-8"))
@@ -941,6 +1089,13 @@ def main() -> int:
     use_netns = bool(config.get("use_netns")) or network_mode in ("no-network", "allowlist")
 
     if not args.in_netns and use_netns:
+        child_args = [
+            "--rpc-dir",
+            str(rpc_dir),
+            "--config",
+            str(args.config),
+            "--in-netns",
+        ]
         if use_pod_proxy:
             allowed_hosts = list(config.get("allowed_hosts") or [])
             policy_raw = config.get("policy_file")
@@ -953,44 +1108,15 @@ def main() -> int:
                 initial_mode=network_mode,
             )
             try:
-                proc = subprocess.run(
-                    [
-                        "unshare",
-                        "-rn",
-                        sys.executable,
-                        "-u",
-                        __file__,
-                        "--rpc-dir",
-                        str(rpc_dir),
-                        "--config",
-                        str(args.config),
-                        "--in-netns",
-                        "--allowlist-socket",
-                        str(sock_path),
-                    ],
-                    check=False,
+                return _spawn_in_isolated_netns(
+                    [*child_args, "--allowlist-socket", str(sock_path)]
                 )
-                return proc.returncode
             finally:
                 proxy_server.shutdown()
                 proxy_server.server_close()
                 if sock_path.exists():
                     sock_path.unlink(missing_ok=True)
-        os.execvp(
-            "unshare",
-            [
-                "unshare",
-                "-rn",
-                sys.executable,
-                "-u",
-                __file__,
-                "--rpc-dir",
-                str(rpc_dir),
-                "--config",
-                str(args.config),
-                "--in-netns",
-            ],
-        )
+        return _spawn_in_isolated_netns(child_args)
 
     return _run_worker(rpc_dir, config, args.allowlist_socket)
 

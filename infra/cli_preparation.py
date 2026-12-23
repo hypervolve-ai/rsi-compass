@@ -20,8 +20,12 @@ from infra.agent_runtime import (
 REMOTE_HASH_HELPERS = """import hashlib,json,os,platform,shutil,subprocess
 from pathlib import Path
 def file_hash(path):
+    # Stream in 1 MiB chunks for compatibility with Python 3.10 container runtimes.
+    digest=hashlib.sha256()
     with Path(path).open("rb") as stream:
-        return hashlib.file_digest(stream,"sha256").hexdigest()
+        for chunk in iter(lambda: stream.read(1<<20), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
 def package_digest(root):
     root=Path(root)
     if root.is_symlink() or not root.is_dir():

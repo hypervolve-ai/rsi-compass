@@ -21,6 +21,28 @@ from infra.task_environment import (
 
 
 PROXY_VARIABLES = ("HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy")
+CLUSTER_ENVIRONMENT_PREFIX = "infra.cluster_environment:"
+DEFAULT_CLUSTER_TTL_SECONDS = 14400
+CLUSTER_TTL_HEADROOM_SECONDS = 3600
+
+
+def _is_cluster_environment_path(import_path):
+    return isinstance(import_path, str) and import_path.startswith(CLUSTER_ENVIRONMENT_PREFIX)
+
+
+def _max_phase_timeout_sec(config):
+    timeouts = []
+    for agent in config.get("agents") or ():
+        if isinstance(agent, dict):
+            raw = agent.get("override_timeout_sec")
+            if isinstance(raw, (int, float)) and raw > 0:
+                timeouts.append(int(raw))
+    verifier = config.get("verifier")
+    if isinstance(verifier, dict):
+        raw = verifier.get("override_timeout_sec")
+        if isinstance(raw, (int, float)) and raw > 0:
+            timeouts.append(int(raw))
+    return max(timeouts, default=0)
 
 
 def validate_environment_import_path(import_path, *, flag="--env-import-path"):
@@ -170,6 +192,17 @@ def apply_environment_override(
         kwargs["backend_base"] = validated_backend
     if extra_kwargs:
         config.setdefault("environment", {}).setdefault("kwargs", {}).update(extra_kwargs)
+    if (
+        _is_cluster_environment_path(env_backend) or _is_cluster_environment_path(env_import_path)
+    ) and "ttl_seconds" not in extra_kwargs:
+        max_phase_timeout = _max_phase_timeout_sec(config)
+        if max_phase_timeout > 0:
+            kwargs = config.setdefault("environment", {}).setdefault("kwargs", {})
+            # Keep remote cluster leases alive past the longest declared phase plus startup headroom.
+            kwargs.setdefault(
+                "ttl_seconds",
+                max(DEFAULT_CLUSTER_TTL_SECONDS, max_phase_timeout + CLUSTER_TTL_HEADROOM_SECONDS),
+            )
     return config
 
 

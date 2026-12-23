@@ -773,3 +773,72 @@ def test_search_mutator_validates_environment_overrides_eagerly():
             **common,
             env_kwargs={"backend_base": "a.b:Backend"},
         )
+
+
+def test_apply_environment_override_auto_sizes_cluster_ttl_across_launchers():
+    """Cluster sandbox backends automatically size ttl_seconds above the longest phase timeout."""
+    # Direct apply_environment_override checks (long budget, short budget, explicit override, non-cluster).
+    long_cfg = {
+        "agents": [{"name": "nop", "override_timeout_sec": 21600}],
+        "verifier": {"override_timeout_sec": 14400},
+        "environment": {"import_path": "tasks.jev_rsi_task_n.environment:JEVEnvironment"},
+    }
+    task_launcher.apply_environment_override(
+        long_cfg,
+        env_backend="infra.cluster_environment:ClusterSandboxEnvironment",
+        task_mixin="tasks.jev_rsi_task_n.environment:JEVTaskMixin",
+    )
+    assert long_cfg["environment"]["kwargs"]["ttl_seconds"] == 25200
+
+    short_cfg = {
+        "agents": [{"name": "nop", "override_timeout_sec": 7200}],
+        "verifier": {"override_timeout_sec": 2700},
+        "environment": {"import_path": "tasks.proteingym_common.environment:ProteinGymEnvironment"},
+    }
+    task_launcher.apply_environment_override(
+        short_cfg,
+        env_import_path="infra.cluster_environment:GpuProxyEnvironment",
+    )
+    assert short_cfg["environment"]["kwargs"]["ttl_seconds"] == 14400
+
+    explicit_cfg = {
+        "agents": [{"name": "nop", "override_timeout_sec": 28800}],
+        "verifier": {"override_timeout_sec": 14400},
+        "environment": {},
+    }
+    task_launcher.apply_environment_override(
+        explicit_cfg,
+        env_backend="infra.cluster_environment:ClusterSandboxEnvironment",
+        task_mixin="tasks.terminus2opt_task_n.environment:Terminus2OptTaskMixin",
+        env_kwargs={"ttl_seconds": 9000},
+    )
+    assert explicit_cfg["environment"]["kwargs"]["ttl_seconds"] == 9000
+
+    non_cluster_cfg = {
+        "agents": [{"name": "nop", "override_timeout_sec": 28800}],
+        "verifier": {"override_timeout_sec": 14400},
+        "environment": {},
+    }
+    task_launcher.apply_environment_override(
+        non_cluster_cfg,
+        env_backend="custom.backend:RemoteEnv",
+        task_mixin="tasks.jev_rsi_task_n.environment:JEVTaskMixin",
+    )
+    assert "ttl_seconds" not in non_cluster_cfg["environment"]["kwargs"]
+
+    # End-to-end check on JEV Task N (6h) and PTB Task B (5h) launchers.
+    jev_n = importlib.import_module("tasks.jev_rsi_task_n.run")
+    jev_cfg = jev_n.build_config(
+        6,
+        {"name": "nop"},
+        env_backend="infra.cluster_environment:ClusterSandboxEnvironment",
+    )
+    assert jev_cfg["environment"]["kwargs"]["ttl_seconds"] == 25200
+
+    ptb_b = importlib.import_module("tasks.post_training_task_b.run")
+    ptb_cfg = ptb_b.build_config(
+        {},
+        {"name": "nop"},
+        env_backend="infra.cluster_environment:ClusterSandboxEnvironment",
+    )
+    assert ptb_cfg["environment"]["kwargs"]["ttl_seconds"] == 21600
