@@ -1259,3 +1259,242 @@ def test_terminus2opt_model_gateway_mailbox_clears_stale_requests(tmp_path):
         finally:
             upstream.shutdown()
             thread.join(timeout=5)
+
+
+def test_terminus2opt_model_gateway_buffers_upstream_sse_for_non_streaming_clients(tmp_path):
+    """Non-streaming /chat/completions clients transparently stream upstream to avoid 504
+    timeouts."""
+    from http.server import BaseHTTPRequestHandler
+    import socketserver
+    import threading
+    import urllib.request
+
+    from tasks.terminus2opt_common.model_gateway import ModelGrant, model_gateway_mailbox
+    from tasks.terminus2opt_common.trial_worker import _local_model_url_mailbox
+
+    received: list[dict] = []
+
+    class StreamingUpstream(BaseHTTPRequestHandler):
+        def log_message(self, *_args):
+            pass
+
+        def do_POST(self):
+            size = int(self.headers.get("Content-Length", "0"))
+            body = json.loads(self.rfile.read(size))
+            received.append(body)
+            chunks = [
+                {
+                    "id": "chatcmpl-sse-1",
+                    "object": "chat.completion.chunk",
+                    "created": 1700000000,
+                    "model": "glm-5.3-flash",
+                    "system_fingerprint": "vllm-test",
+                    "choices": [
+                        {
+                            "index": 0,
+                            "delta": {"role": "assistant", "content": ""},
+                            "finish_reason": None,
+                        }
+                    ],
+                },
+                {
+                    "id": "chatcmpl-sse-1",
+                    "object": "chat.completion.chunk",
+                    "created": 1700000000,
+                    "model": "glm-5.3-flash",
+                    "choices": [
+                        {
+                            "index": 0,
+                            "delta": {"reasoning": "Step 1. "},
+                            "finish_reason": None,
+                        }
+                    ],
+                },
+                {
+                    "id": "chatcmpl-sse-1",
+                    "object": "chat.completion.chunk",
+                    "created": 1700000000,
+                    "model": "glm-5.3-flash",
+                    "choices": [
+                        {
+                            "index": 0,
+                            "delta": {"reasoning": "Step 2.", "content": "Hello"},
+                            "finish_reason": None,
+                        }
+                    ],
+                },
+                {
+                    "id": "chatcmpl-sse-1",
+                    "object": "chat.completion.chunk",
+                    "created": 1700000000,
+                    "model": "glm-5.3-flash",
+                    "choices": [
+                        {
+                            "index": 0,
+                            "delta": {"content": " world"},
+                            "finish_reason": "stop",
+                        }
+                    ],
+                },
+                {
+                    "id": "chatcmpl-sse-1",
+                    "object": "chat.completion.chunk",
+                    "created": 1700000000,
+                    "model": "glm-5.3-flash",
+                    "choices": [],
+                    "usage": {"prompt_tokens": 120, "completion_tokens": 35, "total_tokens": 155},
+                },
+            ]
+            payload = (
+                "".join(f"data: {json.dumps(chunk)}\n\n" for chunk in chunks) + "data: [DONE]\n\n"
+            ).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+            self.send_header("Content-Length", str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
+
+    with socketserver.ThreadingTCPServer(("127.0.0.1", 0), StreamingUpstream) as upstream:
+        port = upstream.server_address[1]
+        thread = threading.Thread(target=upstream.serve_forever, daemon=True)
+        thread.start()
+        try:
+            grant = ModelGrant("glm-5.3-flash", reasoning_effort="max", max_requests=3)
+            mailbox_dir = tmp_path / "mailbox"
+            with (
+                model_gateway_mailbox(mailbox_dir, grant, f"http://127.0.0.1:{port}", "secret-key"),
+                _local_model_url_mailbox(str(mailbox_dir)) as local_v1,
+            ):
+                req = urllib.request.Request(
+                    f"{local_v1}/chat/completions",
+                    data=json.dumps({"model": "glm-5.3-flash", "messages": []}).encode(),
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+                with opener.open(req, timeout=15) as resp:
+                    assert "application/json" in resp.headers.get("Content-Type", "")
+                    result = json.loads(resp.read().decode())
+                assert received[0]["stream"] is True
+                assert received[0]["stream_options"] == {"include_usage": True}
+                assert result["id"] == "chatcmpl-sse-1"
+                assert result["object"] == "chat.completion"
+                assert result["system_fingerprint"] == "vllm-test"
+                choice = result["choices"][0]
+                assert choice["finish_reason"] == "stop"
+                assert choice["message"]["role"] == "assistant"
+                assert choice["message"]["content"] == "Hello world"
+                assert choice["message"]["reasoning"] == "Step 1. Step 2."
+                assert result["usage"]["total_tokens"] == 155
+                assert grant.summary()["usage"] == {
+                    "prompt_tokens": 120,
+                    "completion_tokens": 35,
+                    "total_tokens": 155,
+                }
+        finally:
+            upstream.shutdown()
+            thread.join(timeout=5)
+
+
+def test_terminus2opt_model_gateway_falls_back_when_upstream_rejects_stream_options(tmp_path):
+    """Upstreams rejecting stream_options with HTTP 400 fall back cleanly without counting
+    outage."""
+    from http.server import BaseHTTPRequestHandler
+    import socketserver
+    import threading
+    import urllib.request
+
+    from tasks.terminus2opt_common.model_gateway import ModelGrant, model_gateway_mailbox
+    from tasks.terminus2opt_common.trial_worker import _local_model_url_mailbox
+
+    received: list[dict] = []
+
+    class StrictNonStreamUpstream(BaseHTTPRequestHandler):
+        def log_message(self, *_args):
+            pass
+
+        def do_POST(self):
+            size = int(self.headers.get("Content-Length", "0"))
+            body = json.loads(self.rfile.read(size))
+            received.append(body)
+            if "stream_options" in body:
+                err = json.dumps(
+                    {"error": {"message": "Unknown parameter: stream_options"}}
+                ).encode()
+                self.send_response(400)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(err)))
+                self.end_headers()
+                self.wfile.write(err)
+                return
+            resp = json.dumps(
+                {
+                    "id": "cmpl-fallback",
+                    "object": "chat.completion",
+                    "choices": [{"index": 0, "message": {"role": "assistant", "content": "ok"}}],
+                    "usage": {"prompt_tokens": 5, "completion_tokens": 2},
+                }
+            ).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(resp)))
+            self.end_headers()
+            self.wfile.write(resp)
+
+    with socketserver.ThreadingTCPServer(("127.0.0.1", 0), StrictNonStreamUpstream) as upstream:
+        port = upstream.server_address[1]
+        thread = threading.Thread(target=upstream.serve_forever, daemon=True)
+        thread.start()
+        try:
+            grant = ModelGrant("gpt-test", max_requests=2)
+            mailbox_dir = tmp_path / "mailbox"
+            with (
+                model_gateway_mailbox(mailbox_dir, grant, f"http://127.0.0.1:{port}", "secret"),
+                _local_model_url_mailbox(str(mailbox_dir)) as local_v1,
+            ):
+                req = urllib.request.Request(
+                    f"{local_v1}/chat/completions",
+                    data=json.dumps({"model": "gpt-test", "messages": []}).encode(),
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+                with opener.open(req, timeout=15) as resp:
+                    result = json.loads(resp.read().decode())
+                assert len(received) == 2
+                assert received[0]["stream"] is True
+                assert not received[1].get("stream")
+                assert "stream_options" not in received[1]
+                assert result["id"] == "cmpl-fallback"
+                assert grant.summary()["outage_wall_sec"] == 0.0
+                assert grant.summary()["requests"] == 1
+        finally:
+            upstream.shutdown()
+            thread.join(timeout=5)
+
+
+def test_reassemble_chat_completion_sse_tool_calls_and_truncation():
+    """SSE reassembly merges tool calls cleanly and rejects truncated streams."""
+    import http.client
+    import pytest
+
+    from tasks.terminus2opt_common.model_gateway import reassemble_chat_completion_sse
+
+    lines = [
+        b'data: {"id":"c1","created":1,"model":"m","choices":[{"index":0,"delta":{"role":"assistant","tool_calls":[{"index":0,"id":"call_1","type":"function","function":{"name":"run","arguments":"{\\"a\\":"}}]},"finish_reason":null}]}\n',
+        b'data: {"id":"c1","created":1,"model":"m","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"1}"}}]},"finish_reason":"tool_calls"}]}\n',
+        b"data: [DONE]\n",
+    ]
+    out = reassemble_chat_completion_sse(lines)
+    msg = out["choices"][0]["message"]
+    assert msg["content"] is None
+    assert msg["tool_calls"] == [
+        {"id": "call_1", "type": "function", "function": {"name": "run", "arguments": '{"a":1}'}}
+    ]
+    assert out["choices"][0]["finish_reason"] == "tool_calls"
+
+    truncated = [
+        b'data: {"id":"c2","created":1,"model":"m","choices":[{"index":0,"delta":{"role":"assistant","content":"partial"},"finish_reason":null}]}\n',
+    ]
+    with pytest.raises(http.client.IncompleteRead):
+        reassemble_chat_completion_sse(truncated)
