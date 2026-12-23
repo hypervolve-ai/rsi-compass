@@ -1,0 +1,52 @@
+{
+  "agent_user": null,
+  "has_py_overlay": false,
+  "research": {
+    "steps": [
+      {
+        "dst": "/workspace",
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-research"
+      }
+    ],
+    "wait_socket": null
+  },
+  "schema_version": 1,
+  "service_users": [
+    {
+      "create_home": false,
+      "name": "ofs-policy",
+      "shell": "/usr/sbin/nologin"
+    }
+  ],
+  "task": "scale_rsi_online_feature_scheduling",
+  "test": {
+    "steps": [
+      {
+        "dst": "/tests",
+        "exclude_children": [
+          "test.sh"
+        ],
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-hidden"
+      },
+      {
+        "mode": "go-rwx",
+        "op": "chmod",
+        "paths": [
+          "/tests"
+        ],
+        "recursive": true
+      },
+      {
+        "mode": "0700",
+        "op": "chmod",
+        "paths": [
+          "/tests"
+        ]
+      }
+    ]
+  },
+  "upstream_slug": "online-feature-scheduling",
+  "user_ranges": []
+}

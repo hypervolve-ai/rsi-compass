@@ -1,0 +1,69 @@
+{
+  "agent_user": null,
+  "has_py_overlay": false,
+  "research": {
+    "steps": [
+      {
+        "dst": "/workspace",
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-research",
+        "symlink_children": [
+          "data/train.bin"
+        ]
+      },
+      {
+        "mode": "a-w",
+        "op": "chmod",
+        "optional": true,
+        "paths": [
+          "/workspace/data/val.bin",
+          "/workspace/data/val_ood.bin",
+          "/workspace/data/meta.json"
+        ]
+      },
+      {
+        "clean_dst": true,
+        "dst": "/opt/hf",
+        "op": "copy_tree",
+        "optional": true,
+        "src": "/opt/scale-rsi-models/hf_home"
+      }
+    ],
+    "wait_socket": null
+  },
+  "schema_version": 1,
+  "service_users": [],
+  "task": "scale_rsi_moe_router_design",
+  "test": {
+    "steps": [
+      {
+        "dst": "/tests",
+        "exclude_children": [
+          "test.sh"
+        ],
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-hidden",
+        "symlink_children": [
+          "data/train.bin"
+        ]
+      },
+      {
+        "clean_dst": true,
+        "dst": "/opt/hf",
+        "op": "copy_tree",
+        "optional": true,
+        "src": "/opt/scale-rsi-models/hf_home"
+      },
+      {
+        "mode": "a+rX,go-w",
+        "op": "chmod",
+        "paths": [
+          "/tests"
+        ],
+        "recursive": true
+      }
+    ]
+  },
+  "upstream_slug": "moe-router-design",
+  "user_ranges": []
+}

@@ -81,6 +81,26 @@ same-family **Near (`Task N`)** task (near-transfer evaluation):
   [design](docs/design/terminus2opt-harness-tasks.md) and
   [Terminus2OPT README](tasks/terminus2opt_common/README.md).
 
+### Additional Suite: Scale RSI Bench (10 Domains)
+
+RSI-Compass also integrates **10 representative domain tasks** from MIT-licensed
+[Scale RSI Bench](https://github.com/scaleapi/rsi-benchmark) (one task per upstream domain:
+[Alignment](tasks/scale_rsi_agent_safety_monitor/README.md),
+[Applied](tasks/scale_rsi_low_autocorrelation_sequence_search/README.md),
+[Architecture](tasks/scale_rsi_fixed_state_recall_mixer/README.md),
+[Data](tasks/scale_rsi_policy_aware_trajectory_curation/README.md),
+[Evals](tasks/scale_rsi_counterfactual_model_understanding/README.md),
+[Harness Optimization](tasks/scale_rsi_blind_spot_orchestration/README.md),
+[Infra & Systems](tasks/scale_rsi_online_feature_scheduling/README.md),
+[Multimodal](tasks/scale_rsi_long_video_token_compression/README.md),
+[Post-training](tasks/scale_rsi_internalizing_agent_skills/README.md), and
+[Pre-training](tasks/scale_rsi_moe_router_design/README.md)). Each task preserves upstream
+`task.toml` budgets, verbatim `instruction.md`, and offline held-out test verification, with
+phase-separated asset staging via `tasks/<task>/prepare_assets.py` and native support for both
+Docker Compose and `ClusterSandboxEnvironment`; see
+[Scale RSI Bench design](docs/design/scale-rsi-bench-integration.md) and
+[development guide](docs/dev/scale-rsi-bench.md).
+
 ## Leaderboard
 
 The [Live Leaderboard](https://hypervolve-ai.github.io/rsi-compass/)
@@ -223,6 +243,7 @@ DGM-H `hyperagent`), use `evolution/families/<family>/search.py`; see the
 | `tasks/<task>/`              | Standalone task definition (`task.toml`, `instruction.md`, `run.py`, `environment/`, `tests/`, `provenance.json`, plus optional `regrade.py` / `audit.py`) |
 | `tasks/proteingym_common/`   | Shared science task library for ProteinGym Task B / Task N                                                                                                 |
 | `tasks/terminus2opt_common/` | Shared target-harness engine for Terminus2OPT Task B / Task N                                                                                              |
+| `tasks/scale_rsi_common/`    | Shared asset staging, phase runtime, and launcher for the 10 Scale RSI Bench domain tasks                                                                  |
 | `evolution/`                 | Reusable isolated evolution methods (`skills_evolve/`, `search/`, `hill_climb/`, `hyperagent/`) and per-family adapters (`families/`)                      |
 | `leaderboard/`               | Leaderboard registry, validated entries, ingestion/render CLI, and static web UI                                                                           |
 | `infra/`                     | Shared launcher, environment isolation, source snapshots, evaluation/recovery, audit, and agent preparation                                                |
@@ -264,6 +285,10 @@ evaluation tools remain governed by their respective original licenses:
   (gated) and [phylobio/BiomniBench-DA](https://huggingface.co/datasets/phylobio/BiomniBench-DA),
   downloaded externally via `prepare_assets.py`; upstream notices and digests are retained in
   `UPSTREAM_LICENSE.txt`, `manifest.json`, and `provenance.json`.
+- **Scale RSI Bench**: ten domain-representative tasks derived from MIT-licensed
+  [scaleapi/rsi-benchmark](https://github.com/scaleapi/rsi-benchmark) (pinned commit and per-file
+  provenance in each task's `UPSTREAM_LICENSE.txt` and `provenance.json`); upstream workspace,
+  hidden test data, and public model checkpoints are staged externally via `prepare_assets.py`.
 - **Execution**: powered by [Harbor](https://github.com/harbor-framework/harbor). Upstream notices,
   licenses, and checksums are retained per task in `NOTICE.md`, `UPSTREAM_LICENSE.txt`, and
   `provenance.json`.

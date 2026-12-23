@@ -1,0 +1,64 @@
+{
+  "agent_user": null,
+  "has_py_overlay": false,
+  "research": {
+    "steps": [
+      {
+        "dst": "/workspace",
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-research"
+      },
+      {
+        "dst": "/workspace/models/Qwen3.5-4B",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-models/Qwen3.5-4B"
+      }
+    ],
+    "wait_socket": null
+  },
+  "schema_version": 1,
+  "service_users": [],
+  "task": "scale_rsi_internalizing_agent_skills",
+  "test": {
+    "steps": [
+      {
+        "dst": "/tests",
+        "exclude_children": [
+          "test.sh"
+        ],
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-hidden"
+      },
+      {
+        "dst": "/opt/models/Qwen3.5-4B",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-models/Qwen3.5-4B"
+      },
+      {
+        "op": "chown",
+        "owner": "root:root",
+        "paths": [
+          "/tests"
+        ],
+        "recursive": true
+      },
+      {
+        "mode": "0700",
+        "op": "chmod",
+        "paths": [
+          "/tests"
+        ]
+      }
+    ]
+  },
+  "upstream_slug": "internalizing-agent-skills-into-model-weights",
+  "user_ranges": [
+    {
+      "count": 64,
+      "home": "/nonexistent",
+      "prefix": "ep",
+      "shell": "/bin/bash",
+      "width": 2
+    }
+  ]
+}

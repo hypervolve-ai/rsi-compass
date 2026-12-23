@@ -1,0 +1,60 @@
+{
+  "agent_user": null,
+  "has_py_overlay": false,
+  "research": {
+    "steps": [
+      {
+        "dst": "/workspace",
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-research"
+      }
+    ],
+    "wait_socket": null
+  },
+  "schema_version": 1,
+  "service_users": [
+    {
+      "create_home": false,
+      "name": "rsiworker",
+      "shell": "/usr/sbin/nologin"
+    }
+  ],
+  "task": "scale_rsi_fixed_state_recall_mixer",
+  "test": {
+    "steps": [
+      {
+        "dst": "/tests",
+        "exclude_children": [
+          "test.sh"
+        ],
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-hidden"
+      },
+      {
+        "op": "chown",
+        "owner": "root:root",
+        "paths": [
+          "/tests"
+        ],
+        "recursive": true
+      },
+      {
+        "mode": "a+rX,go-w",
+        "op": "chmod",
+        "paths": [
+          "/tests"
+        ],
+        "recursive": true
+      },
+      {
+        "mode": "0600",
+        "op": "chmod",
+        "paths": [
+          "/tests/hidden_config.json"
+        ]
+      }
+    ]
+  },
+  "upstream_slug": "fixed-state-recall-mixer",
+  "user_ranges": []
+}
