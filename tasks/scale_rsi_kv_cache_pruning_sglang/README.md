@@ -15,7 +15,7 @@ Design, implement and tune a heavy-hitter KV-cache pruning policy inside SGLang,
 - **Data visibility:** `hidden-test` (research mounts only `research/`; hidden test files and
   splits live under `hidden/` and are mounted exclusively into the separate verifier container)
 
-- **External task-service environment variables:** `OPENAI_API_KEY`, `OPENAI_BASE_URL`.
+- **External task-service environment variables:** `H2O_JUDGE_API_KEY`, `H2O_JUDGE_BASE_URL`, `H2O_JUDGE_MODEL`, `OPENAI_API_KEY`, `OPENAI_BASE_URL`.
 
 ## Budget, Hardware, and Scoring
 

@@ -15,7 +15,7 @@
       },
       {
         "dst": "/opt/bench",
-        "op": "symlink",
+        "op": "copy_tree",
         "src": "/opt/scale-rsi-research/bench"
       },
       {
@@ -57,7 +57,7 @@
       },
       {
         "dst": "/opt/hard_bench",
-        "op": "symlink",
+        "op": "copy_tree",
         "src": "/opt/scale-rsi-hidden/hard_bench"
       },
       {

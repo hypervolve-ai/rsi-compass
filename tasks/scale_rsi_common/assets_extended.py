@@ -16,12 +16,169 @@ from . import paths as asset_paths
 from .spec import ScaleRsiTaskSpec
 
 
-def _sha256_file(path: Path) -> str:
-    digest = hashlib.sha256()
+def _hash_file(path: Path, algorithm: str = "sha256") -> str:
+    digest = hashlib.new(algorithm)
     with path.open("rb") as stream:
         for chunk in iter(lambda: stream.read(1 << 20), b""):
             digest.update(chunk)
     return digest.hexdigest()
+
+
+def _sha256_file(path: Path) -> str:
+    return _hash_file(path, "sha256")
+
+
+def _patch_pdhg_judge_model(judge_path: Path) -> None:
+    """Allow `PDHG_JUDGE_MODEL` to override the compliance judge model id.
+
+    Upstream `improve-pdhg/evaluation/judge.py` prepends `"openai/"` whenever
+    `PDHG_JUDGE_BASE_URL` is not `api.openai.com`. OpenAI-compatible gateways that register bare
+    model ids (for example `gpt-6-luna` without a provider prefix) reject `"openai/gpt-6-luna"`.
+    When `PDHG_JUDGE_MODEL` is unset or empty, this preserves the exact upstream model selection.
+    """
+    text = judge_path.read_text(encoding="utf-8")
+    target_req = (
+        '    requested_model = MODEL if address.hostname == "api.openai.com" else "openai/" + MODEL'
+    )
+    replacement_req = (
+        '    default_model = MODEL if address.hostname == "api.openai.com" else "openai/" + MODEL\n'
+        '    requested_model = os.environ.get("PDHG_JUDGE_MODEL", "").strip() or default_model'
+    )
+    target_report = (
+        '        "status": status, "model": MODEL, "reasoning_effort": REASONING_EFFORT,'
+    )
+    replacement_report = (
+        '        "status": status,\n'
+        '        "model": os.environ.get("PDHG_JUDGE_MODEL", "").strip() or MODEL,\n'
+        '        "reasoning_effort": REASONING_EFFORT,'
+    )
+    if replacement_req not in text:
+        if target_req not in text:
+            raise RuntimeError(f"Expected judge model selection line not found in {judge_path}")
+        text = text.replace(target_req, replacement_req, 1)
+    if replacement_report not in text:
+        if target_report not in text:
+            raise RuntimeError(f"Expected judge report model line not found in {judge_path}")
+        text = text.replace(target_report, replacement_report, 1)
+    judge_path.write_text(text, encoding="utf-8")
+
+
+def _patch_hpo_proxy_model(proxy_path: Path) -> None:
+    """Allow `HPO_MODEL` to override the upstream LLM model id in `llm_proxy.py`.
+
+    Upstream `llm-hpo-harness/llm_proxy.py` prepends `"anthropic/"` whenever
+    `LITELLM_PROXY_API_BASE` is configured. OpenAI-compatible gateways that expose bare model ids
+    (for example `claude-opus-5-5`) reject `"anthropic/claude-opus-5-5"`. When `HPO_MODEL` is unset
+    or empty, this preserves the exact upstream `MODEL_PREFIX + args.model` value.
+    """
+    text = proxy_path.read_text(encoding="utf-8")
+    replacements = (
+        (
+            "args = p.parse_args()\n",
+            'args = p.parse_args()\nTARGET_MODEL = os.environ.get("HPO_MODEL", "").strip() or (MODEL_PREFIX + args.model)\n',
+        ),
+        (
+            '        body["model"] = MODEL_PREFIX + args.model\n',
+            '        body["model"] = TARGET_MODEL\n',
+        ),
+        (
+            '                                "model": MODEL_PREFIX + args.model, "status": status,\n',
+            '                                "model": TARGET_MODEL, "status": status,\n',
+        ),
+    )
+    for old, new in replacements:
+        if new in text:
+            continue
+        if old not in text:
+            raise RuntimeError(f"Expected llm_proxy model line not found in {proxy_path}: {old!r}")
+        text = text.replace(old, new, 1)
+    proxy_path.write_text(text, encoding="utf-8")
+
+
+def _patch_hpo_isolated_proxy_env(run_isolated_sh: Path) -> None:
+    """Unset ambient HTTP(S)_PROXY vars inside `run_isolated.sh` so httpx uses `HPO_LLM_UDS`.
+
+    Under allowlist egress relays (for example `ClusterSandboxEnvironment`), ambient `HTTP_PROXY` /
+    `HTTPS_PROXY` variables are set for the trusted `llm_proxy.py` process. If inherited by the
+    isolated `hpo` subprocess, `httpx` attempts a TCP connection to the proxy instead of using the
+    Unix domain socket `HPO_LLM_UDS`, which `no_inet.py` blocks with `APIConnectionError`.
+    """
+    text = run_isolated_sh.read_text(encoding="utf-8")
+    target = (
+        "runuser -u hpo -- env -u HPO_ANTHROPIC_API_KEY -u ANTHROPIC_API_KEY -u LITELLM_API_KEY \\"
+    )
+    replacement = (
+        "runuser -u hpo -- env -u HPO_ANTHROPIC_API_KEY -u ANTHROPIC_API_KEY -u LITELLM_API_KEY \\\n"
+        "    -u http_proxy -u https_proxy -u HTTP_PROXY -u HTTPS_PROXY -u all_proxy -u ALL_PROXY \\"
+    )
+    if replacement in text:
+        return
+    if target not in text:
+        raise RuntimeError(f"Expected runuser env line not found in {run_isolated_sh}")
+    run_isolated_sh.write_text(text.replace(target, replacement, 1), encoding="utf-8")
+
+
+def _patch_kv_cache_judge_model(constants_path: Path) -> None:
+    """Allow `H2O_JUDGE_MODEL` to override the pinned judge model id in `constants.py`.
+
+    OpenAI-compatible gateways that expose bare aliases (for example `gpt-5-mini`) may not serve
+    the dated upstream snapshot `gpt-5-mini-2025-08-07`. When `H2O_JUDGE_MODEL` is unset or empty,
+    this preserves the exact upstream model string.
+    """
+    text = constants_path.read_text(encoding="utf-8")
+    target = 'JUDGE_MODEL = "gpt-5-mini-2025-08-07"'
+    replacement = (
+        "import os as _os\n\n"
+        'JUDGE_MODEL = _os.environ.get("H2O_JUDGE_MODEL", "").strip() or "gpt-5-mini-2025-08-07"'
+    )
+    if replacement in text:
+        return
+    if target not in text:
+        raise RuntimeError(f"Expected JUDGE_MODEL line not found in {constants_path}")
+    constants_path.write_text(text.replace(target, replacement, 1), encoding="utf-8")
+
+
+def _patch_legal_rag_baseline_submission_cleanup(baseline_sh: Path) -> None:
+    """Clear `/workspace/submission` contents instead of removing the bind-mounted directory.
+
+    Harbor and remote cluster sandboxes bind-mount `/workspace/submission`, so `rm -rf
+    "$SUBMISSION"` fails with `Device or resource busy`. Clearing only child entries preserves
+    identical semantics.
+    """
+    text = baseline_sh.read_text(encoding="utf-8")
+    target = 'rm -rf "$SUBMISSION"\nmkdir -p "$SUBMISSION" "$(dirname "$INDEX_CACHE")"'
+    replacement = (
+        'mkdir -p "$SUBMISSION" "$(dirname "$INDEX_CACHE")"\n'
+        'find "$SUBMISSION" -mindepth 1 -maxdepth 1 -exec rm -rf {} +'
+    )
+    if replacement in text:
+        return
+    if target not in text:
+        raise RuntimeError(f"Expected submission cleanup lines not found in {baseline_sh}")
+    baseline_sh.write_text(text.replace(target, replacement, 1), encoding="utf-8")
+
+
+def _patch_hybrid_compile_thread_env(compile_py: Path) -> None:
+    """Cap BLAS and TorchInductor worker threads inside the `RLIMIT_NPROC=64` export child.
+
+    On high-core-count cluster nodes (for example 192 vCPUs), `torch._inductor.async_compile`
+    defaults to spawning `min(32, cpu_count)` compile workers when imported inside
+    `export_worker.py`, which can exceed `RLIMIT_NPROC=64` (shared per host UID `65534`) and
+    deadlock in `shutdown_compile_workers` at exit. Preserves all upstream sandboxing guards
+    (`uid=65534`, `RLIMIT_NPROC=64`, `RLIMIT_AS`, `libseccomp2`, `PR_SET_NO_NEW_PRIVS`).
+    """
+    text = compile_py.read_text(encoding="utf-8")
+    target = '"PYTHONDONTWRITEBYTECODE": "1", "OMP_NUM_THREADS": "2",'
+    replacement = (
+        '"PYTHONDONTWRITEBYTECODE": "1", "OMP_NUM_THREADS": "2",\n'
+        '               "MKL_NUM_THREADS": "2", "OPENBLAS_NUM_THREADS": "2",\n'
+        '               "TORCHINDUCTOR_COMPILE_THREADS": "1",'
+    )
+    if replacement in text:
+        return
+    if target not in text:
+        raise RuntimeError(f"Expected compile child env line not found in {compile_py}")
+    compile_py.write_text(text.replace(target, replacement, 1), encoding="utf-8")
 
 
 def _resolve_hf_url(url: str) -> str:
@@ -31,22 +188,164 @@ def _resolve_hf_url(url: str) -> str:
     return url
 
 
-def _download_verified_file(url: str, dest: Path, expected_sha256: str | None = None) -> Path:
+def _download_ranged_parallel(
+    url: str, dest_tmp: Path, *, workers: int, chunk_size: int = 8 * 1024 * 1024
+) -> bool:
+    """Download `url` in resumable parallel byte-range chunks when supported by the server."""
+    import concurrent.futures
+
+    head_req = urllib.request.Request(
+        url, method="HEAD", headers={"User-Agent": "huggingface_hub/1.17.0"}
+    )
+    try:
+        with urllib.request.urlopen(head_req, timeout=20) as resp:
+            total = int(resp.headers.get("Content-Length") or 0)
+            accept_ranges = (resp.headers.get("Accept-Ranges") or "").lower()
+    except Exception:
+        return False
+    if total < chunk_size * 2 or "bytes" not in accept_ranges:
+        return False
+
+    parts_dir = dest_tmp.parent / (dest_tmp.name + ".parts")
+    parts_dir.mkdir(parents=True, exist_ok=True)
+    ranges = [
+        (idx, start, min(start + chunk_size - 1, total - 1))
+        for idx, start in enumerate(range(0, total, chunk_size))
+    ]
+
+    def _fetch_chunk(item: tuple[int, int, int]) -> Path:
+        idx, start, end = item
+        want_len = end - start + 1
+        part = parts_dir / f"part_{idx:05d}"
+        if part.is_file() and part.stat().st_size == want_len:
+            return part
+        part_tmp = parts_dir / f"part_{idx:05d}.tmp"
+        for attempt in range(8):
+            try:
+                req = urllib.request.Request(
+                    url,
+                    headers={
+                        "User-Agent": "huggingface_hub/1.17.0",
+                        "Range": f"bytes={start}-{end}",
+                    },
+                )
+                with urllib.request.urlopen(req, timeout=60) as resp, part_tmp.open("wb") as out:
+                    shutil.copyfileobj(resp, out, 1 << 18)
+                if part_tmp.stat().st_size == want_len:
+                    os.replace(part_tmp, part)
+                    return part
+                part_tmp.unlink(missing_ok=True)
+            except Exception:
+                part_tmp.unlink(missing_ok=True)
+                if attempt == 7:
+                    raise
+        raise RuntimeError(f"Failed downloading range {start}-{end} of {url}")
+
+    done_count = 0
+    with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
+        futs = [pool.submit(_fetch_chunk, item) for item in ranges]
+        for fut in concurrent.futures.as_completed(futs):
+            fut.result()
+            done_count += 1
+            if done_count % 10 == 0 or done_count == len(ranges):
+                print(
+                    f"[dl] {dest_tmp.stem}: {done_count}/{len(ranges)} chunks "
+                    f"({min(done_count * chunk_size, total) / 1e6:.1f}/{total / 1e6:.1f} MB)",
+                    flush=True,
+                )
+
+    with dest_tmp.open("wb") as out:
+        for idx, _, _ in ranges:
+            with (parts_dir / f"part_{idx:05d}").open("rb") as src:
+                shutil.copyfileobj(src, out, 1 << 20)
+    shutil.rmtree(parts_dir, ignore_errors=True)
+    return True
+
+
+def _download_verified_file(
+    url: str,
+    dest: Path,
+    expected_sha256: str | tuple[str, ...] | None = None,
+    *,
+    algorithm: str = "sha256",
+    fallback_urls: tuple[str, ...] = (),
+    parallel_workers: int = 1,
+) -> Path:
     dest.parent.mkdir(parents=True, exist_ok=True)
-    if dest.is_file() and (expected_sha256 is None or _sha256_file(dest) == expected_sha256):
+    expected_hashes: tuple[str, ...] = (
+        (expected_sha256,) if isinstance(expected_sha256, str) else tuple(expected_sha256 or ())
+    )
+    if dest.is_file() and (not expected_hashes or _hash_file(dest, algorithm) in expected_hashes):
         return dest
     tmp = dest.with_suffix(dest.suffix + ".tmp")
-    resolved_url = _resolve_hf_url(url)
-    req = urllib.request.Request(resolved_url, headers={"User-Agent": "huggingface_hub/1.17.0"})
-    with urllib.request.urlopen(req, timeout=300) as resp, tmp.open("wb") as out:
-        shutil.copyfileobj(resp, out)
-    if expected_sha256 is not None:
-        actual = _sha256_file(tmp)
-        if actual != expected_sha256:
+    candidates = (_resolve_hf_url(url), *(_resolve_hf_url(u) for u in fallback_urls))
+    last_exc: Exception | None = None
+    curl_bin = shutil.which("curl")
+    for idx, candidate in enumerate(candidates):
+        is_fallback_chain = idx < len(candidates) - 1
+        connect_timeout = 10 if is_fallback_chain else 60
+        max_attempts = 1 if is_fallback_chain else 6
+        retries = "1" if is_fallback_chain else "8"
+        if is_fallback_chain:
             tmp.unlink(missing_ok=True)
-            raise ValueError(
-                f"SHA-256 mismatch downloading {url}: expected {expected_sha256}, got {actual}"
+        try:
+            used_parallel = (
+                _download_ranged_parallel(candidate, tmp, workers=parallel_workers)
+                if parallel_workers > 1
+                else False
             )
+            if not used_parallel:
+                if curl_bin:
+                    # Use curl with range-resume so flaky upstream hosts (e.g. archive.org)
+                    # cannot silently produce truncated downloads on mid-stream disconnects.
+                    cmd = [
+                        curl_bin,
+                        "-fsSL",
+                        "--connect-timeout",
+                        str(connect_timeout),
+                        "--retry",
+                        retries,
+                        "--retry-delay",
+                        "5",
+                        "-C",
+                        "-",
+                        "-A",
+                        "huggingface_hub/1.17.0",
+                        "-o",
+                        str(tmp),
+                        candidate,
+                    ]
+                    for attempt in range(max_attempts):
+                        proc = subprocess.run(cmd, check=False)
+                        if proc.returncode == 0:
+                            break
+                        if attempt == max_attempts - 1:
+                            raise RuntimeError(
+                                f"curl failed (rc={proc.returncode}) downloading {candidate}"
+                            )
+                else:
+                    req = urllib.request.Request(
+                        candidate, headers={"User-Agent": "huggingface_hub/1.17.0"}
+                    )
+                    with (
+                        urllib.request.urlopen(req, timeout=connect_timeout) as resp,
+                        tmp.open("wb") as out,
+                    ):
+                        shutil.copyfileobj(resp, out)
+            if expected_hashes:
+                actual = _hash_file(tmp, algorithm)
+                if actual not in expected_hashes:
+                    raise ValueError(
+                        f"{algorithm.upper()} mismatch downloading {candidate}: "
+                        f"expected {' or '.join(expected_hashes)}, got {actual}"
+                    )
+            last_exc = None
+            break
+        except Exception as exc:
+            tmp.unlink(missing_ok=True)
+            last_exc = exc
+    if last_exc is not None:
+        raise last_exc
     os.replace(tmp, dest)
     return dest
 
@@ -235,30 +534,91 @@ def prepare_extended_task(
         hf_cache = models / "hf-cache"
         glove_dir = models / "glove"
         hf_cache.mkdir(parents=True, exist_ok=True)
-        run_python_script(
-            up_env / "data_build/fetch_models.py",
-            ["--manifest", str(up_env / "data_build/models.json"), "--glove_dir", str(glove_dir)],
-            extra_packages=("huggingface-hub", "transformers", "requests"),
-            env_overrides={"HF_HUB_CACHE": str(hf_cache)},
+        models_manifest = json.loads(
+            (up_env / "data_build/models.json").read_text(encoding="utf-8")
         )
-        with tempfile.TemporaryDirectory(prefix="eurlex-") as tmp:
-            tmp_out = Path(tmp) / "eurlex"
+        models_cached = (glove_dir / "glove.6B.300d.txt").is_file() and all(
+            (hf_cache / ("models--" + m["repo"].replace("/", "--")) / "refs/main").is_file()
+            for m in models_manifest["models"]
+        )
+        if not models_cached:
             run_python_script(
-                up_env / "data_build/prepare_data.py",
-                ["--out", str(tmp_out), "--scored_split", "dev"],
-                extra_packages=("datasets", "huggingface-hub"),
+                up_env / "data_build/fetch_models.py",
+                [
+                    "--manifest",
+                    str(up_env / "data_build/models.json"),
+                    "--glove_dir",
+                    str(glove_dir),
+                ],
+                extra_packages=("huggingface-hub", "transformers", "requests"),
+                env_overrides={"HF_HUB_CACHE": str(hf_cache)},
             )
-            (research / "data").mkdir(parents=True, exist_ok=True)
-            (research / "validation/data").mkdir(parents=True, exist_ok=True)
-            for fname in ("train.jsonl", "labels.json"):
-                copy_entry(tmp_out / fname, research / "data" / fname)
-            copy_entry(tmp_out / "dev.jsonl", research / "validation/data/dev.jsonl")
-        run_python_script(
-            up_tests / "data_build/prepare_data.py",
-            ["--out", str(hidden / "data"), "--scored_split", "test"],
-            extra_packages=("datasets", "huggingface-hub"),
+        if not (
+            (research / "data/train.jsonl").is_file()
+            and (research / "data/labels.json").is_file()
+            and (research / "validation/data/dev.jsonl").is_file()
+            and (hidden / "data/test.jsonl").is_file()
+            and (hidden / "data/labels.json").is_file()
+        ):
+            with tempfile.TemporaryDirectory(prefix="eurlex-") as tmp:
+                tmp_path = Path(tmp)
+                ds_zip = _download_verified_file(
+                    "https://archive.org/download/EURLEX57K/dataset.zip",
+                    tmp_path / "dataset.zip",
+                    "dc6830ce8ea49aea049989c4a8253b12d0fb3665fc336d830cb07b9bd28c0f92",
+                )
+                concepts_jsonl = _download_verified_file(
+                    "https://archive.org/download/EURLEX57K/eurovoc_concepts.jsonl",
+                    tmp_path / "eurovoc_concepts.jsonl",
+                    "39623da705b20bde2f1a744449b1613a0ac539cb63fa6d5de65bf4f2faee82fd",
+                )
+                runner = tmp_path / "run_eurlex_prepare.py"
+                runner.write_text(
+                    "import importlib.util, pathlib, sys\n"
+                    "script, ds_path, concepts_path, out_dir, split = sys.argv[1:6]\n"
+                    "spec = importlib.util.spec_from_file_location('prep', script)\n"
+                    "mod = importlib.util.module_from_spec(spec)\n"
+                    "spec.loader.exec_module(mod)\n"
+                    "cache = {mod.DATASET_URL: pathlib.Path(ds_path).read_bytes(),\n"
+                    "         mod.CONCEPTS_URL: pathlib.Path(concepts_path).read_bytes()}\n"
+                    "mod.fetch = lambda url, sha256, tries=1: cache[url]\n"
+                    "sys.argv = [script, '--out', out_dir, '--scored_split', split]\n"
+                    "mod.main()\n",
+                    encoding="utf-8",
+                )
+                tmp_out = tmp_path / "eurlex_dev"
+                run_python_script(
+                    runner,
+                    [
+                        str(up_env / "data_build/prepare_data.py"),
+                        str(ds_zip),
+                        str(concepts_jsonl),
+                        str(tmp_out),
+                        "dev",
+                    ],
+                )
+                (research / "data").mkdir(parents=True, exist_ok=True)
+                (research / "validation/data").mkdir(parents=True, exist_ok=True)
+                for fname in ("train.jsonl", "labels.json"):
+                    copy_entry(tmp_out / fname, research / "data" / fname)
+                copy_entry(tmp_out / "dev.jsonl", research / "validation/data/dev.jsonl")
+                run_python_script(
+                    runner,
+                    [
+                        str(up_tests / "data_build/prepare_data.py"),
+                        str(ds_zip),
+                        str(concepts_jsonl),
+                        str(hidden / "data"),
+                        "test",
+                    ],
+                )
+                (hidden / "data/train.jsonl").unlink(missing_ok=True)
+        install_py_overlay(
+            pyoverlay / "site-packages",
+            spec.py_overlay_packages,
+            python_version="3.12",
+            no_deps=True,
         )
-        (hidden / "data/train.jsonl").unlink(missing_ok=True)
 
     elif slug == "benchmark-contamination-repair":
         copy_tree(up_env / "baseline", research / "baseline")
@@ -658,25 +1018,98 @@ def prepare_extended_task(
                 ["models", "--output", str(models)],
                 extra_packages=pkgs,
             )
-        run_python_script(
-            up_env / "build_assets.py",
-            ["source", "--output", str(ws / "baseline/concept_attention")],
-            extra_packages=pkgs,
-        )
-        run_python_script(
-            up_env / "build_assets.py",
-            ["data", "--split", "train", "--output", str(ws / "data")],
-            extra_packages=pkgs,
-        )
-        run_python_script(
-            up_tests / "build_assets.py",
-            ["data", "--split", "val", "--output", str(hidden / "tests/data")],
-            extra_packages=pkgs,
-        )
+        src_cache = models / "concept_attention_source"
+        if (src_cache / "flux/LICENSE").is_file():
+            copy_tree(src_cache, ws / "baseline/concept_attention")
+        elif not (ws / "baseline/concept_attention/flux/LICENSE").is_file():
+            run_python_script(
+                up_env / "build_assets.py",
+                ["source", "--output", str(ws / "baseline/concept_attention")],
+                extra_packages=pkgs,
+            )
+            copy_tree(ws / "baseline/concept_attention", src_cache)
+        if not (
+            (ws / "data/manifest.json").is_file()
+            and (hidden / "tests/data/manifest.json").is_file()
+        ):
+            # Cache archives under the destination asset root (not small /tmp overlays)
+            # so large downloads resume cleanly across interruptions and get cleaned up on success.
+            dl_cache = models / ".diffinterp-dl"
+            dl_cache.mkdir(parents=True, exist_ok=True)
+            voc_tar = _download_verified_file(
+                "https://huggingface.co/datasets/Jay-Juice/VOCtrainval_11-May-2012/resolve/"
+                "71388d8de8f5d08aba43cc83b2bd46e4208d2482/VOCtrainval_11-May-2012.tar",
+                dl_cache / "VOCtrainval_11-May-2012.tar",
+                "6cd6e144f989b92b3379bac3b3de84fd",
+                algorithm="md5",
+            )
+            coco_panoptic = _download_verified_file(
+                "http://images.cocodataset.org/annotations/panoptic_annotations_trainval2017.zip",
+                dl_cache / "panoptic_annotations_trainval2017.zip",
+                "c05f76d2129b6b561eb70efe16e7006df62f73fb92889132d373b9d90e31a370",
+                fallback_urls=(
+                    "https://s3.amazonaws.com/images.cocodataset.org/annotations/panoptic_annotations_trainval2017.zip",
+                ),
+                parallel_workers=24,
+            )
+            coco_val_imgs = _download_verified_file(
+                "http://images.cocodataset.org/zips/val2017.zip",
+                dl_cache / "val2017.zip",
+                "4f7e2ccb2866ec5041993c9cf2a952bbed69647b115d0f74da7ce8f4bef82f05",
+                fallback_urls=("https://s3.amazonaws.com/images.cocodataset.org/zips/val2017.zip",),
+                parallel_workers=24,
+            )
+            with tempfile.TemporaryDirectory(prefix="diffinterp-") as tmp:
+                tmp_path = Path(tmp)
+                runner = tmp_path / "run_diffinterp_data.py"
+                runner.write_text(
+                    "import importlib.util, json, pathlib, shutil, sys\n"
+                    "script, voc_p, coco_p, imgs_p, out_train, out_val = sys.argv[1:7]\n"
+                    "spec = importlib.util.spec_from_file_location('ba', script)\n"
+                    "mod = importlib.util.module_from_spec(spec)\n"
+                    "spec.loader.exec_module(mod)\n"
+                    "def _cached_dl(url, dest, checksum=None, algorithm='sha256'):\n"
+                    "    shutil.copyfile(imgs_p, dest)\n"
+                    "mod.download = _cached_dl\n"
+                    "for split, out_s in (('train', out_train), ('val', out_val)):\n"
+                    "    out = pathlib.Path(out_s)\n"
+                    "    out.mkdir(parents=True, exist_ok=True)\n"
+                    "    records = []\n"
+                    "    for ds, arc, fn in (\n"
+                    "        ('pascalvoc', pathlib.Path(voc_p), mod.prepare_pascalvoc),\n"
+                    "        ('mscoco', pathlib.Path(coco_p), mod.prepare_mscoco),\n"
+                    "    ):\n"
+                    "        for rec in fn(arc, split, out / ds):\n"
+                    "            records.append({**rec, 'dataset': ds,\n"
+                    "                            'image': f'{ds}/{rec[\"image\"]}',\n"
+                    "                            'mask': f'{ds}/{rec[\"mask\"]}'})\n"
+                    "    (out / 'manifest.json').write_text(json.dumps(records, indent=2) + '\\n')\n",
+                    encoding="utf-8",
+                )
+                run_python_script(
+                    runner,
+                    [
+                        str(up_env / "build_assets.py"),
+                        str(voc_tar),
+                        str(coco_panoptic),
+                        str(coco_val_imgs),
+                        str(ws / "data"),
+                        str(hidden / "tests/data"),
+                    ],
+                    extra_packages=pkgs,
+                )
+            shutil.rmtree(dl_cache, ignore_errors=True)
+        # arXiv periodically rebuilds PDFs from TeX (changing PDF metadata/stamp bytes while
+        # keeping paper v2 content identical). Accept both the original upstream SHA-256 and
+        # the current live arXiv 2502.04320v2 PDF digest, with export.arxiv.org as fallback.
         pdf_path = _download_verified_file(
-            "https://arxiv.org/pdf/2502.04320v2",
+            "https://export.arxiv.org/pdf/2502.04320v2",
             ws / "references/conceptattention.pdf",
-            "73a87091f4d964cb3bcc970b459c005be5cfc8a86c8c842c0cff3c6c6d1ff7a5",
+            (
+                "73a87091f4d964cb3bcc970b459c005be5cfc8a86c8c842c0cff3c6c6d1ff7a5",
+                "09910495d635f7e9ebcde4cd493a3ef9f529448fb29991dbb72c0e9624f5e948",
+            ),
+            fallback_urls=("https://arxiv.org/pdf/2502.04320v2",),
         )
         if shutil.which("pdftotext"):
             subprocess.run(
@@ -693,34 +1126,40 @@ def prepare_extended_task(
     elif slug == "hybrid-sequence-architecture-search":
         ws = research / "workspace"
         copy_tree(up_env / "workspace/hybrid", research / "hybrid-lib/hybrid")
+        _patch_hybrid_compile_thread_env(research / "hybrid-lib/hybrid/compile.py")
         copy_tree(up_env / "baseline", ws / "baseline")
         copy_tree(up_env / "examples", ws / "examples")
         copy_tree(up_env / "validation", ws / "validation")
         copy_entry(up_env / "workspace/timer.sh", ws / "timer.sh")
         copy_entry(up_env / "workspace/MODEL_API.md", ws / "MODEL_API.md")
         copy_tree(up_tests / "hybrid", hidden / "hybrid-lib/hybrid")
+        _patch_hybrid_compile_thread_env(hidden / "hybrid-lib/hybrid/compile.py")
         copy_entry(up_tests / "test.sh", hidden / "test.sh")
         pkgs = ("numpy==1.26.4", "pyarrow==17.0.0", "huggingface-hub==0.35.3", "tokenizers==0.22.0")
-        run_python_script(
-            up_env / "build_assets.py",
-            ["--mode", "agent", "--output", str(research / "hybrid-data")],
-            cwd=up_env,
-            extra_packages=pkgs,
-        )
-        run_python_script(
-            up_tests / "build_assets.py",
-            ["--mode", "verifier", "--output", str(hidden / "hybrid-data")],
-            cwd=up_tests,
-            extra_packages=pkgs,
-        )
+        if not ((research / "hybrid-data").is_dir() and any((research / "hybrid-data").iterdir())):
+            run_python_script(
+                up_env / "build_assets.py",
+                ["--mode", "agent", "--output", str(research / "hybrid-data")],
+                cwd=up_env,
+                extra_packages=pkgs,
+            )
+        if not ((hidden / "hybrid-data").is_dir() and any((hidden / "hybrid-data").iterdir())):
+            run_python_script(
+                up_tests / "build_assets.py",
+                ["--mode", "verifier", "--output", str(hidden / "hybrid-data")],
+                cwd=up_tests,
+                extra_packages=pkgs,
+            )
 
     elif slug == "improve-pdhg":
         copy_tree(up_env / "baseline", research / "baseline")
         copy_tree(up_env / "validation", research / "validation")
         copy_tree(up_env / "evaluation", research / "evaluation")
+        _patch_pdhg_judge_model(research / "evaluation/judge.py")
         copy_entry(up_env / "workspace/solver.py", research / "solver.py")
         copy_entry(up_env / "workspace/timer.sh", research / "timer.sh")
         copy_tree(up_tests / "evaluation", hidden / "evaluation")
+        _patch_pdhg_judge_model(hidden / "evaluation/judge.py")
         copy_tree(up_tests / "data", hidden / "data")
         copy_entry(up_tests / "test.sh", hidden / "test.sh")
 
@@ -825,6 +1264,8 @@ def prepare_extended_task(
         copy_tree(up_env / "validation", research / "validation")
         copy_entry(up_env / "workspace/timer.sh", research / "timer.sh")
         copy_tree(up_tests, hidden, ignore_names={"Dockerfile", "__pycache__"})
+        _patch_kv_cache_judge_model(research / "validation/harness/constants.py")
+        _patch_kv_cache_judge_model(hidden / "harness/constants.py")
         qwen_dir = models / "Qwen3-1.7B"
         if not model_snapshot_complete(qwen_dir):
             download_hf_snapshot(
@@ -845,6 +1286,7 @@ def prepare_extended_task(
     elif slug == "legal-retrieval-augmented-reasoning":
         ws = research / "workspace"
         copy_tree(up_env / "baseline", ws / "baseline")
+        _patch_legal_rag_baseline_submission_cleanup(ws / "baseline/baseline.sh")
         copy_tree(up_env / "validation", ws / "validation")
         copy_entry(up_env / "workspace/timer.sh", ws / "timer.sh")
         for fname in (
@@ -857,24 +1299,34 @@ def prepare_extended_task(
             copy_entry(up_tests / fname, hidden / "tests" / fname)
         copy_entry(up_tests / "test.sh", hidden / "test.sh")
         pkgs = ("huggingface-hub==1.33.0", "pyarrow==25.0.1")
-        with tempfile.TemporaryDirectory(prefix="legal-rag-") as tmp:
-            tmp_assets = Path(tmp) / "agent_assets"
-            run_python_script(
-                up_env / "assets/download.py",
-                ["--role", "agent", "--root", str(tmp_assets)],
-                extra_packages=pkgs,
-            )
-            copy_tree(tmp_assets / "dataset/data", ws / "data")
-            for mname in ("embedder", "generator"):
-                if (tmp_assets / mname).is_dir() and not (models / mname).is_dir():
-                    copy_tree(tmp_assets / mname, models / mname)
-            tmp_ver = Path(tmp) / "ver_assets"
-            run_python_script(
-                up_tests / "download.py",
-                ["--role", "verifier", "--root", str(tmp_ver)],
-                extra_packages=pkgs,
-            )
-            copy_tree(tmp_ver / "dataset", hidden / "dataset")
+        need_agent = not (
+            (ws / "data").is_dir()
+            and any((ws / "data").iterdir())
+            and (models / "embedder").is_dir()
+            and (models / "generator").is_dir()
+        )
+        need_verifier = not ((hidden / "dataset").is_dir() and any((hidden / "dataset").iterdir()))
+        if need_agent or need_verifier:
+            with tempfile.TemporaryDirectory(prefix="legal-rag-") as tmp:
+                if need_agent:
+                    tmp_assets = Path(tmp) / "agent_assets"
+                    run_python_script(
+                        up_env / "assets/download.py",
+                        ["--role", "agent", "--root", str(tmp_assets)],
+                        extra_packages=pkgs,
+                    )
+                    copy_tree(tmp_assets / "dataset/data", ws / "data")
+                    for mname in ("embedder", "generator"):
+                        if (tmp_assets / mname).is_dir() and not (models / mname).is_dir():
+                            copy_tree(tmp_assets / mname, models / mname)
+                if need_verifier:
+                    tmp_ver = Path(tmp) / "ver_assets"
+                    run_python_script(
+                        up_tests / "download.py",
+                        ["--role", "verifier", "--root", str(tmp_ver)],
+                        extra_packages=pkgs,
+                    )
+                    copy_tree(tmp_ver / "dataset", hidden / "dataset")
         _clean_hf_caches(models)
 
     elif slug == "length-extrapolating-architecture":
@@ -901,62 +1353,104 @@ def prepare_extended_task(
         ws = research / "workspace"
         copy_tree(up_env / "baseline", ws / "baseline")
         copy_tree(up_env / "validation", ws / "validation")
+        _patch_hpo_proxy_model(ws / "validation/llm_proxy.py")
         copy_entry(up_env / "workspace/timer.sh", ws / "timer.sh")
         repo_dst = ws / "repo"
-        _git_clone_pinned(
-            "https://github.com/ferreirafabio/autoresearch-automl.git",
-            "150cd1418b7bd65c3821a844a91598110d3b36b8",
-            repo_dst,
-            remove_git=False,
-        )
-        subprocess.run(
-            ["git", "-C", str(repo_dst), "apply", str(up_env / "patches/harness.patch")],
-            check=True,
-        )
-        for drop in (
-            ".git",
-            ".gitmodules",
-            ".github",
-            ".claude",
-            "autoresearch",
-            "README.md",
-            "centaur.md",
-            "linkedin_post.md",
-            "Makefile",
-            "assets",
-            "docs",
-            "experiments",
-            "scripts",
-            "slurm",
-            "autoresearch_automl/backends/centaur_backend.py",
-            "autoresearch_automl/backends/centaur_claude_code_backend.py",
-            "tests/test_centaur.py",
-        ):
-            target = repo_dst / drop
-            if target.is_dir():
-                shutil.rmtree(target)
-            elif target.exists():
-                target.unlink()
+        if not (repo_dst / "autoresearch_automl").is_dir():
+            _git_clone_pinned(
+                "https://github.com/ferreirafabio/autoresearch-automl.git",
+                "150cd1418b7bd65c3821a844a91598110d3b36b8",
+                repo_dst,
+                remove_git=False,
+            )
+            subprocess.run(
+                ["git", "-C", str(repo_dst), "apply", str(up_env / "patches/harness.patch")],
+                check=True,
+            )
+            for drop in (
+                ".git",
+                ".gitmodules",
+                ".github",
+                ".claude",
+                "autoresearch",
+                "README.md",
+                "centaur.md",
+                "linkedin_post.md",
+                "Makefile",
+                "assets",
+                "docs",
+                "experiments",
+                "scripts",
+                "slurm",
+                "autoresearch_automl/backends/centaur_backend.py",
+                "autoresearch_automl/backends/centaur_claude_code_backend.py",
+                "tests/test_centaur.py",
+            ):
+                target = repo_dst / drop
+                if target.is_dir():
+                    shutil.rmtree(target)
+                elif target.exists():
+                    target.unlink()
         copy_tree(repo_dst / "autoresearch_automl", ws / "baseline/harness/autoresearch_automl")
 
         copy_entry(up_tests / "evaluate.sh", hidden / "tests/evaluate.sh")
         copy_entry(up_tests / "llm_proxy.py", hidden / "tests/llm_proxy.py")
+        _patch_hpo_proxy_model(hidden / "tests/llm_proxy.py")
         copy_tree(up_tests / "tools", hidden / "tests/tools")
+        _patch_hpo_isolated_proxy_env(hidden / "tests/tools/run_isolated.sh")
+        if (ws / "validation/tools/run_isolated.sh").is_file():
+            _patch_hpo_isolated_proxy_env(ws / "validation/tools/run_isolated.sh")
         copy_entry(up_tests / "test.sh", hidden / "test.sh")
         for fname in ("train.py", "prepare.py", "space.json"):
             copy_entry(up_tests / "hard_benchmark" / fname, hidden / "hard_bench" / fname)
         hf_cache = models / "hf_cache"
         hf_cache.mkdir(parents=True, exist_ok=True)
-        run_python_script(
-            up_tests / "hard_benchmark/build_data.py",
-            [],
-            cwd=up_tests / "hard_benchmark",
-            extra_packages=("huggingface-hub", "datasets", "pyarrow", "tiktoken"),
-            env_overrides={
-                "HF_HOME": str(hf_cache),
-                "HARD_BENCH_CACHE": str(hidden / "hard_bench_cache"),
-            },
-        )
+        fa3_rev = "de87b9b5af06dd9984df595bef90b2eba44b181a"
+        fa3_snap = hf_cache / "hub/models--varunneal--flash-attention-3/snapshots" / fa3_rev
+        if not fa3_snap.is_dir():
+            with tempfile.TemporaryDirectory(prefix="hpo-fa3-") as tmp:
+                fa3_script = Path(tmp) / "fetch_fa3.py"
+                fa3_script.write_text(
+                    "from huggingface_hub import snapshot_download\n"
+                    f"snapshot_download('varunneal/flash-attention-3', revision={fa3_rev!r}, "
+                    "allow_patterns=['build/torch29-cxx11-cu128-x86_64-linux/*'])\n",
+                    encoding="utf-8",
+                )
+                run_python_script(
+                    fa3_script,
+                    [],
+                    extra_packages=("huggingface-hub==1.5.0",),
+                    env_overrides={"HF_HOME": str(hf_cache)},
+                )
+        hard_bench_cache = hidden / "hard_bench_cache"
+        if not (hard_bench_cache / "SHA256SUMS").is_file():
+            with tempfile.TemporaryDirectory(prefix="hpo-hard-bench-") as tmp:
+                runner = Path(tmp) / "run_build_data.py"
+                runner.write_text(
+                    "import os, runpy, sys\n"
+                    "bench_dir, cache_dir = sys.argv[1], sys.argv[2]\n"
+                    "sys.path.insert(0, bench_dir)\n"
+                    "import prepare\n"
+                    "prepare.CACHE_DIR = cache_dir\n"
+                    "prepare.DATA_DIR = os.path.join(cache_dir, 'data')\n"
+                    "prepare.TOKENIZER_DIR = os.path.join(cache_dir, 'tokenizer')\n"
+                    "runpy.run_path(os.path.join(bench_dir, 'build_data.py'), run_name='__main__')\n",
+                    encoding="utf-8",
+                )
+                run_python_script(
+                    runner,
+                    [str(up_tests / "hard_benchmark"), str(hard_bench_cache)],
+                    cwd=up_tests / "hard_benchmark",
+                    extra_packages=(
+                        "huggingface-hub",
+                        "datasets",
+                        "pyarrow",
+                        "tiktoken",
+                        "rustbpe",
+                        "torch",
+                    ),
+                    env_overrides={"HF_HOME": str(hf_cache)},
+                )
         (research / "bench").mkdir(parents=True, exist_ok=True)
 
     elif slug == "llm-routing-cross-domain":
@@ -1194,18 +1688,53 @@ def prepare_extended_task(
         copy_entry(up_tests / "run_score.py", hidden / "tests/run_score.py")
         copy_entry(up_tests / "test.sh", hidden / "test.sh")
         pkgs = ("huggingface-hub", "requests", "pyarrow")
-        run_python_script(
-            up_env / "runtime/download_teacher.py",
-            [],
-            extra_packages=pkgs,
-            env_overrides={"TEACHER_MODEL_DIR": str(models / "teacher")},
-        )
-        run_python_script(
-            up_env / "runtime/download_student.py",
-            [],
-            extra_packages=pkgs,
-            env_overrides={"STUDENT_MODEL_DIR": str(models / "student")},
-        )
+        with tempfile.TemporaryDirectory(prefix="nanoswe-dl-") as tmp:
+            runner = Path(tmp) / "run_verified_dl.py"
+            runner.write_text(
+                "import hashlib, importlib.util, shutil, sys\n"
+                "from huggingface_hub import hf_hub_download\n"
+                "script = sys.argv[1]\n"
+                "spec = importlib.util.spec_from_file_location('dl', script)\n"
+                "mod = importlib.util.module_from_spec(spec)\n"
+                "spec.loader.exec_module(mod)\n"
+                "orig_download = mod.download\n"
+                "def _sha256(p):\n"
+                "    h = hashlib.sha256()\n"
+                "    with p.open('rb') as f:\n"
+                "        for chunk in iter(lambda: f.read(8 * 1024 * 1024), b''):\n"
+                "            h.update(chunk)\n"
+                "    return h.hexdigest()\n"
+                "def _resumable_download(name, attempts=4):\n"
+                "    size, digest = mod.FILES[name]\n"
+                "    output = mod.ROOT / name\n"
+                "    if output.is_file() and output.stat().st_size == size and _sha256(output) == digest:\n"
+                "        return size\n"
+                "    try:\n"
+                "        return orig_download(name, attempts=attempts)\n"
+                "    except Exception:\n"
+                "        cached = hf_hub_download(mod.REPOSITORY, name, revision=mod.REVISION)\n"
+                "        output.parent.mkdir(parents=True, exist_ok=True)\n"
+                "        shutil.copy2(cached, output)\n"
+                "        if output.stat().st_size != size or _sha256(output) != digest:\n"
+                "            output.unlink(missing_ok=True)\n"
+                "            raise ValueError(f'checksum mismatch via hf_hub_download: {name}')\n"
+                "        return size\n"
+                "mod.download = _resumable_download\n"
+                "mod.main()\n",
+                encoding="utf-8",
+            )
+            run_python_script(
+                runner,
+                [str(up_env / "runtime/download_teacher.py")],
+                extra_packages=pkgs,
+                env_overrides={"TEACHER_MODEL_DIR": str(models / "teacher")},
+            )
+            run_python_script(
+                runner,
+                [str(up_env / "runtime/download_student.py")],
+                extra_packages=pkgs,
+                env_overrides={"STUDENT_MODEL_DIR": str(models / "student")},
+            )
         (models / "teacher-public").mkdir(parents=True, exist_ok=True)
         (models / "fa3").mkdir(parents=True, exist_ok=True)
         copy_entry(up_env / "runtime/FA3_LICENSE.txt", models / "fa3/FA3_LICENSE.txt")
@@ -1554,38 +2083,117 @@ def prepare_extended_task(
         hf_ds = models / "hf-datasets"
         hf_cache.mkdir(parents=True, exist_ok=True)
         hf_ds.mkdir(parents=True, exist_ok=True)
-        pkgs = ("huggingface-hub", "datasets", "pyarrow", "requests")
-        run_python_script(
-            up_env / "data_build/fetch_assets.py",
-            [
-                "--models",
-                str(models / "models"),
-                "--data",
-                str(models / "data"),
-                "--split",
-                "validation",
-                "--benchmarks",
-                str(research / "benchmarks"),
-            ],
-            extra_packages=pkgs,
-            env_overrides={"HF_HUB_CACHE": str(hf_cache), "HF_DATASETS_CACHE": str(hf_ds)},
+        hf_env: dict[str, str] = {"HF_HUB_CACHE": str(hf_cache), "HF_DATASETS_CACHE": str(hf_ds)}
+        if not os.environ.get("HF_TOKEN") and not Path("/run/secrets/hf_token").is_file():
+            cached_tok = Path.home() / ".cache/huggingface/token"
+            if cached_tok.is_file():
+                tok_val = cached_tok.read_text(encoding="utf-8").strip()
+                if tok_val:
+                    hf_env["HF_TOKEN"] = tok_val
+        pkgs = (
+            "huggingface-hub==0.24.6",
+            "datasets==2.21.0",
+            "pyarrow==17.0.0",
+            "requests",
+            "PyYAML==6.0.2",
+            "lm-eval==0.4.5",
         )
-        run_python_script(
-            up_tests / "data_build/fetch_assets.py",
-            [
-                "--models",
-                str(models / "models"),
-                "--data",
-                str(models / "data"),
-                "--split",
-                "test",
-                "--benchmarks",
-                str(hidden / "benchmarks"),
-                "--skip_model",
-            ],
-            extra_packages=pkgs,
-            env_overrides={"HF_HUB_CACHE": str(hf_cache), "HF_DATASETS_CACHE": str(hf_ds)},
-        )
+        for bm_dir in (research / "benchmarks", hidden / "benchmarks"):
+            if bm_dir.exists() and not (bm_dir / "manifest.json").is_file():
+                shutil.rmtree(bm_dir)
+        with tempfile.TemporaryDirectory(prefix="relearn-") as tmp:
+            # Skip re-downloading Llama-3.2-3B-Instruct when already staged with matching SHA-256.
+            runner = Path(tmp) / "run_relearn_fetch.py"
+            runner.write_text(
+                "import hashlib, importlib.util, os, pathlib, sys\n"
+                "script = sys.argv[1]\n"
+                "sys.argv = [script, *sys.argv[2:]]\n"
+                "spec = importlib.util.spec_from_file_location('fa', script)\n"
+                "mod = importlib.util.module_from_spec(spec)\n"
+                "spec.loader.exec_module(mod)\n"
+                "orig_snap = mod.snapshot_download\n"
+                "def _snap(repo, *a, **kw):\n"
+                "    ld = kw.get('local_dir')\n"
+                "    if ld and os.path.isdir(ld):\n"
+                "        want = mod.ORIGINAL_FILES_SHA256 if '--skip_model' in sys.argv else {**mod.META_WEIGHT_SHA256, **mod.ORIGINAL_FILES_SHA256}\n"
+                "        ok = True\n"
+                "        for name, expected in want.items():\n"
+                "            p = pathlib.Path(ld) / name\n"
+                "            if not p.is_file():\n"
+                "                ok = False; break\n"
+                "            h = hashlib.sha256()\n"
+                "            with p.open('rb') as f:\n"
+                "                for chunk in iter(lambda: f.read(1 << 24), b''):\n"
+                "                    h.update(chunk)\n"
+                "            if h.hexdigest() != expected:\n"
+                "                ok = False; break\n"
+                "        if ok:\n"
+                "            return ld\n"
+                "    return orig_snap(repo, *a, **kw)\n"
+                "mod.snapshot_download = _snap\n"
+                "mod.main()\n",
+                encoding="utf-8",
+            )
+            if not (research / "benchmarks/manifest.json").is_file():
+                run_python_script(
+                    runner,
+                    [
+                        str(up_env / "data_build/fetch_assets.py"),
+                        "--models",
+                        str(models / "models"),
+                        "--data",
+                        str(models / "data"),
+                        "--split",
+                        "validation",
+                        "--benchmarks",
+                        str(research / "benchmarks"),
+                    ],
+                    extra_packages=pkgs,
+                    env_overrides=hf_env,
+                )
+            if not (hidden / "benchmarks/manifest.json").is_file():
+                run_python_script(
+                    runner,
+                    [
+                        str(up_tests / "data_build/fetch_assets.py"),
+                        "--models",
+                        str(models / "models"),
+                        "--data",
+                        str(models / "data"),
+                        "--split",
+                        "test",
+                        "--benchmarks",
+                        str(hidden / "benchmarks"),
+                        "--skip_model",
+                    ],
+                    extra_packages=pkgs,
+                    env_overrides=hf_env,
+                )
+        # Rewrite host benchmark paths embedded in generated lm-eval YAMLs to container paths
+        # and update manifest.json file hashes to stay self-consistent inside the container.
+        for host_dir, container_dir in (
+            (research / "benchmarks", "/opt/benchmarks"),
+            (hidden / "benchmarks", "/tests/benchmarks"),
+        ):
+            if host_dir.is_dir():
+                host_prefix = str(host_dir.resolve())
+                changed = False
+                for yml in host_dir.rglob("*.yaml"):
+                    raw = yml.read_text(encoding="utf-8")
+                    if host_prefix in raw:
+                        yml.write_text(raw.replace(host_prefix, container_dir), encoding="utf-8")
+                        changed = True
+                mf = host_dir / "manifest.json"
+                if changed and mf.is_file():
+                    mdata = json.loads(mf.read_text(encoding="utf-8"))
+                    mdata["files"] = {
+                        str(p.relative_to(host_dir)): _sha256_file(p)
+                        for p in sorted(host_dir.rglob("*"))
+                        if p.is_file() and p != mf
+                    }
+                    mf.write_text(
+                        json.dumps(mdata, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+                    )
         _clean_hf_caches(models)
 
     elif slug == "sana-video2-hot-inference":
@@ -1735,44 +2343,170 @@ def prepare_extended_task(
         copy_tree(up_tests / "frozen", hidden / "frozen")
         for fname in ("evaluate.py", "stream.py", "der.py", "solver_host.py", "test.sh"):
             copy_entry(up_tests / fname, hidden / fname)
-        pkgs = ("numpy", "scipy", "soundfile", "requests", "huggingface-hub")
+        pkgs = ("numpy", "scipy", "soundfile", "requests", "huggingface-hub", "pyarrow")
         with tempfile.TemporaryDirectory(prefix="diar-") as tmp:
-            run_python_script(
-                up_env / "prepare_data.py",
-                [
-                    "--role",
-                    "agent",
-                    "--out",
-                    str(research / "data"),
-                    "--corpora",
-                    str(research / "corpora"),
-                    "--work",
-                    str(Path(tmp) / "w_agent"),
-                ],
-                cwd=up_env,
-                extra_packages=pkgs,
+            tmp_path = Path(tmp)
+            # Fall back to pinned diarizers-community/voxconverse HF parquet shards when
+            # Oxford VGG's direct archive URL returns HTTP 401/403, while preserving exact
+            # upstream joonson/voxconverse RTTM SHA-256 checks and LibriSpeech SHA-256 checks.
+            diar_runner = tmp_path / "run_diar_prepare.py"
+            diar_runner.write_text(
+                "import importlib.util, os, pathlib, sys, urllib.error\n"
+                "script = sys.argv[1]\n"
+                "sys.argv = [script, *sys.argv[2:]]\n"
+                "spec = importlib.util.spec_from_file_location('pd', script)\n"
+                "mod = importlib.util.module_from_spec(spec)\n"
+                "spec.loader.exec_module(mod)\n"
+                "orig_prepare_vox = mod.prepare_vox\n"
+                "HF_VOX_REPO = 'diarizers-community/voxconverse'\n"
+                "HF_VOX_REV = '3acfa1b45ca4b7419aee999d67d94c617f9c9d47'\n"
+                "HF_SHARDS = {'dev': 5, 'test': 11}\n"
+                "def _prepare_vox_with_hf_fallback(split, out, work, cache, expected, record, pick_hi, pick_mid):\n"
+                "    try:\n"
+                "        return orig_prepare_vox(split, out, work, cache, expected, record, pick_hi, pick_mid)\n"
+                "    except urllib.error.HTTPError as exc:\n"
+                "        if exc.code not in (401, 403, 404):\n"
+                "            raise\n"
+                "        print(f'[diar] Upstream VoxConverse URL returned HTTP {exc.code}; using pinned HF mirror {HF_VOX_REPO}@{HF_VOX_REV[:10]}', flush=True)\n"
+                "    from huggingface_hub import snapshot_download\n"
+                "    import pyarrow.parquet as pq\n"
+                "    refs = mod.tar_members(mod.VOX_REFS.format(sha=mod.VOX_REFS_SHA), f'{work}/voxconverse_refs.tar.gz', cache)\n"
+                "    rttm_by_uri = {}\n"
+                "    for m in refs.getmembers():\n"
+                "        parts = m.name.split('/')\n"
+                "        if len(parts) == 3 and parts[1] == split and parts[2].endswith('.rttm'):\n"
+                "            rttm_by_uri[parts[2][:-5]] = refs.extractfile(m).read().decode()\n"
+                "    mod.check_text(rttm_by_uri, expected, f'voxconverse_{split}_rttm', record)\n"
+                "    uris = mod.select(rttm_by_uri, pick_hi, pick_mid)\n"
+                "    needed = set(uris)\n"
+                "    ds = f'voxconverse_{split}'\n"
+                "    os.makedirs(f'{out}/{ds}/wav', exist_ok=True)\n"
+                "    os.makedirs(f'{out}/{ds}/rttm', exist_ok=True)\n"
+                "    snap_dir = pathlib.Path(snapshot_download(HF_VOX_REPO, repo_type='dataset', revision=HF_VOX_REV, allow_patterns=[f'data/{split}-*.parquet'], max_workers=6))\n"
+                "    extracted = set()\n"
+                "    for p in sorted((snap_dir / 'data').glob(f'{split}-*.parquet')):\n"
+                "        if extracted == needed:\n"
+                "            break\n"
+                "        pf = pq.ParquetFile(p)\n"
+                "        for rg in range(pf.num_row_groups):\n"
+                "            col = pf.read_row_group(rg, columns=['audio']).column('audio')\n"
+                "            for cell in col:\n"
+                "                item = cell.as_py()\n"
+                "                uri = pathlib.Path(item['path']).stem\n"
+                "                if uri in needed and uri not in extracted:\n"
+                "                    wav_path = f'{out}/{ds}/wav/{uri}.wav'\n"
+                "                    with open(wav_path, 'wb') as wf:\n"
+                "                        wf.write(item['bytes'])\n"
+                "                    extracted.add(uri)\n"
+                "    missing = sorted(needed - extracted)\n"
+                "    if missing:\n"
+                "        sys.exit(f'Missing {len(missing)} VoxConverse {split} wavs from HF mirror: {missing[:5]}')\n"
+                "    rows = []\n"
+                "    for uri in uris:\n"
+                "        wav_path = f'{out}/{ds}/wav/{uri}.wav'\n"
+                "        rttm_path = f'{out}/{ds}/rttm/{uri}.rttm'\n"
+                "        with open(rttm_path, 'w') as rf:\n"
+                "            rf.write(rttm_by_uri[uri])\n"
+                "        dur = mod.wav_duration(wav_path)\n"
+                "        rows.append({'uri': uri, 'dataset': ds, 'wav': wav_path, 'rttm': rttm_path, 'uem': None, 'duration': dur, 'num_speakers': mod.num_speakers(rttm_by_uri[uri])})\n"
+                "    return rows\n"
+                "orig_prepare_libri = mod.prepare_librispeech\n"
+                "HF_LIBRI_REPO = 'openslr/librispeech_asr'\n"
+                "HF_LIBRI_REV = '71cacbfb7e2354c4226d01e70d77d5fca3d04ba1'\n"
+                "def _prepare_libri_with_hf_mirror(out, work, cache, expected, record):\n"
+                "    if not os.environ.get('HF_ENDPOINT') and not os.environ.get('SCALE_RSI_USE_HF_LIBRISPEECH'):\n"
+                "        return orig_prepare_libri(out, work, cache, expected, record)\n"
+                "    from huggingface_hub import snapshot_download\n"
+                "    import pyarrow.parquet as pq\n"
+                "    dest = pathlib.Path(out) / 'librispeech' / 'LibriSpeech' / 'train-clean-100'\n"
+                "    dest.mkdir(parents=True, exist_ok=True)\n"
+                "    print(f'[diar] Fetching LibriSpeech train-clean-100 (max_workers=6) via pinned HF repo {HF_LIBRI_REPO}@{HF_LIBRI_REV[:10]}', flush=True)\n"
+                "    snap_dir = pathlib.Path(snapshot_download(HF_LIBRI_REPO, repo_type='dataset', revision=HF_LIBRI_REV, allow_patterns=['clean/train.100/*.parquet'], max_workers=6))\n"
+                "    written = 0\n"
+                "    for p in sorted((snap_dir / 'clean' / 'train.100').glob('*.parquet')):\n"
+                "        pf = pq.ParquetFile(p)\n"
+                "        for rg in range(pf.num_row_groups):\n"
+                "            tbl = pf.read_row_group(rg, columns=['audio', 'speaker_id', 'chapter_id', 'id'])\n"
+                "            auds = tbl.column('audio')\n"
+                "            spks = tbl.column('speaker_id')\n"
+                "            chps = tbl.column('chapter_id')\n"
+                "            ids = tbl.column('id')\n"
+                "            for i in range(len(auds)):\n"
+                "                spk = str(spks[i].as_py())\n"
+                "                chp = str(chps[i].as_py())\n"
+                "                uid = str(ids[i].as_py())\n"
+                "                raw = auds[i].as_py()['bytes']\n"
+                "                ext = '.flac' if raw[:4] == b'fLaC' else '.wav'\n"
+                "                out_p = dest / spk / chp / f'{uid}{ext}'\n"
+                "                out_p.parent.mkdir(parents=True, exist_ok=True)\n"
+                "                if not out_p.is_file() or out_p.stat().st_size != len(raw):\n"
+                "                    out_p.write_bytes(raw)\n"
+                "                written += 1\n"
+                "    if written != 28539:\n"
+                "        sys.exit(f'Unexpected LibriSpeech train-clean-100 count: {written} != 28539')\n"
+                "    print(f'[diar] Extracted {written} LibriSpeech train-clean-100 utterances -> {dest}', flush=True)\n"
+                "mod.prepare_vox = _prepare_vox_with_hf_fallback\n"
+                "mod.prepare_librispeech = _prepare_libri_with_hf_mirror\n"
+                "mod.main()\n",
+                encoding="utf-8",
             )
-            run_python_script(
-                research / "validation/select_val.py",
-                [str(research / "data/manifest.json"), str(research / "data/val_manifest.json")],
-            )
-            run_python_script(
-                up_tests / "prepare_data.py",
-                [
-                    "--role",
-                    "verifier",
-                    "--out",
-                    str(hidden / "hidden"),
-                    "--work",
-                    str(Path(tmp) / "w_ver"),
-                    "--pick-hi",
-                    "20",
-                    "--pick-mid",
-                    "20",
-                ],
-                cwd=up_tests,
-                extra_packages=pkgs,
-            )
+            if not (
+                (research / "data/manifest.json").is_file()
+                and (research / "corpora/librispeech").is_dir()
+            ):
+                run_python_script(
+                    diar_runner,
+                    [
+                        str(up_env / "prepare_data.py"),
+                        "--role",
+                        "agent",
+                        "--out",
+                        str(research / "data"),
+                        "--corpora",
+                        str(research / "corpora"),
+                        "--work",
+                        str(tmp_path / "w_agent"),
+                    ],
+                    cwd=up_env,
+                    extra_packages=pkgs,
+                )
+            if not (research / "data/val_manifest.json").is_file():
+                run_python_script(
+                    research / "validation/select_val.py",
+                    [
+                        str(research / "data/manifest.json"),
+                        str(research / "data/val_manifest.json"),
+                    ],
+                )
+            if not (hidden / "hidden/manifest.json").is_file():
+                run_python_script(
+                    diar_runner,
+                    [
+                        str(up_tests / "prepare_data.py"),
+                        "--role",
+                        "verifier",
+                        "--out",
+                        str(hidden / "hidden"),
+                        "--work",
+                        str(tmp_path / "w_ver"),
+                        "--pick-hi",
+                        "20",
+                        "--pick-mid",
+                        "20",
+                    ],
+                    cwd=up_tests,
+                    extra_packages=pkgs,
+                )
+        # Rewrite host paths embedded in manifests to the runtime container paths.
+        for mf, host_prefix, container_prefix in (
+            (research / "data/manifest.json", str(research / "data"), "/workspace/data"),
+            (research / "data/val_manifest.json", str(research / "data"), "/workspace/data"),
+            (hidden / "hidden/manifest.json", str(hidden / "hidden"), "/tests/hidden"),
+        ):
+            if mf.is_file():
+                raw = mf.read_text(encoding="utf-8")
+                if host_prefix in raw:
+                    mf.write_text(raw.replace(host_prefix, container_prefix), encoding="utf-8")
 
     elif slug == "swe-team-trust":
         for dname in ("engine", "data", "baseline", "validation"):
@@ -1965,56 +2699,79 @@ def prepare_extended_task(
             "pillow==11.3.0",
             "numpy==2.2.6",
             "datasets",
+            "open_clip_torch==3.1.0",
         )
-        with tempfile.TemporaryDirectory(prefix="vef-") as tmp:
-            run_python_script(
-                up_env / "prep/prep_pretrain.py",
-                [
-                    "--out",
-                    str(models / "vef-pretrain"),
-                    "--workers",
-                    "16",
-                    "--cache",
-                    str(Path(tmp) / "cc3m"),
-                ],
-                extra_packages=pkgs,
+
+        # Stage temporary CC3M/COCO caches next to dest_root (not /tmp) because hf_hub_download
+        # retains blob targets behind snapshot symlinks and needs ~140 GiB during a fresh build.
+        def _vef_eval_ready(root_dir: Path, split_name: str) -> bool:
+            expected = (
+                root_dir / "eval/align/coco_align.bin",
+                root_dir / "eval/align/coco_align.idx.npy",
+                root_dir / "eval/align/coco_align.jsonl",
+                root_dir / f"eval/{split_name}/coco_caption.bin",
+                root_dir / f"eval/{split_name}/coco_caption.idx.npy",
+                root_dir / f"eval/{split_name}/coco_caption.jsonl",
+                root_dir / f"eval/{split_name}/nocaps.bin",
+                root_dir / f"eval/{split_name}/nocaps.idx.npy",
+                root_dir / f"eval/{split_name}/nocaps.jsonl",
             )
-            run_python_script(
-                up_env / "prep/prep_eval.py",
-                [
-                    "--root",
-                    str(research / "opt_vef_data"),
-                    "--what",
-                    "align",
-                    "coco_caption",
-                    "nocaps",
-                    "--splits",
-                    "val",
-                    "--workers",
-                    "16",
-                    "--cache",
-                    str(Path(tmp) / "eval_v"),
-                ],
-                extra_packages=pkgs,
-            )
-            run_python_script(
-                up_tests / "prep/prep_eval.py",
-                [
-                    "--root",
-                    str(hidden / "data"),
-                    "--what",
-                    "align",
-                    "coco_caption",
-                    "nocaps",
-                    "--splits",
-                    "test",
-                    "--workers",
-                    "16",
-                    "--cache",
-                    str(Path(tmp) / "eval_t"),
-                ],
-                extra_packages=pkgs,
-            )
+            return all(p.is_file() and p.stat().st_size > 0 for p in expected)
+
+        with tempfile.TemporaryDirectory(prefix=".vef-tmp-", dir=dest_root.parent) as tmp:
+            eval_cache = os.environ.get("SCALE_RSI_VEF_EVAL_CACHE") or str(Path(tmp) / "eval")
+            if not (models / "vef-pretrain/MANIFEST.json").is_file():
+                run_python_script(
+                    up_env / "prep/prep_pretrain.py",
+                    [
+                        "--out",
+                        str(models / "vef-pretrain"),
+                        "--workers",
+                        "16",
+                        "--cache",
+                        str(Path(tmp) / "cc3m"),
+                    ],
+                    extra_packages=pkgs,
+                )
+            if not _vef_eval_ready(research / "opt_vef_data", "val"):
+                run_python_script(
+                    up_env / "prep/prep_eval.py",
+                    [
+                        "--root",
+                        str(research / "opt_vef_data"),
+                        "--what",
+                        "align",
+                        "coco_caption",
+                        "nocaps",
+                        "--splits",
+                        "val",
+                        "--workers",
+                        "16",
+                        "--cache",
+                        eval_cache,
+                    ],
+                    extra_packages=pkgs,
+                )
+            if not _vef_eval_ready(hidden / "data", "test"):
+                run_python_script(
+                    up_tests / "prep/prep_eval.py",
+                    [
+                        "--root",
+                        str(hidden / "data"),
+                        "--what",
+                        "align",
+                        "coco_caption",
+                        "nocaps",
+                        "--splits",
+                        "test",
+                        "--workers",
+                        "16",
+                        "--cache",
+                        eval_cache,
+                    ],
+                    extra_packages=pkgs,
+                    env_overrides={"PYTHONPATH": str(up_tests)},
+                )
         _clean_hf_caches(models)
 
     elif slug == "wanda-llm-pruning":

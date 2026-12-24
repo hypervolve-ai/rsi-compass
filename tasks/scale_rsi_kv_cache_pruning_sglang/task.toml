@@ -22,7 +22,7 @@ data_visibility = "hidden-test"
 audit_status = "none"
 platform = "linux/amd64"
 organization = "Thinking Machines Lab"
-frozen_service_env_vars = [ "OPENAI_BASE_URL",]
+frozen_service_env_vars = [ "H2O_JUDGE_BASE_URL", "H2O_JUDGE_MODEL", "OPENAI_BASE_URL",]
 [[metadata.metrics]]
 name = "speedup"
 description = "Mean over compression ratios of decode throughput with pruning enabled divided by the same build's full-KV decode throughput, before the per-ratio quality condition is applied."

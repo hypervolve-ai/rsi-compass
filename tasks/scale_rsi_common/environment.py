@@ -16,10 +16,11 @@ import json
 import os
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 from harbor.environments.docker.docker import DockerEnvironment, DockerOptions
 from harbor.environments.options import EnvironmentOptions
-from harbor.models.task.config import NetworkMode
+from harbor.models.task.config import NetworkMode, NetworkPolicy
 
 from infra.gpu_selection import gpu_devices as normalize_gpu_devices
 from infra.task_environment import GpuSpec, TaskDockerEnvironment
@@ -136,7 +137,95 @@ class ScaleRsiTaskMixin:
             sources["HB_TASK_SOURCE_PYOVERLAY"] = str(overlay_root.resolve())
 
         self._frozen_service_env = self._freeze_or_load_service_env()
+        self._apply_service_hosts_to_policies()
         return sources
+
+    def _service_allowed_hosts(self) -> tuple[str, ...]:
+        """Extract hostnames for task-declared external services under ALLOWLIST egress."""
+        assert self.SPEC is not None
+        hosts: list[str] = []
+        seen: set[str] = set()
+
+        def _add_host(host: str) -> None:
+            normalized = host.strip().lower()
+            if normalized and normalized not in seen:
+                seen.add(normalized)
+                hosts.append(normalized)
+
+        def _add_url(raw: str) -> None:
+            text = raw.strip()
+            if not text or "://" not in text:
+                return
+            parsed = urlsplit(text)
+            if parsed.scheme in ("http", "https") and parsed.hostname:
+                _add_host(parsed.hostname)
+
+        resolved_urls: dict[str, str] = {}
+        for name in self.SPEC.frozen_service_env_vars:
+            value = self._frozen_service_env.get(name) or os.environ.get(name, "")
+            value = value.strip()
+            if value:
+                resolved_urls[name] = value
+                _add_url(value)
+
+        passthrough = set(self.SPEC.passthrough_env_vars)
+        if (
+            "PDHG_JUDGE_API_KEY" in passthrough
+            and os.environ.get("PDHG_JUDGE_API_KEY", "").strip()
+            and "PDHG_JUDGE_BASE_URL" not in resolved_urls
+        ):
+            _add_host("api.openai.com")
+        if (
+            "H2O_JUDGE_API_KEY" in passthrough
+            and os.environ.get("H2O_JUDGE_API_KEY", "").strip()
+            and "H2O_JUDGE_BASE_URL" not in resolved_urls
+        ):
+            _add_host("api.openai.com")
+        if (
+            "OPENAI_API_KEY" in passthrough
+            and os.environ.get("OPENAI_API_KEY", "").strip()
+            and "OPENAI_BASE_URL" not in resolved_urls
+        ):
+            _add_host("api.openai.com")
+        if (
+            "HPO_ANTHROPIC_API_KEY" in passthrough
+            and os.environ.get("HPO_ANTHROPIC_API_KEY", "").strip()
+            and "LITELLM_PROXY_API_BASE" not in resolved_urls
+        ):
+            _add_host("api.anthropic.com")
+        return tuple(hosts)
+
+    def _augment_network_policy(self, policy: NetworkPolicy) -> NetworkPolicy:
+        """Merge configured task-service hosts into ALLOWLIST policies without relaxing
+        NO_NETWORK."""
+        if policy.network_mode != NetworkMode.ALLOWLIST:
+            return policy
+        extra = self._service_allowed_hosts()
+        if not extra:
+            return policy
+        existing = list(policy.allowed_hosts)
+        seen = {host.strip().lower() for host in existing}
+        merged = list(existing)
+        for host in extra:
+            if host not in seen:
+                seen.add(host)
+                merged.append(host)
+        if merged == existing:
+            return policy
+        return policy.model_copy(update={"allowed_hosts": merged})
+
+    def _apply_service_hosts_to_policies(self) -> None:
+        policy = getattr(self, "_network_policy", None)
+        if policy is not None:
+            self._network_policy = self._augment_network_policy(policy)
+        phase_policies = getattr(self, "_phase_network_policies", None)
+        if phase_policies:
+            self._phase_network_policies = [
+                self._augment_network_policy(item) for item in phase_policies
+            ]
+
+    async def set_network_policy(self, network_policy: NetworkPolicy) -> None:
+        await super().set_network_policy(self._augment_network_policy(network_policy))
 
     def _service_selection_path(self) -> Path | None:
         trial_paths = getattr(self, "trial_paths", None)

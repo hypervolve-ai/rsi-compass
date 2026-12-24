@@ -15,7 +15,7 @@ Improve a minimal LLM-driven hyperparameter optimization harness for LM pretrain
 - **Data visibility:** `hidden-test` (research mounts only `research/`; hidden test files and
   splits live under `hidden/` and are mounted exclusively into the separate verifier container)
 
-- **External task-service environment variables:** `LITELLM_API_KEY`, `LITELLM_PROXY_API_BASE`, `HPO_ANTHROPIC_API_KEY`.
+- **External task-service environment variables:** `LITELLM_API_KEY`, `LITELLM_PROXY_API_BASE`, `HPO_ANTHROPIC_API_KEY`, `HPO_MODEL`.
 
 ## Budget, Hardware, and Scoring
 

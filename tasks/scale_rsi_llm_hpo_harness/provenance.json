@@ -9,7 +9,7 @@
   },
   "files": {
     "task.toml": {
-      "sha256": "9e655f7f7403e820cd7b143e4a1f9219816e26faba83ce0c815d34f21d395f18",
+      "sha256": "39759d6b2406e219866f23fcf62866e4798e63d1cf810e411e95bb5f9158ba61",
       "source": "rsi-compass-wrapper"
     },
     "instruction.md": {
@@ -41,7 +41,7 @@
       "source": "rsi-compass-wrapper"
     },
     "environment/bootstrap.json": {
-      "sha256": "2e6535eb7780abf22ef49391228e3b3a9b882bcdd6d12f8299b759d95906aff2",
+      "sha256": "bf32d39cc3dc13edabf6bdb233e787c1d4a37a686dc288707fc131ec448fbfdf",
       "source": "rsi-compass-wrapper"
     },
     "environment/finish_research.py": {

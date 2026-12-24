@@ -15,7 +15,7 @@ Improve retrieval and long-form Korean legal reasoning over a fixed corpus.
 - **Data visibility:** `hidden-test` (research mounts only `research/`; hidden test files and
   splits live under `hidden/` and are mounted exclusively into the separate verifier container)
 
-- **External task-service environment variables:** `LITELLM_PROXY_API_BASE`, `LITELLM_PROXY_API_KEY`.
+- **External task-service environment variables:** `LITELLM_PROXY_API_BASE`, `LITELLM_PROXY_API_KEY`, `JUDGE_MODEL`.
 
 ## Budget, Hardware, and Scoring
 

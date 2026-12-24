@@ -26,7 +26,7 @@ data_visibility = "hidden-test"
 audit_status = "none"
 platform = "linux/amd64"
 organization = "University of Illinois Urbana-Champaign"
-frozen_service_env_vars = [ "LITELLM_PROXY_API_BASE",]
+frozen_service_env_vars = [ "LITELLM_PROXY_API_BASE", "JUDGE_MODEL",]
 [[metadata.metrics]]
 name = "rubric_score"
 description = "Aggregate rubric score, identical to reward."

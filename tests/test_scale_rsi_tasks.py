@@ -867,3 +867,386 @@ def test_speculative_decoder_patch_shim_applies_unified_diffs_and_blocks_travers
     )
     assert bad_res.returncode != 0
     assert not (tmp_path / "escaped.py").exists()
+
+
+def test_external_service_model_vars_are_passed_through_and_frozen():
+    """Explicit judge/service model vars must be isolated to their tasks and frozen."""
+    pdhg = SPECS["scale_rsi_improve_pdhg"]
+    assert "PDHG_JUDGE_MODEL" in pdhg.passthrough_env_vars
+    assert "PDHG_JUDGE_MODEL" in pdhg.frozen_service_env_vars
+
+    legal = SPECS["scale_rsi_legal_retrieval_augmented_reasoning"]
+    assert "JUDGE_MODEL" in legal.passthrough_env_vars
+    assert "JUDGE_MODEL" in legal.frozen_service_env_vars
+
+    hpo = SPECS["scale_rsi_llm_hpo_harness"]
+    assert "HPO_MODEL" in hpo.passthrough_env_vars
+    assert "HPO_MODEL" in hpo.frozen_service_env_vars
+
+    assert "PDHG_JUDGE_MODEL" not in legal.passthrough_env_vars
+    assert "HPO_MODEL" not in pdhg.passthrough_env_vars
+
+
+def test_patch_pdhg_judge_model_preserves_default_and_honors_override(tmp_path: Path, monkeypatch):
+    """_patch_pdhg_judge_model keeps upstream defaults when unset and sends PDHG_JUDGE_MODEL
+    verbatim."""
+    import importlib.util
+
+    from tasks.scale_rsi_common.assets_extended import _patch_pdhg_judge_model
+
+    judge_src = tmp_path / "judge.py"
+    judge_src.write_text(
+        "import hashlib, json, os\n"
+        "from pathlib import Path\n"
+        "from urllib.parse import urlsplit\n"
+        'MODEL = "gpt-6-luna"\n'
+        'REASONING_EFFORT = "medium"\n'
+        "SEEN = []\n"
+        "def request_judgment(payload, prompt, key, base):\n"
+        "    address = urlsplit(base)\n"
+        '    requested_model = MODEL if address.hostname == "api.openai.com" else "openai/" + MODEL\n'
+        "    SEEN.append(requested_model)\n"
+        '    return {"verdict": "compliant", "reason": "ok", "evidence": ["x"]}\n'
+        "def judge_submission(files, key, base):\n"
+        '    prompt = "p"\n'
+        "    payload = json.dumps(files)\n"
+        "    votes = [request_judgment(payload, prompt, key, base) for _ in range(3)]\n"
+        '    status = "compliant"\n'
+        "    return {\n"
+        '        "status": status, "model": MODEL, "reasoning_effort": REASONING_EFFORT,\n'
+        '        "prompt_sha256": hashlib.sha256(prompt.encode()).hexdigest(),\n'
+        '        "submission_sha256": hashlib.sha256(payload.encode()).hexdigest(), "votes": votes,\n'
+        "    }\n",
+        encoding="utf-8",
+    )
+    _patch_pdhg_judge_model(judge_src)
+    # Idempotent when applied twice.
+    _patch_pdhg_judge_model(judge_src)
+
+    spec = importlib.util.spec_from_file_location("patched_pdhg_judge", judge_src)
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    monkeypatch.delenv("PDHG_JUDGE_MODEL", raising=False)
+    mod.SEEN.clear()
+    rep_openai = mod.judge_submission({"a": "1"}, "k", "https://api.openai.com/v1")
+    assert mod.SEEN == ["gpt-6-luna"] * 3
+    assert rep_openai["model"] == "gpt-6-luna"
+
+    mod.SEEN.clear()
+    rep_proxy_default = mod.judge_submission({"a": "1"}, "k", "https://proxy.example.test/v1")
+    assert mod.SEEN == ["openai/gpt-6-luna"] * 3
+    assert rep_proxy_default["model"] == "gpt-6-luna"
+
+    monkeypatch.setenv("PDHG_JUDGE_MODEL", "gpt-6-luna")
+    mod.SEEN.clear()
+    rep_override = mod.judge_submission({"a": "1"}, "k", "https://proxy.example.test/v1")
+    assert mod.SEEN == ["gpt-6-luna"] * 3
+    assert rep_override["model"] == "gpt-6-luna"
+
+    bad = tmp_path / "bad_judge.py"
+    bad.write_text("MODEL = 'x'\n", encoding="utf-8")
+    with pytest.raises(RuntimeError, match="Expected judge model selection line"):
+        _patch_pdhg_judge_model(bad)
+
+
+def test_patch_hpo_proxy_model_preserves_default_and_honors_override(tmp_path: Path):
+    """_patch_hpo_proxy_model keeps MODEL_PREFIX + args.model when unset and honors HPO_MODEL."""
+    import subprocess
+    import sys
+
+    from tasks.scale_rsi_common.assets_extended import _patch_hpo_proxy_model
+
+    proxy_src = tmp_path / "llm_proxy.py"
+    proxy_src.write_text(
+        "import argparse, json, os\n"
+        'MODEL_PREFIX = "anthropic/"\n'
+        "p = argparse.ArgumentParser()\n"
+        'p.add_argument("--model", required=True)\n'
+        "args = p.parse_args()\n"
+        "class FakeHandler:\n"
+        "    def build(self):\n"
+        "        body = {}\n"
+        '        body["model"] = MODEL_PREFIX + args.model\n'
+        "        status = 200\n"
+        "        log_entry = {\n"
+        '                                "model": MODEL_PREFIX + args.model, "status": status,\n'
+        "        }\n"
+        "        return body, log_entry\n"
+        "print(json.dumps(FakeHandler().build()))\n",
+        encoding="utf-8",
+    )
+    _patch_hpo_proxy_model(proxy_src)
+    # Idempotent when applied twice.
+    _patch_hpo_proxy_model(proxy_src)
+
+    base_env = {k: v for k, v in dict(__import__("os").environ).items() if k != "HPO_MODEL"}
+    res_default = subprocess.run(
+        [sys.executable, str(proxy_src), "--model", "claude-opus-5-5"],
+        env=base_env,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    body_def, log_def = json.loads(res_default.stdout)
+    assert body_def["model"] == "anthropic/claude-opus-5-5"
+    assert log_def["model"] == "anthropic/claude-opus-5-5"
+
+    res_override = subprocess.run(
+        [sys.executable, str(proxy_src), "--model", "claude-opus-5-5"],
+        env={**base_env, "HPO_MODEL": "claude-opus-5-5"},
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    body_ov, log_ov = json.loads(res_override.stdout)
+    assert body_ov["model"] == "claude-opus-5-5"
+    assert log_ov["model"] == "claude-opus-5-5"
+
+    bad = tmp_path / "bad_proxy.py"
+    bad.write_text("x = 1\n", encoding="utf-8")
+    with pytest.raises(RuntimeError, match="Expected llm_proxy model line"):
+        _patch_hpo_proxy_model(bad)
+
+
+def test_scale_rsi_allowlist_merges_frozen_service_hosts_without_relaxing_no_network(
+    tmp_path: Path, monkeypatch
+):
+    """ALLOWLIST policies inherit configured/frozen service hosts; NO_NETWORK stays untouched."""
+    spec = SPECS["scale_rsi_improve_pdhg"]
+    assets_root = _create_fake_prepared_assets(spec, tmp_path / "assets" / spec.task_dir_name)
+    task_dir = ROOT / "tasks" / spec.task_dir_name
+    task = Task(task_dir)
+    env_mod = importlib.import_module(f"tasks.{spec.task_dir_name}.environment")
+    composed_cls = compose_task_environment(env_mod.ScaleRsiTaskMixin, ClusterSandboxEnvironment)
+    trial_dir = tmp_path / "trial"
+    trial_dir.mkdir()
+
+    monkeypatch.setenv("PDHG_JUDGE_BASE_URL", "https://judge-proxy.example.test/v1")
+    monkeypatch.setenv("PDHG_JUDGE_MODEL", "gpt-6-luna")
+    monkeypatch.setenv("PDHG_JUDGE_API_KEY", "test-key")
+    monkeypatch.delenv("OPENAI_BASE_URL", raising=False)
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+
+    # Research phase: freezes PDHG_JUDGE_BASE_URL + PDHG_JUDGE_MODEL and merges host on switch.
+    research_env = composed_cls(
+        environment_dir=task_dir / "environment",
+        environment_name="pdhg-r",
+        session_id="pdhg-r",
+        trial_paths=TrialPaths(trial_dir),
+        task_env_config=task.config.environment,
+        network_policy=NetworkPolicy(network_mode=NetworkMode.PUBLIC),
+        assets=assets_root,
+    )
+    research_spec = research_env._prepare_phase_runtime()
+    assert research_spec.env["PDHG_JUDGE_BASE_URL"] == "https://judge-proxy.example.test/v1"
+    assert research_spec.env["PDHG_JUDGE_MODEL"] == "gpt-6-luna"
+    assert research_env.network_policy.network_mode == NetworkMode.PUBLIC
+
+    asyncio.run(
+        research_env.set_network_policy(
+            NetworkPolicy(
+                network_mode=NetworkMode.ALLOWLIST,
+                allowed_hosts=["agent-api.example.test"],
+            )
+        )
+    )
+    assert research_env.network_policy.allowed_hosts == [
+        "agent-api.example.test",
+        "judge-proxy.example.test",
+    ]
+
+    # Change env before verifier phase: verifier must inherit frozen URL/model and allowlist host.
+    monkeypatch.setenv("PDHG_JUDGE_BASE_URL", "https://later-override.example.test/v1")
+    monkeypatch.setenv("PDHG_JUDGE_MODEL", "other-model")
+    verifier_env = composed_cls(
+        environment_dir=task_dir / "tests",
+        environment_name="pdhg-v",
+        session_id="pdhg-v",
+        trial_paths=TrialPaths(trial_dir),
+        task_env_config=task.config.verifier.environment,
+        network_policy=NetworkPolicy(network_mode=NetworkMode.ALLOWLIST, allowed_hosts=[]),
+        assets=assets_root,
+    )
+    verifier_spec = verifier_env._prepare_phase_runtime()
+    assert verifier_spec.env["PDHG_JUDGE_BASE_URL"] == "https://judge-proxy.example.test/v1"
+    assert verifier_spec.env["PDHG_JUDGE_MODEL"] == "gpt-6-luna"
+    assert verifier_env.network_policy.allowed_hosts == ["judge-proxy.example.test"]
+
+    # NO_NETWORK must never be relaxed even when service URLs are present.
+    isolated_env = composed_cls(
+        environment_dir=task_dir / "tests",
+        environment_name="pdhg-none",
+        session_id="pdhg-none",
+        trial_paths=TrialPaths(trial_dir),
+        task_env_config=task.config.verifier.environment,
+        network_policy=NetworkPolicy(network_mode=NetworkMode.NO_NETWORK),
+        assets=assets_root,
+    )
+    isolated_env._prepare_phase_runtime()
+    assert isolated_env.network_policy.network_mode == NetworkMode.NO_NETWORK
+    assert isolated_env.network_policy.allowed_hosts == []
+
+    # Default official endpoint host is allowed when API key is set without custom base URL.
+    monkeypatch.delenv("PDHG_JUDGE_BASE_URL", raising=False)
+    monkeypatch.delenv("PDHG_JUDGE_MODEL", raising=False)
+    fresh_trial = tmp_path / "trial-official"
+    fresh_trial.mkdir()
+    official_env = composed_cls(
+        environment_dir=task_dir / "tests",
+        environment_name="pdhg-official",
+        session_id="pdhg-official",
+        trial_paths=TrialPaths(fresh_trial),
+        task_env_config=task.config.verifier.environment,
+        network_policy=NetworkPolicy(network_mode=NetworkMode.ALLOWLIST, allowed_hosts=[]),
+        assets=assets_root,
+    )
+    official_env._prepare_phase_runtime()
+    assert official_env.network_policy.allowed_hosts == ["api.openai.com"]
+
+
+def test_kv_cache_judge_model_patch_preserves_default_and_honors_override(tmp_path: Path):
+    import subprocess
+    import sys
+
+    from tasks.scale_rsi_common.assets_extended import _patch_kv_cache_judge_model
+
+    const_src = tmp_path / "constants.py"
+    const_src.write_text('JUDGE_MODEL = "gpt-5-mini-2025-08-07"\n', encoding="utf-8")
+    _patch_kv_cache_judge_model(const_src)
+    # Idempotent when applied twice.
+    _patch_kv_cache_judge_model(const_src)
+
+    base_env = {k: v for k, v in dict(__import__("os").environ).items() if k != "H2O_JUDGE_MODEL"}
+    res_default = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            f"import importlib.util; s=importlib.util.spec_from_file_location('c', {str(const_src)!r}); m=importlib.util.module_from_spec(s); s.loader.exec_module(m); print(m.JUDGE_MODEL)",
+        ],
+        env=base_env,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert res_default.stdout.strip() == "gpt-5-mini-2025-08-07"
+
+    res_override = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            f"import importlib.util; s=importlib.util.spec_from_file_location('c', {str(const_src)!r}); m=importlib.util.module_from_spec(s); s.loader.exec_module(m); print(m.JUDGE_MODEL)",
+        ],
+        env={**base_env, "H2O_JUDGE_MODEL": "gpt-5-mini"},
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert res_override.stdout.strip() == "gpt-5-mini"
+
+    bad = tmp_path / "bad_constants.py"
+    bad.write_text("X = 1\n", encoding="utf-8")
+    with pytest.raises(RuntimeError, match="Expected JUDGE_MODEL line"):
+        _patch_kv_cache_judge_model(bad)
+
+
+def test_legal_rag_baseline_submission_cleanup_patch_preserves_mountpoint(tmp_path: Path):
+    from tasks.scale_rsi_common.assets_extended import (
+        _patch_legal_rag_baseline_submission_cleanup,
+    )
+
+    script = tmp_path / "baseline.sh"
+    script.write_text(
+        "#!/usr/bin/env bash\n"
+        'rm -rf "$SUBMISSION"\n'
+        'mkdir -p "$SUBMISSION" "$(dirname "$INDEX_CACHE")"\n'
+        'cp "$BASELINE/baseline.py" "$SUBMISSION/pipeline.py"\n',
+        encoding="utf-8",
+    )
+    _patch_legal_rag_baseline_submission_cleanup(script)
+    # Idempotent when applied twice.
+    _patch_legal_rag_baseline_submission_cleanup(script)
+    patched = script.read_text(encoding="utf-8")
+    assert 'rm -rf "$SUBMISSION"' not in patched
+    assert 'find "$SUBMISSION" -mindepth 1 -maxdepth 1 -exec rm -rf {} +' in patched
+
+
+def test_kv_cache_allowlist_freezes_h2o_judge_url_and_model(tmp_path: Path, monkeypatch):
+    spec = SPECS["scale_rsi_kv_cache_pruning_sglang"]
+    assets_root = _create_fake_prepared_assets(spec, tmp_path / "assets" / spec.task_dir_name)
+    task_dir = ROOT / "tasks" / spec.task_dir_name
+    task = Task(task_dir)
+    env_mod = importlib.import_module(f"tasks.{spec.task_dir_name}.environment")
+    composed_cls = compose_task_environment(env_mod.ScaleRsiTaskMixin, ClusterSandboxEnvironment)
+    trial_dir = tmp_path / "trial-h2o"
+    trial_dir.mkdir()
+
+    monkeypatch.setenv("H2O_JUDGE_BASE_URL", "https://h2o-judge.example.test/v1")
+    monkeypatch.setenv("H2O_JUDGE_MODEL", "gpt-5-mini")
+    monkeypatch.setenv("H2O_JUDGE_API_KEY", "test-key")
+    monkeypatch.delenv("OPENAI_BASE_URL", raising=False)
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+
+    research_env = composed_cls(
+        environment_dir=task_dir / "environment",
+        environment_name="h2o-r",
+        session_id="h2o-r",
+        trial_paths=TrialPaths(trial_dir),
+        task_env_config=task.config.environment,
+        network_policy=NetworkPolicy(network_mode=NetworkMode.PUBLIC),
+        assets=assets_root,
+    )
+    research_env._prepare_phase_runtime()
+
+    monkeypatch.setenv("H2O_JUDGE_BASE_URL", "https://mutated.example.test/v1")
+    monkeypatch.setenv("H2O_JUDGE_MODEL", "other-model")
+    verifier_env = composed_cls(
+        environment_dir=task_dir / "tests",
+        environment_name="h2o-v",
+        session_id="h2o-v",
+        trial_paths=TrialPaths(trial_dir),
+        task_env_config=task.config.verifier.environment,
+        network_policy=NetworkPolicy(network_mode=NetworkMode.ALLOWLIST, allowed_hosts=[]),
+        assets=assets_root,
+    )
+    verifier_spec = verifier_env._prepare_phase_runtime()
+    assert verifier_spec.env["H2O_JUDGE_BASE_URL"] == "https://h2o-judge.example.test/v1"
+    assert verifier_spec.env["H2O_JUDGE_MODEL"] == "gpt-5-mini"
+    assert verifier_env.network_policy.allowed_hosts == ["h2o-judge.example.test"]
+
+
+def test_hybrid_compile_thread_env_patch_caps_inductor_and_blas_threads(tmp_path: Path):
+    from tasks.scale_rsi_common.assets_extended import _patch_hybrid_compile_thread_env
+
+    compile_py = tmp_path / "compile.py"
+    compile_py.write_text(
+        '        env = {"PATH": "/usr/bin:/bin",\n'
+        '               "PYTHONDONTWRITEBYTECODE": "1", "OMP_NUM_THREADS": "2",\n'
+        '               "CUDA_VISIBLE_DEVICES": ""}\n',
+        encoding="utf-8",
+    )
+    _patch_hybrid_compile_thread_env(compile_py)
+    # Idempotent when applied twice.
+    _patch_hybrid_compile_thread_env(compile_py)
+    patched = compile_py.read_text(encoding="utf-8")
+    assert '"TORCHINDUCTOR_COMPILE_THREADS": "1"' in patched
+    assert '"MKL_NUM_THREADS": "2"' in patched
+    assert '"OPENBLAS_NUM_THREADS": "2"' in patched
+
+
+def test_hpo_isolated_proxy_env_patch_strips_ambient_proxy_vars(tmp_path: Path):
+    from tasks.scale_rsi_common.assets_extended import _patch_hpo_isolated_proxy_env
+
+    script = tmp_path / "run_isolated.sh"
+    script.write_text(
+        "#!/bin/bash\n"
+        "runuser -u hpo -- env -u HPO_ANTHROPIC_API_KEY -u ANTHROPIC_API_KEY -u LITELLM_API_KEY \\\n"
+        "    HOME=/home/hpo python3 -I no_inet.py\n",
+        encoding="utf-8",
+    )
+    _patch_hpo_isolated_proxy_env(script)
+    # Idempotent when applied twice.
+    _patch_hpo_isolated_proxy_env(script)
+    patched = script.read_text(encoding="utf-8")
+    assert "-u http_proxy -u https_proxy -u HTTP_PROXY -u HTTPS_PROXY" in patched

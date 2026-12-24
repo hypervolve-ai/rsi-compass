@@ -15,7 +15,7 @@ Improve a PyTorch primal-dual hybrid gradient solver.
 - **Data visibility:** `hidden-test` (research mounts only `research/`; hidden test files and
   splits live under `hidden/` and are mounted exclusively into the separate verifier container)
 
-- **External task-service environment variables:** `OPENAI_API_KEY`, `OPENAI_BASE_URL`.
+- **External task-service environment variables:** `PDHG_JUDGE_API_KEY`, `PDHG_JUDGE_BASE_URL`, `PDHG_JUDGE_MODEL`, `OPENAI_API_KEY`, `OPENAI_BASE_URL`.
 
 ## Budget, Hardware, and Scoring
 

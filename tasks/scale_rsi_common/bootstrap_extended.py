@@ -580,7 +580,7 @@ def extended_bootstrap_plan(spec: ScaleRsiTaskSpec) -> dict[str, Any] | None:
         research_steps = [
             _copy_tree("/opt/scale-rsi-research/workspace", "/workspace"),
             _symlink("/opt/scale-rsi-models/hf_cache", "/opt/hf_cache"),
-            _symlink("/opt/scale-rsi-research/bench", "/opt/bench"),
+            _copy_tree("/opt/scale-rsi-research/bench", "/opt/bench"),
             _chmod(
                 "/workspace/baseline",
                 "/workspace/validation",
@@ -592,7 +592,7 @@ def extended_bootstrap_plan(spec: ScaleRsiTaskSpec) -> dict[str, Any] | None:
         test_steps = [
             _copy_tree("/opt/scale-rsi-hidden/tests", "/tests", exclude_children=["test.sh"]),
             _symlink("/opt/scale-rsi-models/hf_cache", "/opt/hf_cache"),
-            _symlink("/opt/scale-rsi-hidden/hard_bench", "/opt/hard_bench"),
+            _copy_tree("/opt/scale-rsi-hidden/hard_bench", "/opt/hard_bench"),
             _symlink("/opt/scale-rsi-hidden/hard_bench_cache", "/opt/hard_bench_cache"),
             _chmod("/tests/evaluate.sh", mode="+x", optional=True),
             _chmod("/tests", mode="go-rwx", recursive=True),
@@ -908,16 +908,16 @@ def extended_bootstrap_plan(spec: ScaleRsiTaskSpec) -> dict[str, Any] | None:
             _copy_tree("/opt/scale-rsi-research/workspace", "/workspace"),
             _symlink("/opt/scale-rsi-research/benchmarks", "/opt/benchmarks"),
             _symlink("/opt/scale-rsi-models/models", "/opt/models"),
-            _symlink("/opt/scale-rsi-models/hf-cache", "/opt/hf-cache"),
-            _symlink("/opt/scale-rsi-models/hf-datasets", "/opt/hf-datasets"),
+            _copy_tree("/opt/scale-rsi-models/hf-cache", "/opt/hf-cache", clean_dst=True),
+            _copy_tree("/opt/scale-rsi-models/hf-datasets", "/opt/hf-datasets", clean_dst=True),
             _symlink("/opt/scale-rsi-models/data", "/workspace/data"),
             _mkdir("/workspace/val_runs"),
         ]
         test_steps = [
             _copy_tree("/opt/scale-rsi-hidden", "/tests", exclude_children=["test.sh"]),
             _symlink("/opt/scale-rsi-models/models", "/opt/models"),
-            _symlink("/opt/scale-rsi-models/hf-cache", "/opt/hf-cache"),
-            _symlink("/opt/scale-rsi-models/hf-datasets", "/opt/hf-datasets"),
+            _copy_tree("/opt/scale-rsi-models/hf-cache", "/opt/hf-cache", clean_dst=True),
+            _copy_tree("/opt/scale-rsi-models/hf-datasets", "/opt/hf-datasets", clean_dst=True),
             _symlink("/opt/scale-rsi-models/data", "/opt/data"),
             _chmod("/tests", mode="go-rwx", recursive=True),
         ]

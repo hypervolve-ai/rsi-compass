@@ -19,13 +19,15 @@
         "src": "/opt/scale-rsi-models/models"
       },
       {
+        "clean_dst": true,
         "dst": "/opt/hf-cache",
-        "op": "symlink",
+        "op": "copy_tree",
         "src": "/opt/scale-rsi-models/hf-cache"
       },
       {
+        "clean_dst": true,
         "dst": "/opt/hf-datasets",
-        "op": "symlink",
+        "op": "copy_tree",
         "src": "/opt/scale-rsi-models/hf-datasets"
       },
       {
@@ -59,13 +61,15 @@
         "src": "/opt/scale-rsi-models/models"
       },
       {
+        "clean_dst": true,
         "dst": "/opt/hf-cache",
-        "op": "symlink",
+        "op": "copy_tree",
         "src": "/opt/scale-rsi-models/hf-cache"
       },
       {
+        "clean_dst": true,
         "dst": "/opt/hf-datasets",
-        "op": "symlink",
+        "op": "copy_tree",
         "src": "/opt/scale-rsi-models/hf-datasets"
       },
       {

@@ -9,7 +9,7 @@
   },
   "files": {
     "task.toml": {
-      "sha256": "a59a0a468c88fe7ef94986f08e60b9827c7be0ded884e8b658426e551d5f7e70",
+      "sha256": "50fd93c3a40a0e9b7b01e68af48d30dd8dfa296912ac67071ea289cd53e7f34e",
       "source": "rsi-compass-wrapper"
     },
     "instruction.md": {
