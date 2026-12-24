@@ -1493,3 +1493,23 @@ def test_llm_hpo_harness_bootstrap_exposes_validation_autoresearch_cache():
     )
     assert symlinks["/root/.cache/autoresearch"] == ("/opt/autoresearch_cache", True)
     assert symlinks["/home/hpo/.cache/autoresearch"] == ("/opt/autoresearch_cache", True)
+
+
+def test_token_budget_policy_bootstrap_guards_practice_kill_user_against_uid_zero():
+    """Token-budget-policy research bootstrap must guard practice `tbp/sandbox.py:kill_user` against
+    signaling uid 0 when an agent runs `tbp.evaluate --no-sandbox` as root, while leaving the hidden
+    verifier test phase untouched."""
+    plan = json.loads(
+        (ROOT / "tasks/scale_rsi_token_budget_policy/environment/bootstrap.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    research_cmds = [
+        " ".join(step["cmd"]) for step in plan["research"]["steps"] if step["op"] == "run_cmd"
+    ]
+    test_cmds = [" ".join(step["cmd"]) for step in plan["test"]["steps"] if step["op"] == "run_cmd"]
+    assert any(
+        "/workspace/validation/tbp/sandbox.py" in cmd and "if uid == 0:" in cmd
+        for cmd in research_cmds
+    )
+    assert not any("sandbox.py" in cmd for cmd in test_cmds)

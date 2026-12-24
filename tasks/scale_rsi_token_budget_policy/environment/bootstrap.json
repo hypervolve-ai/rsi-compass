@@ -19,6 +19,15 @@
         "src": "/opt/scale-rsi-research"
       },
       {
+        "cmd": [
+          "{python}",
+          "-c",
+          "from pathlib import Path\np = Path('/workspace/validation/tbp/sandbox.py')\nif p.is_file():\n    text = p.read_text(encoding='utf-8')\n    anchor = '    gid = gid if gid is not None else UID_GID.get(uid, BOX_GID)\\n'\n    guard = '    if uid == 0:\\n        return\\n'\n    if anchor in text and guard not in text:\n        p.write_text(text.replace(anchor, guard + anchor, 1), encoding='utf-8')"
+        ],
+        "op": "run_cmd",
+        "optional": true
+      },
+      {
         "mode": "0700",
         "op": "mkdir",
         "path": "/opt/hf"

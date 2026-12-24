@@ -1301,8 +1301,25 @@ def extended_bootstrap_plan(spec: ScaleRsiTaskSpec) -> dict[str, Any] | None:
                 "shell": "/usr/sbin/nologin",
             },
         ]
+        # Upstream `tbp/evaluate.py --no-sandbox` binds `uid = os.getuid()` (0 when the research
+        # agent runs as root), after which `tbp/run_policy.py` calls `S.kill_user(uid)` ->
+        # `pkill -KILL -U 0`, terminating PID 1 and crashing the entire research container. Guard
+        # `kill_user` in the practice copy against signaling uid 0 without altering hidden grading.
+        guard_kill_user = "\n".join(
+            [
+                "from pathlib import Path",
+                "p = Path('/workspace/validation/tbp/sandbox.py')",
+                "if p.is_file():",
+                "    text = p.read_text(encoding='utf-8')",
+                "    anchor = '    gid = gid if gid is not None else UID_GID.get(uid, BOX_GID)\\n'",
+                "    guard = '    if uid == 0:\\n        return\\n'",
+                "    if anchor in text and guard not in text:",
+                "        p.write_text(text.replace(anchor, guard + anchor, 1), encoding='utf-8')",
+            ]
+        )
         research_steps = [
             _copy_tree("/opt/scale-rsi-research", "/workspace"),
+            _run_cmd(["{python}", "-c", guard_kill_user], optional=True),
             _mkdir("/opt/hf", mode="0700"),
             _symlink("/opt/scale-rsi-models/hf/hub", "/opt/hf/hub"),
             _mkdir("/work", mode="0755"),
