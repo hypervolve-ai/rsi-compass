@@ -40,8 +40,11 @@ def _copy_file(src: str, dst: str, *, optional: bool = False) -> dict[str, Any]:
     return step
 
 
-def _symlink(src: str, dst: str) -> dict[str, Any]:
-    return {"op": "symlink", "src": src, "dst": dst}
+def _symlink(src: str, dst: str, *, optional: bool = False) -> dict[str, Any]:
+    step: dict[str, Any] = {"op": "symlink", "src": src, "dst": dst}
+    if optional:
+        step["optional"] = True
+    return step
 
 
 def _mkdir(path: str, *, mode: str | None = None, owner: str | None = None) -> dict[str, Any]:
@@ -320,7 +323,12 @@ def extended_bootstrap_plan(spec: ScaleRsiTaskSpec) -> dict[str, Any] | None:
                 "/opt/scale-rsi-research/workspace", "/workspace", symlink_children=["data"]
             ),
             _symlink("/opt/scale-rsi-research/swe_envs", "/opt/swe/envs"),
-            _symlink("/opt/scale-rsi-research/gradle_home", "/opt/gradle-home"),
+            _symlink("/opt/scale-rsi-research/swe_tools", "/opt/swe/tools", optional=True),
+            _symlink("/opt/scale-rsi-research/gradle_home", "/opt/gradle-home", optional=True),
+            _symlink("/opt/scale-rsi-research/gomod", "/opt/gomod", optional=True),
+            _symlink(
+                "/opt/scale-rsi-research/cargo_registry", "/opt/cargo/registry", optional=True
+            ),
             _chmod("/workspace/validation/cases", mode="go-rwx", recursive=True, optional=True),
         ]
         test_steps = [
@@ -331,7 +339,10 @@ def extended_bootstrap_plan(spec: ScaleRsiTaskSpec) -> dict[str, Any] | None:
                 symlink_children=["data"],
             ),
             _symlink("/opt/scale-rsi-hidden/swe_envs", "/opt/swe/envs"),
-            _symlink("/opt/scale-rsi-hidden/gradle_home", "/opt/gradle-home"),
+            _symlink("/opt/scale-rsi-hidden/swe_tools", "/opt/swe/tools", optional=True),
+            _symlink("/opt/scale-rsi-hidden/gradle_home", "/opt/gradle-home", optional=True),
+            _symlink("/opt/scale-rsi-hidden/gomod", "/opt/gomod", optional=True),
+            _symlink("/opt/scale-rsi-hidden/cargo_registry", "/opt/cargo/registry", optional=True),
             _chmod("/tests", mode="go-rwx", recursive=True),
         ]
 
@@ -1115,9 +1126,9 @@ def extended_bootstrap_plan(spec: ScaleRsiTaskSpec) -> dict[str, Any] | None:
                 "/opt/scale-rsi-hidden",
                 "/tests",
                 exclude_children=["test.sh"],
-                symlink_children=["hidden"],
             ),
             _chmod("/tests", mode="a+rX", recursive=True),
+            _chmod("/tests/hidden", mode="go-rwx", recursive=True),
         ]
 
     elif slug == "swe-team-trust":

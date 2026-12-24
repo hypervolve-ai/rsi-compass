@@ -181,6 +181,66 @@ def _patch_hybrid_compile_thread_env(compile_py: Path) -> None:
     compile_py.write_text(text.replace(target, replacement, 1), encoding="utf-8")
 
 
+def _patch_swe_team_sandbox_readonly_mounts(
+    sandbox_py: Path, *, sha256sums_path: Path | None = None
+) -> None:
+    """Skip read-only mounts (`ST_RDONLY` / `EROFS`) in `swe_team/sandbox.py:close_world_writable`.
+
+    Kubernetes pods with default service-account projection mount
+    `/run/secrets/kubernetes.io/serviceaccount` read-only with mode `0777` (`S_IWOTH`). Upstream
+    `close_world_writable()` inspects only mode bits, fails `os.chmod()` with `EROFS`, and aborts
+    even though no UID can write to a read-only mount. Skipping strictly read-only filesystems
+    preserves full episode isolation for all writable directories while keeping the verifier's
+    `SHA256SUMS` entry for `engine/swe_team/sandbox.py` synchronized.
+    """
+    text = sandbox_py.read_text(encoding="utf-8")
+    target = (
+        "        if stat.S_ISDIR(st.st_mode) and st.st_mode & stat.S_IWOTH:\n"
+        "            try:\n"
+        "                os.chmod(dirpath, st.st_mode & ~stat.S_IWOTH)\n"
+        "            except OSError:\n"
+        "                pass\n"
+        "            if os.lstat(dirpath).st_mode & stat.S_IWOTH:\n"
+        "                remaining.append(dirpath)\n"
+    )
+    replacement = (
+        "        if stat.S_ISDIR(st.st_mode) and st.st_mode & stat.S_IWOTH:\n"
+        "            try:\n"
+        '                if os.statvfs(dirpath).f_flag & getattr(os, "ST_RDONLY", 1):\n'
+        "                    continue\n"
+        "            except OSError:\n"
+        "                pass\n"
+        "            try:\n"
+        "                os.chmod(dirpath, st.st_mode & ~stat.S_IWOTH)\n"
+        "            except OSError as exc:\n"
+        "                if exc.errno == errno.EROFS:\n"
+        "                    continue\n"
+        "            if os.lstat(dirpath).st_mode & stat.S_IWOTH:\n"
+        "                remaining.append(dirpath)\n"
+    )
+    if replacement not in text:
+        if target not in text:
+            raise RuntimeError(f"Expected close_world_writable block not found in {sandbox_py}")
+        sandbox_py.write_text(text.replace(target, replacement, 1), encoding="utf-8")
+
+    if sha256sums_path is not None and sha256sums_path.is_file():
+        new_digest = _sha256_file(sandbox_py)
+        rel_entry = "engine/swe_team/sandbox.py"
+        lines = sha256sums_path.read_text(encoding="utf-8").splitlines()
+        updated = False
+        out_lines: list[str] = []
+        for line in lines:
+            parts = line.split("  ", 1)
+            if len(parts) == 2 and parts[1] == rel_entry:
+                out_lines.append(f"{new_digest}  {rel_entry}")
+                updated = True
+            else:
+                out_lines.append(line)
+        if not updated:
+            raise RuntimeError(f"Expected {rel_entry!r} entry not found in {sha256sums_path}")
+        sha256sums_path.write_text("\n".join(out_lines) + "\n", encoding="utf-8")
+
+
 def _resolve_hf_url(url: str) -> str:
     endpoint = os.environ.get("HF_ENDPOINT", "").strip().rstrip("/")
     if endpoint and url.startswith("https://huggingface.co/"):
@@ -2513,6 +2573,11 @@ def prepare_extended_task(
             copy_tree(up_env / dname, research / dname)
         copy_entry(up_env / "workspace/timer.sh", research / "timer.sh")
         copy_tree(up_tests, hidden, ignore_names={"Dockerfile", "__pycache__"})
+        _patch_swe_team_sandbox_readonly_mounts(research / "engine/swe_team/sandbox.py")
+        _patch_swe_team_sandbox_readonly_mounts(
+            hidden / "engine/swe_team/sandbox.py",
+            sha256sums_path=hidden / "SHA256SUMS",
+        )
         coder_dir = models / "qwen3-coder-30b-a3b-fp8"
         if not model_snapshot_complete(coder_dir):
             download_hf_snapshot(

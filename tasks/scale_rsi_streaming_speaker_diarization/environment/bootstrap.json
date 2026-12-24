@@ -34,16 +34,21 @@
           "test.sh"
         ],
         "op": "copy_tree",
-        "src": "/opt/scale-rsi-hidden",
-        "symlink_children": [
-          "hidden"
-        ]
+        "src": "/opt/scale-rsi-hidden"
       },
       {
         "mode": "a+rX",
         "op": "chmod",
         "paths": [
           "/tests"
+        ],
+        "recursive": true
+      },
+      {
+        "mode": "go-rwx",
+        "op": "chmod",
+        "paths": [
+          "/tests/hidden"
         ],
         "recursive": true
       }

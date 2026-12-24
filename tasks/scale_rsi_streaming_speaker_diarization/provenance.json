@@ -37,11 +37,11 @@
       "source": "rsi-compass-wrapper"
     },
     "environment/scale_rsi_bootstrap.py": {
-      "sha256": "756cc90a73ed88a35e046cd9cbdc11dd77283c42c6f76d7d76c0c2e5dd11d4ae",
+      "sha256": "96496841dbca716fc088a4163a997bf77be1eade9c7998c10761f638e067bdb3",
       "source": "rsi-compass-wrapper"
     },
     "environment/bootstrap.json": {
-      "sha256": "69fef087767aab11462d92cd2590ccb889d232ec480dfeab67c85e73f5097a12",
+      "sha256": "4edead24e140ae530bdbd3617df5c859b6cc7698608bd3478f5c206d5453fd56",
       "source": "rsi-compass-wrapper"
     },
     "environment/finish_research.py": {
@@ -57,7 +57,7 @@
       "source": "rsi-compass-wrapper"
     },
     "tests/grade.py": {
-      "sha256": "b0fbbc39b004ae2b63faabeb17156fd9049ab753f17bc94421c839c1aea21462",
+      "sha256": "9c2d7f7d324d49a8e2bf516dbae9c0ad561db75ee400b1bc3773e8f9c8cb5e7c",
       "source": "rsi-compass-wrapper"
     }
   }

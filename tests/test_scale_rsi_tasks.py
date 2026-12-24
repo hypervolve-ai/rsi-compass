@@ -1250,3 +1250,219 @@ def test_hpo_isolated_proxy_env_patch_strips_ambient_proxy_vars(tmp_path: Path):
     _patch_hpo_isolated_proxy_env(script)
     patched = script.read_text(encoding="utf-8")
     assert "-u http_proxy -u https_proxy -u HTTP_PROXY -u HTTPS_PROXY" in patched
+
+
+def test_grade_py_stages_verbatim_upstream_test_sh_for_self_checksum_evaluators(
+    tmp_path: Path, monkeypatch
+):
+    """grade.py must expose the verbatim upstream script at tests/test.sh while running and restore
+    the wrapper afterwards so evaluators that hash test.sh (e.g. SHA256SUMS) pass."""
+    import hashlib
+    import importlib.util
+    import shlex
+
+    grade_path = ROOT / "tasks/scale_rsi_common/container/grade.py"
+    spec = importlib.util.spec_from_file_location("scale_rsi_grade_checksum", grade_path)
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    sub_dir = tmp_path / "submission"
+    sub_dir.mkdir()
+    (sub_dir / "team.json").write_text("{}\n", encoding="utf-8")
+    out_dir = tmp_path / "verifier"
+    tests_dir = tmp_path / "tests"
+    tests_dir.mkdir()
+
+    wrapper_bytes = b"#!/usr/bin/env bash\n# wrapper placeholder\n"
+    (tests_dir / "test.sh").write_bytes(wrapper_bytes)
+    (tests_dir / "test.sh").chmod(0o700)
+
+    upstream_body = (
+        "#!/usr/bin/env bash\n"
+        "set -euo pipefail\n"
+        'test "$(basename -- "$0")" = "test.sh"\n'
+        'cd "$(dirname -- "$0")"\n'
+        "sha256sum -c SHA256SUMS --quiet\n"
+        f"printf '%s' '{{\"reward\": 0.61, \"invalid\": 0}}\n' > {shlex.quote(str(out_dir / 'reward.json'))}\n"
+    )
+    upstream = tests_dir / "upstream_test.sh"
+    upstream.write_text(upstream_body, encoding="utf-8")
+    upstream.chmod(0o700)
+
+    upstream_sha = hashlib.sha256(upstream.read_bytes()).hexdigest()
+    (tests_dir / "SHA256SUMS").write_text(f"{upstream_sha}  test.sh\n", encoding="utf-8")
+
+    monkeypatch.setattr(mod, "SUBMISSION_ROOT", sub_dir)
+    monkeypatch.setattr(mod, "VERIFIER_OUT", out_dir)
+    monkeypatch.setenv("SCALE_RSI_TESTS_DIR", str(tests_dir))
+    monkeypatch.delenv("SCALE_RSI_UPSTREAM_TEST", raising=False)
+
+    rc = mod.main()
+    assert rc == 0
+    assert json.loads((out_dir / "reward.json").read_text(encoding="utf-8"))["reward"] == 0.61
+    status = json.loads((out_dir / "status.json").read_text(encoding="utf-8"))
+    assert status["evaluation_status"] == "completed"
+    # Wrapper script must be restored so repeated invocations still pass through grade.py.
+    assert (tests_dir / "test.sh").read_bytes() == wrapper_bytes
+
+
+def test_swe_team_sandbox_readonly_mount_patch_skips_ro_mounts_and_updates_sha256sums(
+    tmp_path: Path, monkeypatch
+):
+    """Swe-team-trust sandbox patch must skip only read-only mounts (ST_RDONLY/EROFS) while still
+    rejecting genuinely writable o+w directories, and update SHA256SUMS for sandbox.py only."""
+    import errno
+    import hashlib
+    import importlib.util
+    import stat
+    from types import SimpleNamespace
+
+    from tasks.scale_rsi_common.assets_extended import _patch_swe_team_sandbox_readonly_mounts
+
+    engine_dir = tmp_path / "engine/swe_team"
+    engine_dir.mkdir(parents=True)
+    sandbox_py = engine_dir / "sandbox.py"
+    sandbox_py.write_text(
+        "import errno\n"
+        "import os\n"
+        "import stat\n"
+        'SKIP_SCAN = ("/proc", "/sys", "/dev/pts", "/dev/mqueue")\n'
+        "def close_world_writable(exclude: tuple = ()) -> list[str]:\n"
+        "    remaining = []\n"
+        '    for dirpath, dirnames, _ in os.walk("/", followlinks=False):\n'
+        "        if dirpath.startswith(SKIP_SCAN) or any(dirpath.startswith(e) for e in exclude):\n"
+        "            dirnames[:] = []\n"
+        "            continue\n"
+        "        try:\n"
+        "            st = os.lstat(dirpath)\n"
+        "        except OSError:\n"
+        "            continue\n"
+        "        if stat.S_ISDIR(st.st_mode) and st.st_mode & stat.S_IWOTH:\n"
+        "            try:\n"
+        "                os.chmod(dirpath, st.st_mode & ~stat.S_IWOTH)\n"
+        "            except OSError:\n"
+        "                pass\n"
+        "            if os.lstat(dirpath).st_mode & stat.S_IWOTH:\n"
+        "                remaining.append(dirpath)\n"
+        "    return remaining\n",
+        encoding="utf-8",
+    )
+    orig_sha = hashlib.sha256(sandbox_py.read_bytes()).hexdigest()
+    sha256sums = tmp_path / "SHA256SUMS"
+    sha256sums.write_text(
+        f"{orig_sha}  engine/swe_team/sandbox.py\n"
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  test.sh\n",
+        encoding="utf-8",
+    )
+
+    _patch_swe_team_sandbox_readonly_mounts(sandbox_py, sha256sums_path=sha256sums)
+    # Idempotent when applied twice.
+    _patch_swe_team_sandbox_readonly_mounts(sandbox_py, sha256sums_path=sha256sums)
+
+    new_sha = hashlib.sha256(sandbox_py.read_bytes()).hexdigest()
+    assert new_sha != orig_sha
+    sums_lines = sha256sums.read_text(encoding="utf-8").splitlines()
+    assert f"{new_sha}  engine/swe_team/sandbox.py" in sums_lines
+    assert "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa  test.sh" in sums_lines
+
+    # Execute the patched close_world_writable against simulated RO/RW directories.
+    spec = importlib.util.spec_from_file_location("swe_team_sandbox_patched", sandbox_py)
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    modes = {
+        "/run/secrets/kubernetes.io/serviceaccount": stat.S_IFDIR | 0o777,
+        "/mnt/ro_erofs": stat.S_IFDIR | 0o777,
+        "/tmp/rw_locked": stat.S_IFDIR | 0o777,
+        "/tmp/rw_fixable": stat.S_IFDIR | 0o777,
+    }
+    monkeypatch.setattr(
+        mod.os,
+        "walk",
+        lambda _top, followlinks=False: [(p, [], []) for p in modes],
+    )
+    monkeypatch.setattr(mod.os, "lstat", lambda p: SimpleNamespace(st_mode=modes[p]))
+
+    st_rdonly = getattr(mod.os, "ST_RDONLY", 1)
+    monkeypatch.setattr(
+        mod.os,
+        "statvfs",
+        lambda p: SimpleNamespace(
+            f_flag=st_rdonly if p == "/run/secrets/kubernetes.io/serviceaccount" else 0
+        ),
+    )
+
+    def _fake_chmod(path: str, mode: int) -> None:
+        if path == "/mnt/ro_erofs":
+            raise OSError(errno.EROFS, "Read-only file system")
+        if path == "/tmp/rw_locked":
+            raise OSError(errno.EPERM, "Operation not permitted")
+        modes[path] = stat.S_IFDIR | (mode & 0o777)
+
+    monkeypatch.setattr(mod.os, "chmod", _fake_chmod)
+    remaining = mod.close_world_writable()
+    assert remaining == ["/tmp/rw_locked"]
+    assert not (modes["/tmp/rw_fixable"] & stat.S_IWOTH)
+
+    bad = tmp_path / "bad_sandbox.py"
+    bad.write_text("X = 1\n", encoding="utf-8")
+    with pytest.raises(RuntimeError, match="Expected close_world_writable"):
+        _patch_swe_team_sandbox_readonly_mounts(bad)
+
+
+def test_declarative_bootstrap_optional_symlink_preserves_existing_target(tmp_path: Path):
+    """Optional symlink steps must preserve an existing image directory when the asset source is
+    absent, and replace it with a symlink when the asset source is present."""
+    import importlib.util
+
+    bootstrap_py = ROOT / "tasks/scale_rsi_common/container/scale_rsi_bootstrap.py"
+    spec = importlib.util.spec_from_file_location("scale_rsi_bootstrap_opt_symlink", bootstrap_py)
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    existing = tmp_path / "gradle-home"
+    existing.mkdir()
+    marker = existing / "baked.txt"
+    marker.write_text("prewarmed\n", encoding="utf-8")
+    missing_src = tmp_path / "missing-src"
+
+    mod._execute_steps(
+        [{"op": "symlink", "src": str(missing_src), "dst": str(existing), "optional": True}]
+    )
+    assert existing.is_dir() and not existing.is_symlink()
+    assert marker.read_text(encoding="utf-8") == "prewarmed\n"
+
+    present_src = tmp_path / "present-src"
+    present_src.mkdir()
+    mod._execute_steps(
+        [{"op": "symlink", "src": str(present_src), "dst": str(existing), "optional": True}]
+    )
+    assert existing.is_symlink()
+    assert existing.resolve() == present_src.resolve()
+
+
+def test_coding_harness_evolution_bootstrap_symlinks_swe_tools_and_caches():
+    """Coding-harness-evolution must expose prepared `/opt/swe/tools` scanners alongside
+    `/opt/swe/envs` and optional warmed offline caches in both research and hidden phases."""
+    plan = json.loads(
+        (ROOT / "tasks/scale_rsi_coding_harness_evolution/environment/bootstrap.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    for phase, prefix in (
+        ("research", "/opt/scale-rsi-research"),
+        ("test", "/opt/scale-rsi-hidden"),
+    ):
+        symlinks = {
+            step["dst"]: (step["src"], bool(step.get("optional")))
+            for step in plan[phase]["steps"]
+            if step["op"] == "symlink"
+        }
+        assert symlinks["/opt/swe/envs"] == (f"{prefix}/swe_envs", False)
+        assert symlinks["/opt/swe/tools"] == (f"{prefix}/swe_tools", True)
+        assert symlinks["/opt/gradle-home"] == (f"{prefix}/gradle_home", True)
+        assert symlinks["/opt/gomod"] == (f"{prefix}/gomod", True)
+        assert symlinks["/opt/cargo/registry"] == (f"{prefix}/cargo_registry", True)

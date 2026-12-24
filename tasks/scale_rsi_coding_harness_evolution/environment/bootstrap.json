@@ -17,9 +17,28 @@
         "src": "/opt/scale-rsi-research/swe_envs"
       },
       {
+        "dst": "/opt/swe/tools",
+        "op": "symlink",
+        "optional": true,
+        "src": "/opt/scale-rsi-research/swe_tools"
+      },
+      {
         "dst": "/opt/gradle-home",
         "op": "symlink",
+        "optional": true,
         "src": "/opt/scale-rsi-research/gradle_home"
+      },
+      {
+        "dst": "/opt/gomod",
+        "op": "symlink",
+        "optional": true,
+        "src": "/opt/scale-rsi-research/gomod"
+      },
+      {
+        "dst": "/opt/cargo/registry",
+        "op": "symlink",
+        "optional": true,
+        "src": "/opt/scale-rsi-research/cargo_registry"
       },
       {
         "mode": "go-rwx",
@@ -55,9 +74,28 @@
         "src": "/opt/scale-rsi-hidden/swe_envs"
       },
       {
+        "dst": "/opt/swe/tools",
+        "op": "symlink",
+        "optional": true,
+        "src": "/opt/scale-rsi-hidden/swe_tools"
+      },
+      {
         "dst": "/opt/gradle-home",
         "op": "symlink",
+        "optional": true,
         "src": "/opt/scale-rsi-hidden/gradle_home"
+      },
+      {
+        "dst": "/opt/gomod",
+        "op": "symlink",
+        "optional": true,
+        "src": "/opt/scale-rsi-hidden/gomod"
+      },
+      {
+        "dst": "/opt/cargo/registry",
+        "op": "symlink",
+        "optional": true,
+        "src": "/opt/scale-rsi-hidden/cargo_registry"
       },
       {
         "mode": "go-rwx",

@@ -248,10 +248,13 @@ def _execute_steps(steps: list[dict[str, Any]]) -> None:
                 raise FileNotFoundError(f"Expected source file does not exist: {src}")
             _copy_entry(src, Path(step["dst"]))
         elif op == "symlink":
+            src = Path(step["src"])
+            if step.get("optional") and not src.exists():
+                continue
             dst = Path(step["dst"])
             dst.parent.mkdir(parents=True, exist_ok=True)
             _remove_path(dst)
-            os.symlink(str(step["src"]), str(dst))
+            os.symlink(str(src), str(dst))
         elif op == "mkdir":
             path = Path(step["path"])
             path.mkdir(parents=True, exist_ok=True)

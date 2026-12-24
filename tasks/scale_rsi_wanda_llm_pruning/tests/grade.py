@@ -8,10 +8,13 @@ in `/logs/verifier/status.json`. Python 3.10+ standard library only.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 import hashlib
 import json
 import os
 from pathlib import Path
+import stat
 import subprocess
 import sys
 
@@ -51,6 +54,59 @@ def _classify_status(reward: object, exit_code: int) -> str:
     return "infrastructure_error"
 
 
+@contextmanager
+def _stage_upstream_as_test_sh(tests_dir: Path, upstream_script: Path) -> Iterator[Path]:
+    """Expose the verbatim upstream verifier script at `<tests_dir>/test.sh` while executing.
+
+    The wrapper `test.sh` immediately `exec`s `/opt/task-tests/grade.py`, so swapping
+    `<tests_dir>/test.sh` during the subprocess lets upstream evaluators that self-verify `test.sh`
+    (for example `sha256sum -c SHA256SUMS`) or inspect `$0` see the exact upstream file, while
+    restoring the wrapper afterwards keeps repeated verifier invocations going through `grade.py`.
+    """
+    target = tests_dir / "test.sh"
+    try:
+        same_dir = upstream_script.parent.resolve() == tests_dir.resolve()
+        already_target = upstream_script.resolve() == target.resolve()
+    except OSError:
+        same_dir = False
+        already_target = False
+
+    if not same_dir or already_target:
+        yield upstream_script
+        return
+
+    had_original = False
+    original_bytes = b""
+    original_mode = 0o700
+    swapped = False
+    try:
+        if target.exists() and not target.is_symlink():
+            had_original = True
+            original_bytes = target.read_bytes()
+            original_mode = stat.S_IMODE(target.stat().st_mode)
+        upstream_bytes = upstream_script.read_bytes()
+        upstream_mode = stat.S_IMODE(upstream_script.stat().st_mode) or 0o700
+        target.write_bytes(upstream_bytes)
+        os.chmod(target, upstream_mode)
+        swapped = True
+    except OSError:
+        yield upstream_script
+        return
+
+    try:
+        yield target
+    finally:
+        if swapped:
+            try:
+                if had_original:
+                    target.write_bytes(original_bytes)
+                    os.chmod(target, original_mode)
+                elif target.exists():
+                    target.unlink()
+            except OSError:
+                pass
+
+
 def main() -> int:
     VERIFIER_OUT.mkdir(parents=True, exist_ok=True)
     tests_dir = Path(os.environ.get("SCALE_RSI_TESTS_DIR", "/tests"))
@@ -78,11 +134,12 @@ def main() -> int:
         os.chmod(status_path, 0o644)
         return 1
 
-    result = subprocess.run(
-        ["bash", str(upstream_script)],
-        cwd=str(upstream_script.parent),
-        check=False,
-    )
+    with _stage_upstream_as_test_sh(tests_dir, upstream_script) as exec_script:
+        result = subprocess.run(
+            ["bash", str(exec_script)],
+            cwd=str(exec_script.parent),
+            check=False,
+        )
 
     reward_path = VERIFIER_OUT / "reward.json"
     reward = None
