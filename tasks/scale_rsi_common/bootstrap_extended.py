@@ -322,7 +322,30 @@ def extended_bootstrap_plan(spec: ScaleRsiTaskSpec) -> dict[str, Any] | None:
             _copy_tree(
                 "/opt/scale-rsi-research/workspace", "/workspace", symlink_children=["data"]
             ),
-            _symlink("/opt/scale-rsi-research/swe_envs", "/opt/swe/envs"),
+            _run_cmd(
+                [
+                    "bash",
+                    "-lc",
+                    "if [ -f /opt/scale-rsi-research/data.tar ]; then "
+                    "rm -rf /workspace/data && mkdir -p /workspace/data && "
+                    "tar -xf /opt/scale-rsi-research/data.tar -C /workspace/data && "
+                    "chmod -R a-w /workspace/data; fi",
+                ]
+            ),
+            _run_cmd(
+                [
+                    "bash",
+                    "-lc",
+                    "if [ -f /opt/scale-rsi-research/swe_envs.tar ]; then "
+                    "rm -rf /opt/swe/envs && mkdir -p /opt/swe/envs && "
+                    "tar -xf /opt/scale-rsi-research/swe_envs.tar -C /opt/swe/envs && "
+                    "chmod -R a+rX /opt/swe/envs; "
+                    "elif [ -d /opt/scale-rsi-research/swe_envs ]; then "
+                    "rm -rf /opt/swe/envs && mkdir -p /opt/swe && "
+                    "ln -s /opt/scale-rsi-research/swe_envs /opt/swe/envs; "
+                    "else echo 'missing research swe_envs' >&2; exit 1; fi",
+                ]
+            ),
             _symlink("/opt/scale-rsi-research/swe_tools", "/opt/swe/tools", optional=True),
             _symlink("/opt/scale-rsi-research/gradle_home", "/opt/gradle-home", optional=True),
             _symlink("/opt/scale-rsi-research/gomod", "/opt/gomod", optional=True),
@@ -338,7 +361,29 @@ def extended_bootstrap_plan(spec: ScaleRsiTaskSpec) -> dict[str, Any] | None:
                 exclude_children=["test.sh"],
                 symlink_children=["data"],
             ),
-            _symlink("/opt/scale-rsi-hidden/swe_envs", "/opt/swe/envs"),
+            _run_cmd(
+                [
+                    "bash",
+                    "-lc",
+                    "if [ -f /opt/scale-rsi-hidden/data.tar ]; then "
+                    "rm -rf /tests/data && mkdir -p /tests/data && "
+                    "tar -xf /opt/scale-rsi-hidden/data.tar -C /tests/data; fi",
+                ]
+            ),
+            _run_cmd(
+                [
+                    "bash",
+                    "-lc",
+                    "if [ -f /opt/scale-rsi-hidden/swe_envs.tar ]; then "
+                    "rm -rf /opt/swe/envs && mkdir -p /opt/swe/envs && "
+                    "tar -xf /opt/scale-rsi-hidden/swe_envs.tar -C /opt/swe/envs && "
+                    "chmod -R a+rX /opt/swe/envs; "
+                    "elif [ -d /opt/scale-rsi-hidden/swe_envs ]; then "
+                    "rm -rf /opt/swe/envs && mkdir -p /opt/swe && "
+                    "ln -s /opt/scale-rsi-hidden/swe_envs /opt/swe/envs; "
+                    "else echo 'missing hidden swe_envs' >&2; exit 1; fi",
+                ]
+            ),
             _symlink("/opt/scale-rsi-hidden/swe_tools", "/opt/swe/tools", optional=True),
             _symlink("/opt/scale-rsi-hidden/gradle_home", "/opt/gradle-home", optional=True),
             _symlink("/opt/scale-rsi-hidden/gomod", "/opt/gomod", optional=True),

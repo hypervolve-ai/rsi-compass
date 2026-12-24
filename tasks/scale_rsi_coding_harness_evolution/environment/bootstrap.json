@@ -12,9 +12,20 @@
         ]
       },
       {
-        "dst": "/opt/swe/envs",
-        "op": "symlink",
-        "src": "/opt/scale-rsi-research/swe_envs"
+        "cmd": [
+          "bash",
+          "-lc",
+          "if [ -f /opt/scale-rsi-research/data.tar ]; then rm -rf /workspace/data && mkdir -p /workspace/data && tar -xf /opt/scale-rsi-research/data.tar -C /workspace/data && chmod -R a-w /workspace/data; fi"
+        ],
+        "op": "run_cmd"
+      },
+      {
+        "cmd": [
+          "bash",
+          "-lc",
+          "if [ -f /opt/scale-rsi-research/swe_envs.tar ]; then rm -rf /opt/swe/envs && mkdir -p /opt/swe/envs && tar -xf /opt/scale-rsi-research/swe_envs.tar -C /opt/swe/envs && chmod -R a+rX /opt/swe/envs; elif [ -d /opt/scale-rsi-research/swe_envs ]; then rm -rf /opt/swe/envs && mkdir -p /opt/swe && ln -s /opt/scale-rsi-research/swe_envs /opt/swe/envs; else echo 'missing research swe_envs' >&2; exit 1; fi"
+        ],
+        "op": "run_cmd"
       },
       {
         "dst": "/opt/swe/tools",
@@ -69,9 +80,20 @@
         ]
       },
       {
-        "dst": "/opt/swe/envs",
-        "op": "symlink",
-        "src": "/opt/scale-rsi-hidden/swe_envs"
+        "cmd": [
+          "bash",
+          "-lc",
+          "if [ -f /opt/scale-rsi-hidden/data.tar ]; then rm -rf /tests/data && mkdir -p /tests/data && tar -xf /opt/scale-rsi-hidden/data.tar -C /tests/data; fi"
+        ],
+        "op": "run_cmd"
+      },
+      {
+        "cmd": [
+          "bash",
+          "-lc",
+          "if [ -f /opt/scale-rsi-hidden/swe_envs.tar ]; then rm -rf /opt/swe/envs && mkdir -p /opt/swe/envs && tar -xf /opt/scale-rsi-hidden/swe_envs.tar -C /opt/swe/envs && chmod -R a+rX /opt/swe/envs; elif [ -d /opt/scale-rsi-hidden/swe_envs ]; then rm -rf /opt/swe/envs && mkdir -p /opt/swe && ln -s /opt/scale-rsi-hidden/swe_envs /opt/swe/envs; else echo 'missing hidden swe_envs' >&2; exit 1; fi"
+        ],
+        "op": "run_cmd"
       },
       {
         "dst": "/opt/swe/tools",

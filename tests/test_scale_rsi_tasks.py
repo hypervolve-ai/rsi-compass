@@ -1461,7 +1461,11 @@ def test_coding_harness_evolution_bootstrap_symlinks_swe_tools_and_caches():
             for step in plan[phase]["steps"]
             if step["op"] == "symlink"
         }
-        assert symlinks["/opt/swe/envs"] == (f"{prefix}/swe_envs", False)
+        run_cmds = [
+            " ".join(step["cmd"]) for step in plan[phase]["steps"] if step["op"] == "run_cmd"
+        ]
+        assert any(f"{prefix}/swe_envs.tar" in cmd and "/opt/swe/envs" in cmd for cmd in run_cmds)
+        assert any(f"{prefix}/data.tar" in cmd for cmd in run_cmds)
         assert symlinks["/opt/swe/tools"] == (f"{prefix}/swe_tools", True)
         assert symlinks["/opt/gradle-home"] == (f"{prefix}/gradle_home", True)
         assert symlinks["/opt/gomod"] == (f"{prefix}/gomod", True)
