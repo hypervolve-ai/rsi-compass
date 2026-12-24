@@ -653,6 +653,15 @@ def extended_bootstrap_plan(spec: ScaleRsiTaskSpec) -> dict[str, Any] | None:
             _copy_tree("/opt/scale-rsi-research/workspace", "/workspace"),
             _symlink("/opt/scale-rsi-models/hf_cache", "/opt/hf_cache"),
             _copy_tree("/opt/scale-rsi-research/bench", "/opt/bench"),
+            _symlink(
+                "/opt/scale-rsi-research/autoresearch_cache",
+                "/opt/autoresearch_cache",
+                optional=True,
+            ),
+            _symlink("/opt/autoresearch_cache", "/root/.cache/autoresearch", optional=True),
+            _symlink("/opt/autoresearch_cache", "/home/hpo/.cache/autoresearch", optional=True),
+            _chown("/home/hpo", owner="hpo:hpo", recursive=True),
+            _chmod("/opt/bench", mode="a+rX,go-w", recursive=True, optional=True),
             _chmod(
                 "/workspace/baseline",
                 "/workspace/validation",

@@ -1511,7 +1511,67 @@ def prepare_extended_task(
                     ),
                     env_overrides={"HF_HOME": str(hf_cache)},
                 )
-        (research / "bench").mkdir(parents=True, exist_ok=True)
+        bench_dir = research / "bench"
+        bench_dir.mkdir(parents=True, exist_ok=True)
+        ar_commit = "b4180f8c5ce4b42871b1eaefb6c68bbb2319fbfa"
+        data_rev = "915333b4f8b8684f39aeaafea600fea6f43fb703"
+        if not (bench_dir / "train.py").is_file() or not (bench_dir / "prepare.py").is_file():
+            with tempfile.TemporaryDirectory(prefix="hpo-val-ar-") as tmp:
+                ar_src = Path(tmp) / "autoresearch"
+                _git_clone_pinned(
+                    "https://github.com/ferreirafabio/autoresearch.git",
+                    ar_commit,
+                    ar_src,
+                )
+                copy_entry(ar_src / "train.py", bench_dir / "train.py")
+                copy_entry(ar_src / "prepare.py", bench_dir / "prepare.py")
+            prep_text = (bench_dir / "prepare.py").read_text(encoding="utf-8")
+            prep_text = prep_text.replace(
+                "climbmix-400b-shuffle/resolve/main",
+                f"climbmix-400b-shuffle/resolve/{data_rev}",
+            )
+            if f"resolve/{data_rev}" not in prep_text:
+                raise RuntimeError(f"Failed to pin ClimbMix revision in {bench_dir / 'prepare.py'}")
+            (bench_dir / "prepare.py").write_text(prep_text, encoding="utf-8")
+
+            train_text = (bench_dir / "train.py").read_text(encoding="utf-8")
+            old_fa3 = "fa3 = get_kernel(repo).flash_attn_interface"
+            new_fa3 = (
+                f'fa3 = get_kernel(repo, revision="{fa3_rev}" if cap == (9, 0) else None)'
+                ".flash_attn_interface"
+            )
+            if old_fa3 in train_text:
+                train_text = train_text.replace(old_fa3, new_fa3, 1)
+            if f'revision="{fa3_rev}"' not in train_text:
+                raise RuntimeError(f"Failed to pin FA3 revision in {bench_dir / 'train.py'}")
+            (bench_dir / "train.py").write_text(train_text, encoding="utf-8")
+        copy_entry(up_env / "validation/space.json", bench_dir / "space.json")
+
+        val_cache = research / "autoresearch_cache"
+        if not (val_cache / "tokenizer/tokenizer.pkl").is_file():
+            with tempfile.TemporaryDirectory(prefix="hpo-val-cache-") as tmp:
+                prep_home = Path(tmp)
+                run_python_script(
+                    bench_dir / "prepare.py",
+                    ["--num-shards", "10"],
+                    cwd=bench_dir,
+                    extra_packages=(
+                        "huggingface-hub",
+                        "datasets",
+                        "pyarrow",
+                        "tiktoken",
+                        "rustbpe",
+                        "torch",
+                        "requests",
+                    ),
+                    env_overrides={"HOME": str(prep_home), "HF_HOME": str(hf_cache)},
+                )
+                built_cache = prep_home / ".cache/autoresearch"
+                if not built_cache.is_dir():
+                    raise RuntimeError(f"Validation prepare.py did not create {built_cache}")
+                if val_cache.exists():
+                    shutil.rmtree(val_cache)
+                shutil.copytree(built_cache, val_cache)
 
     elif slug == "llm-routing-cross-domain":
         copy_tree(up_env / "baseline", research / "baseline")

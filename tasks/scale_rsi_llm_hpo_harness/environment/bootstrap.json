@@ -19,6 +19,41 @@
         "src": "/opt/scale-rsi-research/bench"
       },
       {
+        "dst": "/opt/autoresearch_cache",
+        "op": "symlink",
+        "optional": true,
+        "src": "/opt/scale-rsi-research/autoresearch_cache"
+      },
+      {
+        "dst": "/root/.cache/autoresearch",
+        "op": "symlink",
+        "optional": true,
+        "src": "/opt/autoresearch_cache"
+      },
+      {
+        "dst": "/home/hpo/.cache/autoresearch",
+        "op": "symlink",
+        "optional": true,
+        "src": "/opt/autoresearch_cache"
+      },
+      {
+        "op": "chown",
+        "owner": "hpo:hpo",
+        "paths": [
+          "/home/hpo"
+        ],
+        "recursive": true
+      },
+      {
+        "mode": "a+rX,go-w",
+        "op": "chmod",
+        "optional": true,
+        "paths": [
+          "/opt/bench"
+        ],
+        "recursive": true
+      },
+      {
         "mode": "a-w",
         "op": "chmod",
         "optional": true,

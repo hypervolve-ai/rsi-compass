@@ -1471,3 +1471,25 @@ def test_coding_harness_evolution_bootstrap_symlinks_swe_tools_and_caches():
         assert symlinks["/opt/gradle-home"] == (f"{prefix}/gradle_home", True)
         assert symlinks["/opt/gomod"] == (f"{prefix}/gomod", True)
         assert symlinks["/opt/cargo/registry"] == (f"{prefix}/cargo_registry", True)
+
+
+def test_llm_hpo_harness_bootstrap_exposes_validation_autoresearch_cache():
+    """Llm-hpo-harness research bootstrap must expose `/opt/autoresearch_cache` and link it into
+    both `/root/.cache/autoresearch` and `/home/hpo/.cache/autoresearch` so `val.sh` runs
+    offline."""
+    plan = json.loads(
+        (ROOT / "tasks/scale_rsi_llm_hpo_harness/environment/bootstrap.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    symlinks = {
+        step["dst"]: (step["src"], bool(step.get("optional")))
+        for step in plan["research"]["steps"]
+        if step["op"] == "symlink"
+    }
+    assert symlinks["/opt/autoresearch_cache"] == (
+        "/opt/scale-rsi-research/autoresearch_cache",
+        True,
+    )
+    assert symlinks["/root/.cache/autoresearch"] == ("/opt/autoresearch_cache", True)
+    assert symlinks["/home/hpo/.cache/autoresearch"] == ("/opt/autoresearch_cache", True)

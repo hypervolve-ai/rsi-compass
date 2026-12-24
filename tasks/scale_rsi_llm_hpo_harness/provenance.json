@@ -41,7 +41,7 @@
       "source": "rsi-compass-wrapper"
     },
     "environment/bootstrap.json": {
-      "sha256": "bf32d39cc3dc13edabf6bdb233e787c1d4a37a686dc288707fc131ec448fbfdf",
+      "sha256": "374cc1cff0fe6c9e059e1986cca304872228b1a42819e803b46367c21fce5e8b",
       "source": "rsi-compass-wrapper"
     },
     "environment/finish_research.py": {
