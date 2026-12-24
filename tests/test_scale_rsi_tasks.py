@@ -1464,6 +1464,7 @@ def test_coding_harness_evolution_bootstrap_symlinks_swe_tools_and_caches():
         run_cmds = [
             " ".join(step["cmd"]) for step in plan[phase]["steps"] if step["op"] == "run_cmd"
         ]
+        assert any("/usr/bin/node" in cmd and "/usr/local/bin/node" in cmd for cmd in run_cmds)
         assert any(f"{prefix}/swe_envs.tar" in cmd and "/opt/swe/envs" in cmd for cmd in run_cmds)
         assert any(f"{prefix}/data.tar" in cmd for cmd in run_cmds)
         assert symlinks["/opt/swe/tools"] == (f"{prefix}/swe_tools", True)

@@ -4,6 +4,14 @@
   "research": {
     "steps": [
       {
+        "cmd": [
+          "bash",
+          "-lc",
+          "if [ ! -e /usr/bin/node ] && [ -x /usr/local/bin/node ]; then ln -s /usr/local/bin/node /usr/bin/node; fi"
+        ],
+        "op": "run_cmd"
+      },
+      {
         "dst": "/workspace",
         "op": "copy_tree",
         "src": "/opt/scale-rsi-research/workspace",
@@ -68,6 +76,14 @@
   "task": "scale_rsi_coding_harness_evolution",
   "test": {
     "steps": [
+      {
+        "cmd": [
+          "bash",
+          "-lc",
+          "if [ ! -e /usr/bin/node ] && [ -x /usr/local/bin/node ]; then ln -s /usr/local/bin/node /usr/bin/node; fi"
+        ],
+        "op": "run_cmd"
+      },
       {
         "dst": "/tests",
         "exclude_children": [

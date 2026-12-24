@@ -319,6 +319,14 @@ def extended_bootstrap_plan(spec: ScaleRsiTaskSpec) -> dict[str, Any] | None:
             {"prefix": "grader", "start": 0, "count": 16, "width": 0, "shell": "/usr/sbin/nologin"},
         ]
         research_steps = [
+            _run_cmd(
+                [
+                    "bash",
+                    "-lc",
+                    "if [ ! -e /usr/bin/node ] && [ -x /usr/local/bin/node ]; then "
+                    "ln -s /usr/local/bin/node /usr/bin/node; fi",
+                ]
+            ),
             _copy_tree(
                 "/opt/scale-rsi-research/workspace", "/workspace", symlink_children=["data"]
             ),
@@ -355,6 +363,14 @@ def extended_bootstrap_plan(spec: ScaleRsiTaskSpec) -> dict[str, Any] | None:
             _chmod("/workspace/validation/cases", mode="go-rwx", recursive=True, optional=True),
         ]
         test_steps = [
+            _run_cmd(
+                [
+                    "bash",
+                    "-lc",
+                    "if [ ! -e /usr/bin/node ] && [ -x /usr/local/bin/node ]; then "
+                    "ln -s /usr/local/bin/node /usr/bin/node; fi",
+                ]
+            ),
             _copy_tree(
                 "/opt/scale-rsi-hidden/tests",
                 "/tests",
