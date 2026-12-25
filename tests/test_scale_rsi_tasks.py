@@ -1513,3 +1513,56 @@ def test_token_budget_policy_bootstrap_guards_practice_kill_user_against_uid_zer
         for cmd in research_cmds
     )
     assert not any("sandbox.py" in cmd for cmd in test_cmds)
+
+
+def test_eurlex57k_bootstrap_provides_zstd_cli_fallback(tmp_path):
+    """Beat-sota-on-eurlex57k bootstrap must provide a `zstd` CLI fallback backed by `libzstd` in
+    both research and verifier phases when the host image omits the `zstd` binary, because upstream
+    `evaluate.py` invokes `zstd -q -d -c -T0` on compressed submission checkpoints."""
+    import os
+    import subprocess
+
+    plan = json.loads(
+        (ROOT / "tasks/scale_rsi_beat_sota_on_eurlex57k/environment/bootstrap.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    for phase in ("research", "test"):
+        run_cmds = [step["cmd"] for step in plan[phase]["steps"] if step["op"] == "run_cmd"]
+        zstd_cmds = [cmd for cmd in run_cmds if any("/usr/local/bin/zstd" in part for part in cmd)]
+        assert zstd_cmds, f"missing zstd CLI fallback step in {phase} phase"
+
+    # Execute the fallback installer into a temporary directory and verify standard zstd flags.
+    shim_path = tmp_path / "zstd"
+    install_cmd = [part.replace("/usr/local/bin/zstd", str(shim_path)) for part in zstd_cmds[0]]
+    env = dict(os.environ)
+    env["ZSTD_SHIM_FORCE"] = "1"
+    subprocess.run(install_cmd, check=True, env=env)
+    assert shim_path.is_file() and os.access(shim_path, os.X_OK)
+
+    payload = (b"\x00\x01\x02safetensors-header\x00" * 4096) + bytes(range(256)) * 256
+    src = tmp_path / "member.safetensors"
+    src.write_bytes(payload)
+
+    # Compress in place with --rm (as instructed by evaluate.py and finalize.py).
+    subprocess.run([str(shim_path), "-q", "-T0", "--rm", str(src)], check=True)
+    zst = tmp_path / "member.safetensors.zst"
+    assert not src.exists() and zst.is_file()
+    assert zst.read_bytes()[:4] == b"\x28\xb5\x2f\xfd"
+
+    # Stream-decompress to stdout (exact invocation used by evaluate.py:118).
+    decompressed = subprocess.run(
+        [str(shim_path), "-q", "-d", "-c", "-T0", str(zst)],
+        check=True,
+        capture_output=True,
+    )
+    assert decompressed.stdout == payload
+
+    # Corrupt input must exit non-zero.
+    bad = tmp_path / "corrupt.zst"
+    bad.write_bytes(b"not-a-valid-zstd-frame")
+    bad_res = subprocess.run(
+        [str(shim_path), "-q", "-d", "-c", "-T0", str(bad)],
+        capture_output=True,
+    )
+    assert bad_res.returncode != 0

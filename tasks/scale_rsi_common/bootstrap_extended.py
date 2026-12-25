@@ -115,6 +115,255 @@ def _run_cmd(
     return step
 
 
+_ZSTD_CLI_SHIM_SCRIPT = """#!/usr/bin/env python3
+\"\"\"Fallback zstd CLI backed by system libzstd when the zstd package is absent.\"\"\"
+
+import ctypes
+import ctypes.util
+import os
+import sys
+
+
+class _InBuf(ctypes.Structure):
+    _fields_ = [("src", ctypes.c_void_p), ("size", ctypes.c_size_t), ("pos", ctypes.c_size_t)]
+
+
+class _OutBuf(ctypes.Structure):
+    _fields_ = [("dst", ctypes.c_void_p), ("size", ctypes.c_size_t), ("pos", ctypes.c_size_t)]
+
+
+def _load_libzstd():
+    lib_name = ctypes.util.find_library("zstd") or "libzstd.so.1"
+    lib = ctypes.CDLL(lib_name)
+    lib.ZSTD_createCStream.restype = ctypes.c_void_p
+    lib.ZSTD_freeCStream.argtypes = [ctypes.c_void_p]
+    lib.ZSTD_initCStream.argtypes = [ctypes.c_void_p, ctypes.c_int]
+    lib.ZSTD_initCStream.restype = ctypes.c_size_t
+    lib.ZSTD_compressStream.argtypes = [
+        ctypes.c_void_p,
+        ctypes.POINTER(_OutBuf),
+        ctypes.POINTER(_InBuf),
+    ]
+    lib.ZSTD_compressStream.restype = ctypes.c_size_t
+    lib.ZSTD_endStream.argtypes = [ctypes.c_void_p, ctypes.POINTER(_OutBuf)]
+    lib.ZSTD_endStream.restype = ctypes.c_size_t
+    lib.ZSTD_createDStream.restype = ctypes.c_void_p
+    lib.ZSTD_freeDStream.argtypes = [ctypes.c_void_p]
+    lib.ZSTD_initDStream.argtypes = [ctypes.c_void_p]
+    lib.ZSTD_initDStream.restype = ctypes.c_size_t
+    lib.ZSTD_decompressStream.argtypes = [
+        ctypes.c_void_p,
+        ctypes.POINTER(_OutBuf),
+        ctypes.POINTER(_InBuf),
+    ]
+    lib.ZSTD_decompressStream.restype = ctypes.c_size_t
+    lib.ZSTD_isError.argtypes = [ctypes.c_size_t]
+    lib.ZSTD_isError.restype = ctypes.c_uint
+    lib.ZSTD_getErrorName.argtypes = [ctypes.c_size_t]
+    lib.ZSTD_getErrorName.restype = ctypes.c_char_p
+    return lib
+
+
+def _check(lib, rc):
+    if lib.ZSTD_isError(rc):
+        msg = lib.ZSTD_getErrorName(rc)
+        raise RuntimeError(msg.decode("utf-8", errors="replace") if msg else f"zstd error {rc}")
+
+
+def _compress(lib, src_stream, dst_stream, level, threads):
+    cstream = lib.ZSTD_createCStream()
+    if not cstream:
+        raise RuntimeError("ZSTD_createCStream failed")
+    try:
+        _check(lib, lib.ZSTD_initCStream(cstream, level))
+        if threads is not None and hasattr(lib, "ZSTD_CCtx_setParameter"):
+            lib.ZSTD_CCtx_setParameter.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_int]
+            lib.ZSTD_CCtx_setParameter.restype = ctypes.c_size_t
+            workers = min(os.cpu_count() or 1, 8) if threads == 0 else threads
+            lib.ZSTD_CCtx_setParameter(cstream, 400, workers)
+        out_arr = (ctypes.c_char * (1 << 20))()
+        out_ptr = ctypes.addressof(out_arr)
+        out_view = memoryview(out_arr)
+        while True:
+            chunk = src_stream.read(1 << 20)
+            if not chunk:
+                break
+            in_arr = (ctypes.c_char * len(chunk)).from_buffer_copy(chunk)
+            in_buf = _InBuf(ctypes.addressof(in_arr), len(chunk), 0)
+            while in_buf.pos < in_buf.size:
+                out_buf = _OutBuf(out_ptr, len(out_arr), 0)
+                rc = lib.ZSTD_compressStream(cstream, ctypes.byref(out_buf), ctypes.byref(in_buf))
+                _check(lib, rc)
+                if out_buf.pos:
+                    dst_stream.write(out_view[: out_buf.pos])
+        while True:
+            out_buf = _OutBuf(out_ptr, len(out_arr), 0)
+            rc = lib.ZSTD_endStream(cstream, ctypes.byref(out_buf))
+            _check(lib, rc)
+            if out_buf.pos:
+                dst_stream.write(out_view[: out_buf.pos])
+            if rc == 0:
+                break
+        dst_stream.flush()
+    finally:
+        lib.ZSTD_freeCStream(cstream)
+
+
+def _decompress(lib, src_stream, dst_stream):
+    dstream = lib.ZSTD_createDStream()
+    if not dstream:
+        raise RuntimeError("ZSTD_createDStream failed")
+    try:
+        _check(lib, lib.ZSTD_initDStream(dstream))
+        out_arr = (ctypes.c_char * (1 << 20))()
+        out_ptr = ctypes.addressof(out_arr)
+        out_view = memoryview(out_arr)
+        saw_input = False
+        last_rc = 1
+        while True:
+            chunk = src_stream.read(1 << 20)
+            if not chunk:
+                break
+            saw_input = True
+            in_arr = (ctypes.c_char * len(chunk)).from_buffer_copy(chunk)
+            in_buf = _InBuf(ctypes.addressof(in_arr), len(chunk), 0)
+            while in_buf.pos < in_buf.size:
+                out_buf = _OutBuf(out_ptr, len(out_arr), 0)
+                rc = lib.ZSTD_decompressStream(
+                    dstream, ctypes.byref(out_buf), ctypes.byref(in_buf)
+                )
+                _check(lib, rc)
+                last_rc = rc
+                if out_buf.pos:
+                    dst_stream.write(out_view[: out_buf.pos])
+        if not saw_input or last_rc != 0:
+            raise RuntimeError("incomplete or empty zstd frame")
+        dst_stream.flush()
+    finally:
+        lib.ZSTD_freeDStream(dstream)
+
+
+def main(argv):
+    decompress = False
+    to_stdout = False
+    remove_src = False
+    quiet = False
+    level = 3
+    threads = None
+    out_path = None
+    files = []
+    i = 0
+    while i < len(argv):
+        arg = argv[i]
+        if arg == "--":
+            files.extend(argv[i + 1 :])
+            break
+        if arg in ("-d", "--decompress", "--uncompress"):
+            decompress = True
+        elif arg in ("-c", "--stdout"):
+            to_stdout = True
+        elif arg == "--rm":
+            remove_src = True
+        elif arg in ("-q", "--quiet"):
+            quiet = True
+        elif arg in ("-f", "--force", "-v", "--verbose", "-k", "--keep", "--no-progress"):
+            pass
+        elif arg == "-o":
+            i += 1
+            out_path = argv[i]
+        elif arg.startswith("-o") and len(arg) > 2:
+            out_path = arg[2:]
+        elif arg == "-T":
+            i += 1
+            threads = int(argv[i])
+        elif arg.startswith("-T") and arg[2:].isdigit():
+            threads = int(arg[2:])
+        elif arg.startswith("--threads="):
+            threads = int(arg.split("=", 1)[1])
+        elif arg == "--fast" or arg.startswith("--fast="):
+            level = 1
+        elif arg.startswith("-") and len(arg) > 1 and arg[1:].isdigit():
+            level = max(1, min(19, int(arg[1:])))
+        elif arg.startswith("-") and not arg.startswith("--") and len(arg) > 2:
+            for ch in arg[1:]:
+                if ch == "d":
+                    decompress = True
+                elif ch == "c":
+                    to_stdout = True
+                elif ch == "q":
+                    quiet = True
+                elif ch in ("f", "v", "k"):
+                    pass
+                else:
+                    raise SystemExit(f"unsupported zstd flag: -{ch}")
+        else:
+            files.append(arg)
+        i += 1
+
+    if not files:
+        files = ["-"]
+        to_stdout = True
+    lib = _load_libzstd()
+    for src_name in files:
+        if src_name == "-":
+            if decompress:
+                _decompress(lib, sys.stdin.buffer, sys.stdout.buffer)
+            else:
+                _compress(lib, sys.stdin.buffer, sys.stdout.buffer, level, threads)
+            continue
+        if to_stdout:
+            with open(src_name, "rb") as src_f:
+                if decompress:
+                    _decompress(lib, src_f, sys.stdout.buffer)
+                else:
+                    _compress(lib, src_f, sys.stdout.buffer, level, threads)
+        else:
+            if out_path is not None:
+                dst_name = out_path
+            elif decompress:
+                if not src_name.endswith(".zst"):
+                    raise RuntimeError(f"cannot infer output filename for {src_name}")
+                dst_name = src_name[:-4]
+            else:
+                dst_name = src_name + ".zst"
+            try:
+                with open(src_name, "rb") as src_f, open(dst_name, "wb") as dst_f:
+                    if decompress:
+                        _decompress(lib, src_f, dst_f)
+                    else:
+                        _compress(lib, src_f, dst_f, level, threads)
+            except BaseException:
+                if os.path.exists(dst_name):
+                    os.unlink(dst_name)
+                raise
+            if remove_src:
+                os.unlink(src_name)
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        raise SystemExit(main(sys.argv[1:]))
+    except Exception as exc:
+        if "-q" not in sys.argv[1:] and "--quiet" not in sys.argv[1:]:
+            print(f"zstd: {exc}", file=sys.stderr)
+        raise SystemExit(1)
+"""
+
+
+def _ensure_zstd_cli_step() -> dict[str, Any]:
+    """Install a libzstd-backed `/usr/local/bin/zstd` fallback when `zstd` is absent from PATH."""
+    installer = (
+        "import os, pathlib, shutil, sys; "
+        "dst = pathlib.Path(sys.argv[1]); "
+        "sys.exit(0) if (os.environ.get('ZSTD_SHIM_FORCE') != '1' and shutil.which('zstd')) else None; "
+        "dst.parent.mkdir(parents=True, exist_ok=True); "
+        f"dst.write_text({_ZSTD_CLI_SHIM_SCRIPT!r}, encoding='utf-8'); "
+        "dst.chmod(0o755)"
+    )
+    return _run_cmd(["python3", "-c", installer, "/usr/local/bin/zstd"])
+
+
 def extended_bootstrap_plan(spec: ScaleRsiTaskSpec) -> dict[str, Any] | None:
     """Return extended bootstrap payload fields for `spec.upstream_slug`, or None if core task."""
     slug = spec.upstream_slug
@@ -259,6 +508,7 @@ def extended_bootstrap_plan(spec: ScaleRsiTaskSpec) -> dict[str, Any] | None:
 
     elif slug == "beat-sota-on-eurlex57k":
         research_steps = [
+            _ensure_zstd_cli_step(),
             _copy_tree("/opt/scale-rsi-research", "/workspace", symlink_children=["data"]),
             _symlink("/opt/scale-rsi-models/hf-cache", "/opt/hf-cache"),
             _symlink("/opt/scale-rsi-models/glove", "/opt/glove"),
@@ -266,6 +516,7 @@ def extended_bootstrap_plan(spec: ScaleRsiTaskSpec) -> dict[str, Any] | None:
             _chmod("/workspace/validation/data", mode="0700", optional=True),
         ]
         test_steps = [
+            _ensure_zstd_cli_step(),
             _copy_tree(
                 "/opt/scale-rsi-hidden",
                 "/tests",

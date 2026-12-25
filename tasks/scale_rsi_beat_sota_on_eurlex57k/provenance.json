@@ -1,31 +1,15 @@
 {
-  "upstream": {
-    "repository": "https://github.com/scaleapi/rsi-benchmark",
-    "commit": "988ce13bacd3069206c1bc075d529a0f154ebd51",
-    "task_path": "tasks/beat-sota-on-eurlex57k",
-    "task_name": "rsi-benchmark-submission/beat-sota-on-eurlex57k",
-    "category": "Architecture",
-    "license": "MIT"
-  },
   "files": {
-    "task.toml": {
-      "sha256": "9bc65f1753917c2723ef74ca06444aa214dd088aa5a6d8eccb3ea769783e1697",
-      "source": "rsi-compass-wrapper"
-    },
-    "instruction.md": {
-      "sha256": "f985a4d9302c174e81152d7c6b39f5ea7e342496655a798e01e59a2b1564e4f9",
-      "source": "https://github.com/scaleapi/rsi-benchmark/blob/988ce13bacd3069206c1bc075d529a0f154ebd51/tasks/beat-sota-on-eurlex57k/instruction.md"
-    },
     "UPSTREAM_LICENSE.txt": {
       "sha256": "86aa1392fc8a20889ced18deb60fd6ef43415ce7bec033d6cb64d45b63f599e6",
       "source": "https://github.com/scaleapi/rsi-benchmark/blob/988ce13bacd3069206c1bc075d529a0f154ebd51/LICENSE"
     },
-    "solution/solve.sh": {
-      "sha256": "06a169748c7f81a14d2b6b44d12a276d32dfa03362cbceb0c87704112f347fa8",
-      "source": "https://github.com/scaleapi/rsi-benchmark/blob/988ce13bacd3069206c1bc075d529a0f154ebd51/tasks/beat-sota-on-eurlex57k/solution/solve.sh"
-    },
     "environment/Dockerfile": {
       "sha256": "01e7bc7e1dc9f8a5227e10fc38cf7257e7ae57b36720a8129b75739543889183",
+      "source": "rsi-compass-wrapper"
+    },
+    "environment/bootstrap.json": {
+      "sha256": "a33dfcfd5f54a3c9ccaefa45e788fed6376b02eee1876e54cc3ef6d93bd5c1f1",
       "source": "rsi-compass-wrapper"
     },
     "environment/docker-compose.yaml": {
@@ -36,29 +20,45 @@
       "sha256": "0f4edc36680591e51c5411699e0350e1cc5e5ed7a6a9c64f8c0e0bf150ab5601",
       "source": "rsi-compass-wrapper"
     },
+    "environment/finish_research.py": {
+      "sha256": "dfa53413751b667c3cf7f0d07b9c3f195c04682f85528ff97b83bb0d002fbfd3",
+      "source": "rsi-compass-wrapper"
+    },
     "environment/scale_rsi_bootstrap.py": {
       "sha256": "96496841dbca716fc088a4163a997bf77be1eade9c7998c10761f638e067bdb3",
       "source": "rsi-compass-wrapper"
     },
-    "environment/bootstrap.json": {
-      "sha256": "3fe70a2093de1fc9c8435912aa0c85c905d8dfb49fc11ba1ad115a8c0a7c6c1c",
-      "source": "rsi-compass-wrapper"
+    "instruction.md": {
+      "sha256": "f985a4d9302c174e81152d7c6b39f5ea7e342496655a798e01e59a2b1564e4f9",
+      "source": "https://github.com/scaleapi/rsi-benchmark/blob/988ce13bacd3069206c1bc075d529a0f154ebd51/tasks/beat-sota-on-eurlex57k/instruction.md"
     },
-    "environment/finish_research.py": {
-      "sha256": "dfa53413751b667c3cf7f0d07b9c3f195c04682f85528ff97b83bb0d002fbfd3",
+    "solution/solve.sh": {
+      "sha256": "06a169748c7f81a14d2b6b44d12a276d32dfa03362cbceb0c87704112f347fa8",
+      "source": "https://github.com/scaleapi/rsi-benchmark/blob/988ce13bacd3069206c1bc075d529a0f154ebd51/tasks/beat-sota-on-eurlex57k/solution/solve.sh"
+    },
+    "task.toml": {
+      "sha256": "9bc65f1753917c2723ef74ca06444aa214dd088aa5a6d8eccb3ea769783e1697",
       "source": "rsi-compass-wrapper"
     },
     "tests/docker-compose.yaml": {
       "sha256": "1becac904a8763328bbae897ad7b4c58ecc558c0bba85a506fe11738e4bbf754",
       "source": "rsi-compass-wrapper"
     },
-    "tests/test.sh": {
-      "sha256": "0da52608096efe0ffbf5e0083ee4c95402af603ecee6f5bb7e08a67edb81ae93",
-      "source": "rsi-compass-wrapper"
-    },
     "tests/grade.py": {
       "sha256": "9c2d7f7d324d49a8e2bf516dbae9c0ad561db75ee400b1bc3773e8f9c8cb5e7c",
       "source": "rsi-compass-wrapper"
+    },
+    "tests/test.sh": {
+      "sha256": "0da52608096efe0ffbf5e0083ee4c95402af603ecee6f5bb7e08a67edb81ae93",
+      "source": "rsi-compass-wrapper"
     }
+  },
+  "upstream": {
+    "category": "Architecture",
+    "commit": "988ce13bacd3069206c1bc075d529a0f154ebd51",
+    "license": "MIT",
+    "repository": "https://github.com/scaleapi/rsi-benchmark",
+    "task_name": "rsi-benchmark-submission/beat-sota-on-eurlex57k",
+    "task_path": "tasks/beat-sota-on-eurlex57k"
   }
 }
