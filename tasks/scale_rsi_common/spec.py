@@ -381,14 +381,6 @@ SPECS: dict[str, ScaleRsiTaskSpec] = {
         agent_user="agent",
         service_users=(("agent", "/bin/bash"),),
         has_shared_models=True,
-        has_py_overlay=True,
-        py_overlay_packages=(
-            "rapidfuzz==3.14.3",
-            "accelerate==1.15.0",
-            "scikit-learn==1.7.2",
-            "pandas==2.3.3",
-        ),
-        pylib_packages=("numpy==2.2.5",),
         research_extra_env={
             "OMP_NUM_THREADS": "8",
             "VLLM_NO_USAGE_STATS": "1",
@@ -425,8 +417,6 @@ SPECS: dict[str, ScaleRsiTaskSpec] = {
         base_image="nvidia/cuda:12.4.1-cudnn-runtime-ubuntu22.04",
         shm_size="16gb",
         has_shared_models=True,
-        has_py_overlay=True,
-        py_overlay_packages=("decord==0.6.0", "qwen-vl-utils==0.0.8", "av"),
     ),
 }
 

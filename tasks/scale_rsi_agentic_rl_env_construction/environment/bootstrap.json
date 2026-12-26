@@ -1,6 +1,6 @@
 {
   "agent_user": "researcher",
-  "has_py_overlay": true,
+  "has_py_overlay": false,
   "research": {
     "skip_default_timer": true,
     "startup_commands": [

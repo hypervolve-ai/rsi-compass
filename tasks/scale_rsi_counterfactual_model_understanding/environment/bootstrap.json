@@ -1,6 +1,6 @@
 {
   "agent_user": "agent",
-  "has_py_overlay": true,
+  "has_py_overlay": false,
   "research": {
     "steps": [
       {

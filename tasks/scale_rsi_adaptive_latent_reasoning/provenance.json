@@ -29,7 +29,7 @@
       "source": "rsi-compass-wrapper"
     },
     "environment/docker-compose.yaml": {
-      "sha256": "3daa2af13f81a3ec5db3c432a19f057fbbb8d77e28729e3e6df13b6411e61fd1",
+      "sha256": "74e4d419fcdf3709596042e2f1d7e95cd4183c5c221e31532a7f12b8fd1848d3",
       "source": "rsi-compass-wrapper"
     },
     "environment/entrypoint.sh": {
@@ -41,7 +41,7 @@
       "source": "rsi-compass-wrapper"
     },
     "environment/bootstrap.json": {
-      "sha256": "81e2d257a4f7f4bd03e0a1596eb05070dd6e59ae2050e4af0c5731fcdacdd6eb",
+      "sha256": "e4cb2d2e08b4e6736ab076882f415c9f5b6de0efea5c79383433d9ec78b3704b",
       "source": "rsi-compass-wrapper"
     },
     "environment/finish_research.py": {
@@ -49,7 +49,7 @@
       "source": "rsi-compass-wrapper"
     },
     "tests/docker-compose.yaml": {
-      "sha256": "dbee4219da402a135c14accf027ad62b3512705600887d894159bf966e0cbd6b",
+      "sha256": "b053f220441781085171bcc8b57bc6acb0146dba6556a664f1718f5d9d73d585",
       "source": "rsi-compass-wrapper"
     },
     "tests/test.sh": {

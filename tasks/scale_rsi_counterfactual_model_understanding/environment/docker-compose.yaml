@@ -12,20 +12,14 @@ services:
       bind:
         create_host_path: false
     - type: bind
-      source: ${HB_TASK_SOURCE_MODELS:?Use the task launcher}
-      target: /opt/scale-rsi-models
-      read_only: true
-      bind:
-        create_host_path: false
-    - type: bind
-      source: ${HB_TASK_SOURCE_PYOVERLAY:?Use the task launcher}
-      target: /opt/scale-rsi-pyoverlay
-      read_only: true
-      bind:
-        create_host_path: false
-    - type: bind
       source: ${HB_TASK_SUBMISSION_DIR:?Use the task launcher}
       target: /workspace/submission
       read_only: false
+      bind:
+        create_host_path: false
+    - type: bind
+      source: ${HB_TASK_SOURCE_MODELS:?Use the task launcher}
+      target: /opt/scale-rsi-models
+      read_only: true
       bind:
         create_host_path: false

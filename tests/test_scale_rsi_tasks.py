@@ -685,10 +685,22 @@ def test_runtime_requirements_and_passthrough_boundaries():
         SPECS["scale_rsi_length_extrapolating_architecture"].runtime_requirement
         == "unshare-mount-namespace"
     )
-    assert SPECS["scale_rsi_adaptive_latent_reasoning"].has_py_overlay is True
-    assert (
-        "cryptography==46.0.3" in SPECS["scale_rsi_adaptive_latent_reasoning"].py_overlay_packages
-    )
+    # Dedicated runtime images now bake dependencies natively for all verified tasks, so no task
+    # spec requires a host-mounted Python wheel overlay.
+    for migrated in (
+        "scale_rsi_adaptive_latent_reasoning",
+        "scale_rsi_agentic_rl_env_construction",
+        "scale_rsi_beat_sota_on_eurlex57k",
+        "scale_rsi_counterfactual_model_understanding",
+        "scale_rsi_llm_routing_cross_domain",
+        "scale_rsi_long_video_token_compression",
+        "scale_rsi_nanoswe_speedrun",
+        "scale_rsi_sana_video2_hot_inference",
+        "scale_rsi_speculative_decoder_discovery",
+    ):
+        assert SPECS[migrated].has_py_overlay is False
+        assert SPECS[migrated].py_overlay_packages == ()
+        assert SPECS[migrated].pylib_packages == ()
     assert "PDHG_JUDGE_API_KEY" in SPECS["scale_rsi_improve_pdhg"].passthrough_env_vars
     assert (
         "PDHG_JUDGE_API_KEY" not in SPECS["scale_rsi_kv_cache_pruning_sglang"].passthrough_env_vars
