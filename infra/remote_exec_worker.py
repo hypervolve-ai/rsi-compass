@@ -62,6 +62,7 @@ SIOCSIFFLAGS = 0x8914
 IFF_UP = 0x1
 CLONE_NEWUSER = 0x10000000
 CLONE_NEWNET = 0x40000000
+PR_SET_CHILD_SUBREAPER = 36
 MAX_IDENTITY_ID_MAP = 4294967295
 
 
@@ -813,6 +814,61 @@ def _run_worker(rpc_dir: Path, config: dict, allowlist_socket: str | None) -> in
     active_procs: dict[str, subprocess.Popen] = {}
     procs_lock = threading.Lock()
 
+    # Container pods without an init reaper (PID 1 is often bash/sh) leave orphaned grandchildren
+    # (e.g. vLLM EngineCore or multiprocessing.resource_tracker) in zombie state; psutil.wait_procs
+    # treats unreaped zombies as still alive. Acting as a subreaper and reaping only adopted zombie
+    # PIDs outside active_procs avoids stealing exit codes from worker-owned Popen handles.
+    def _enable_subreaper() -> bool:
+        try:
+            libc = ctypes.CDLL(None, use_errno=True)
+            return int(libc.prctl(PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0)) == 0
+        except (AttributeError, OSError):
+            return False
+
+    def _reap_orphaned_zombies() -> None:
+        my_pid = os.getpid()
+        proc_root = Path("/proc")
+        if not proc_root.is_dir():
+            return
+        while not stop_event.is_set():
+            try:
+                entries = os.listdir("/proc")
+            except OSError:
+                entries = []
+            for name in entries:
+                if not name.isdigit():
+                    continue
+                try:
+                    stat_text = Path(f"/proc/{name}/stat").read_text(encoding="utf-8", errors="ignore")
+                except OSError:
+                    continue
+                rparen = stat_text.rfind(")")
+                if rparen < 0:
+                    continue
+                fields = stat_text[rparen + 2 :].split()
+                if len(fields) < 2 or fields[0] != "Z":
+                    continue
+                try:
+                    ppid = int(fields[1])
+                except ValueError:
+                    continue
+                if ppid != my_pid:
+                    continue
+                pid = int(name)
+                with procs_lock:
+                    owned_pids = {p.pid for p in active_procs.values()}
+                    if pid in owned_pids:
+                        continue
+                    try:
+                        os.waitpid(pid, os.WNOHANG)
+                    except (ChildProcessError, OSError):
+                        pass
+            stop_event.wait(0.1)
+
+    if _enable_subreaper():
+        reaper_thread = threading.Thread(target=_reap_orphaned_zombies, daemon=True)
+        reaper_thread.start()
+
     def _heartbeat_loop() -> None:
         hb_path = rpc_dir / "heartbeat.json"
         while not stop_event.is_set():
@@ -961,16 +1017,16 @@ def _run_worker(rpc_dir: Path, config: dict, allowlist_socket: str | None) -> in
                 timed_out = False
                 cancelled = False
                 with stdout_path.open("wb") as out_f, stderr_path.open("wb") as err_f:
-                    proc = subprocess.Popen(
-                        argv,
-                        cwd=cwd,
-                        env=env,
-                        stdout=out_f,
-                        stderr=err_f,
-                        start_new_session=new_session,
-                        preexec_fn=preexec,
-                    )
                     with procs_lock:
+                        proc = subprocess.Popen(
+                            argv,
+                            cwd=cwd,
+                            env=env,
+                            stdout=out_f,
+                            stderr=err_f,
+                            start_new_session=new_session,
+                            preexec_fn=preexec,
+                        )
                         active_procs[req_id] = proc
                     try:
                         while proc.poll() is None:
