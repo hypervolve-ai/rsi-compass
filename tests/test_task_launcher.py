@@ -11,6 +11,7 @@ from types import SimpleNamespace
 import pytest
 
 from infra import job_audit, task_launcher
+from infra.validate_tasks import discover_task_dirs
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -211,7 +212,29 @@ def test_audit_without_finished_trials_cannot_succeed(tmp_path, monkeypatch, unf
         assert report["error"] == "No completed Harbor trial was available for auditing"
 
 
-ALL_TASKS = sorted(path.parent.name for path in (ROOT / "tasks").glob("*/task.toml"))
+ALL_TASKS = [
+    path.relative_to(ROOT / "tasks").as_posix() for path in discover_task_dirs(ROOT / "tasks")
+]
+
+
+def test_repo_root_and_task_discovery_support_nested_task_suites(tmp_path):
+    from infra.validate_tasks import discover_task_tomls
+
+    (tmp_path / "pyproject.toml").write_text("[project]\nname = 'fixture'\n", encoding="utf-8")
+    flat_task = tmp_path / "tasks/flat_task"
+    nested_task = tmp_path / "tasks/suite_a/nested_task"
+    hidden_helper = tmp_path / "tasks/suite_a/_helper"
+    for directory in (flat_task, nested_task, hidden_helper):
+        directory.mkdir(parents=True)
+        (directory / "task.toml").write_text("schema_version = '1.4'\n", encoding="utf-8")
+
+    discovered = discover_task_tomls(tmp_path / "tasks")
+    assert discovered == [flat_task / "task.toml", nested_task / "task.toml"]
+    assert task_launcher.repo_root_for_task(flat_task) == tmp_path
+    assert task_launcher.repo_root_for_task(nested_task) == tmp_path
+    # Synthetic paths without pyproject.toml still resolve above tasks/.
+    synthetic_nested = tmp_path / "other/tasks/suite_b/example"
+    assert task_launcher.repo_root_for_task(synthetic_nested) == tmp_path / "other"
 
 
 @pytest.mark.parametrize("task", ALL_TASKS)
@@ -220,7 +243,7 @@ def test_env_import_path_override_works_across_all_task_launchers(
 ):
     from harbor.models.job.config import JobConfig
 
-    module = importlib.import_module(f"tasks.{task}.run")
+    module = importlib.import_module(f"tasks.{task.replace('/', '.')}.run")
     monkeypatch.setattr(shutil, "which", lambda name: "/bin/harbor")
     calls = []
 
@@ -304,7 +327,7 @@ def test_env_backend_and_env_kwarg_work_across_all_task_launchers(
     from harbor.models.job.config import JobConfig
     from infra.task_environment import COMPOSED_ENVIRONMENT_IMPORT_PATH, import_environment_symbol
 
-    module = importlib.import_module(f"tasks.{task}.run")
+    module = importlib.import_module(f"tasks.{task.replace('/', '.')}.run")
     monkeypatch.setattr(shutil, "which", lambda name: "/bin/harbor")
     calls = []
 
@@ -773,3 +796,72 @@ def test_search_mutator_validates_environment_overrides_eagerly():
             **common,
             env_kwargs={"backend_base": "a.b:Backend"},
         )
+
+
+def test_apply_environment_override_auto_sizes_cluster_ttl_across_launchers():
+    """Cluster sandbox backends automatically size ttl_seconds above the longest phase timeout."""
+    # Direct apply_environment_override checks (long budget, short budget, explicit override, non-cluster).
+    long_cfg = {
+        "agents": [{"name": "nop", "override_timeout_sec": 21600}],
+        "verifier": {"override_timeout_sec": 14400},
+        "environment": {"import_path": "tasks.jev_rsi_task_n.environment:JEVEnvironment"},
+    }
+    task_launcher.apply_environment_override(
+        long_cfg,
+        env_backend="infra.cluster_environment:ClusterSandboxEnvironment",
+        task_mixin="tasks.jev_rsi_task_n.environment:JEVTaskMixin",
+    )
+    assert long_cfg["environment"]["kwargs"]["ttl_seconds"] == 25200
+
+    short_cfg = {
+        "agents": [{"name": "nop", "override_timeout_sec": 7200}],
+        "verifier": {"override_timeout_sec": 2700},
+        "environment": {"import_path": "tasks.proteingym_common.environment:ProteinGymEnvironment"},
+    }
+    task_launcher.apply_environment_override(
+        short_cfg,
+        env_import_path="infra.cluster_environment:GpuProxyEnvironment",
+    )
+    assert short_cfg["environment"]["kwargs"]["ttl_seconds"] == 14400
+
+    explicit_cfg = {
+        "agents": [{"name": "nop", "override_timeout_sec": 28800}],
+        "verifier": {"override_timeout_sec": 14400},
+        "environment": {},
+    }
+    task_launcher.apply_environment_override(
+        explicit_cfg,
+        env_backend="infra.cluster_environment:ClusterSandboxEnvironment",
+        task_mixin="tasks.terminus2opt_task_n.environment:Terminus2OptTaskMixin",
+        env_kwargs={"ttl_seconds": 9000},
+    )
+    assert explicit_cfg["environment"]["kwargs"]["ttl_seconds"] == 9000
+
+    non_cluster_cfg = {
+        "agents": [{"name": "nop", "override_timeout_sec": 28800}],
+        "verifier": {"override_timeout_sec": 14400},
+        "environment": {},
+    }
+    task_launcher.apply_environment_override(
+        non_cluster_cfg,
+        env_backend="custom.backend:RemoteEnv",
+        task_mixin="tasks.jev_rsi_task_n.environment:JEVTaskMixin",
+    )
+    assert "ttl_seconds" not in non_cluster_cfg["environment"]["kwargs"]
+
+    # End-to-end check on JEV Task N (6h) and PTB Task B (5h) launchers.
+    jev_n = importlib.import_module("tasks.jev_rsi_task_n.run")
+    jev_cfg = jev_n.build_config(
+        6,
+        {"name": "nop"},
+        env_backend="infra.cluster_environment:ClusterSandboxEnvironment",
+    )
+    assert jev_cfg["environment"]["kwargs"]["ttl_seconds"] == 25200
+
+    ptb_b = importlib.import_module("tasks.post_training_task_b.run")
+    ptb_cfg = ptb_b.build_config(
+        {},
+        {"name": "nop"},
+        env_backend="infra.cluster_environment:ClusterSandboxEnvironment",
+    )
+    assert ptb_cfg["environment"]["kwargs"]["ttl_seconds"] == 21600

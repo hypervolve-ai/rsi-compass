@@ -1,0 +1,64 @@
+{
+  "upstream": {
+    "repository": "https://github.com/scaleapi/rsi-benchmark",
+    "commit": "988ce13bacd3069206c1bc075d529a0f154ebd51",
+    "task_path": "tasks/synthetic-world-supervision",
+    "task_name": "rsi-benchmark-submission/synthetic-world-supervision",
+    "category": "Multimodal",
+    "license": "MIT"
+  },
+  "files": {
+    "task.toml": {
+      "sha256": "b7daf30f866706570fad0b10d98e6181691f5fb41873c0c82204f8bd475d0521",
+      "source": "rsi-compass-wrapper"
+    },
+    "instruction.md": {
+      "sha256": "534fe9567d81f86921fe9c979eeddf3e4ad3b6c8759c0e2a8482df33a408e55e",
+      "source": "https://github.com/scaleapi/rsi-benchmark/blob/988ce13bacd3069206c1bc075d529a0f154ebd51/tasks/synthetic-world-supervision/instruction.md"
+    },
+    "UPSTREAM_LICENSE.txt": {
+      "sha256": "86aa1392fc8a20889ced18deb60fd6ef43415ce7bec033d6cb64d45b63f599e6",
+      "source": "https://github.com/scaleapi/rsi-benchmark/blob/988ce13bacd3069206c1bc075d529a0f154ebd51/LICENSE"
+    },
+    "solution/solve.sh": {
+      "sha256": "06a169748c7f81a14d2b6b44d12a276d32dfa03362cbceb0c87704112f347fa8",
+      "source": "https://github.com/scaleapi/rsi-benchmark/blob/988ce13bacd3069206c1bc075d529a0f154ebd51/tasks/synthetic-world-supervision/solution/solve.sh"
+    },
+    "environment/Dockerfile": {
+      "sha256": "d656af2f913fe6c3e11a8d657177bf14414823ea4f0a33841615885ac2a83e2b",
+      "source": "rsi-compass-wrapper"
+    },
+    "environment/docker-compose.yaml": {
+      "sha256": "aa00833916f8d4083815d91bc5070ad7b0391694e2d7efef7fe38312451edeac",
+      "source": "rsi-compass-wrapper"
+    },
+    "environment/entrypoint.sh": {
+      "sha256": "0f4edc36680591e51c5411699e0350e1cc5e5ed7a6a9c64f8c0e0bf150ab5601",
+      "source": "rsi-compass-wrapper"
+    },
+    "environment/scale_rsi_bootstrap.py": {
+      "sha256": "96496841dbca716fc088a4163a997bf77be1eade9c7998c10761f638e067bdb3",
+      "source": "rsi-compass-wrapper"
+    },
+    "environment/bootstrap.json": {
+      "sha256": "0e81582890e25b802b23d5f1e08e6ba71a6b0cb3f8b32b43c3451b198609d019",
+      "source": "rsi-compass-wrapper"
+    },
+    "environment/finish_research.py": {
+      "sha256": "dfa53413751b667c3cf7f0d07b9c3f195c04682f85528ff97b83bb0d002fbfd3",
+      "source": "rsi-compass-wrapper"
+    },
+    "tests/docker-compose.yaml": {
+      "sha256": "b1d39f01cac17b7fc40ae475140763a5ba912ffe008125692a3f5a1ca866ab36",
+      "source": "rsi-compass-wrapper"
+    },
+    "tests/test.sh": {
+      "sha256": "0da52608096efe0ffbf5e0083ee4c95402af603ecee6f5bb7e08a67edb81ae93",
+      "source": "rsi-compass-wrapper"
+    },
+    "tests/grade.py": {
+      "sha256": "9c2d7f7d324d49a8e2bf516dbae9c0ad561db75ee400b1bc3773e8f9c8cb5e7c",
+      "source": "rsi-compass-wrapper"
+    }
+  }
+}

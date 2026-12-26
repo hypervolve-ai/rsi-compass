@@ -6,6 +6,8 @@ from pathlib import Path
 import re
 import subprocess
 
+from infra.validate_tasks import discover_task_dirs
+
 ROOT = Path(__file__).resolve().parents[1]
 CJK_RE = re.compile(r"[\u4e00-\u9fff]")
 
@@ -54,7 +56,8 @@ def test_public_repository_files_contain_no_unexpected_cjk_text():
 
 
 def test_all_rendered_task_instructions_are_english_only():
-    for path in sorted(ROOT.glob("tasks/*/instruction.md")):
+    for task_dir in discover_task_dirs(ROOT / "tasks"):
+        path = task_dir / "instruction.md"
         text = path.read_text(encoding="utf-8")
         assert not CJK_RE.search(text), (
             f"Task instruction contains CJK text: {path.relative_to(ROOT)}"

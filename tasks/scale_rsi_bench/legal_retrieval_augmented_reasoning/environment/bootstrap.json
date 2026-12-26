@@ -1,0 +1,128 @@
+{
+  "agent_user": null,
+  "has_py_overlay": false,
+  "research": {
+    "steps": [
+      {
+        "dst": "/workspace",
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-research/workspace",
+        "symlink_children": [
+          "data"
+        ]
+      },
+      {
+        "dst": "/usr/local/libexec/legal-rag-no-inet.py",
+        "op": "copy_file",
+        "src": "/opt/scale-rsi-research/workspace/validation/no_inet.py"
+      },
+      {
+        "dst": "/opt/assets/embedder",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-models/embedder"
+      },
+      {
+        "dst": "/opt/assets/generator",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-models/generator"
+      },
+      {
+        "op": "mkdir",
+        "path": "/workspace/.cache"
+      },
+      {
+        "mode": "1777",
+        "op": "chmod",
+        "paths": [
+          "/workspace",
+          "/workspace/submission",
+          "/workspace/.cache"
+        ]
+      },
+      {
+        "mode": "0755",
+        "op": "chmod",
+        "paths": [
+          "/usr/local/libexec/legal-rag-no-inet.py"
+        ]
+      },
+      {
+        "mode": "+x",
+        "op": "chmod",
+        "optional": true,
+        "paths": [
+          "/workspace/baseline/baseline.py",
+          "/workspace/validation/evaluate.py"
+        ]
+      }
+    ],
+    "wait_socket": null
+  },
+  "schema_version": 1,
+  "service_users": [],
+  "task": "scale_rsi_legal_retrieval_augmented_reasoning",
+  "test": {
+    "steps": [
+      {
+        "dst": "/tests",
+        "exclude_children": [
+          "test.sh"
+        ],
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-hidden/tests"
+      },
+      {
+        "dst": "/usr/local/libexec/legal-rag-no-inet.py",
+        "op": "copy_file",
+        "src": "/opt/scale-rsi-hidden/tests/no_inet.py"
+      },
+      {
+        "dst": "/opt/assets/dataset",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-hidden/dataset"
+      },
+      {
+        "dst": "/opt/assets/embedder",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-models/embedder"
+      },
+      {
+        "dst": "/opt/assets/generator",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-models/generator"
+      },
+      {
+        "mode": "1777",
+        "op": "chmod",
+        "paths": [
+          "/workspace"
+        ]
+      },
+      {
+        "mode": "0755",
+        "op": "chmod",
+        "paths": [
+          "/usr/local/libexec/legal-rag-no-inet.py"
+        ]
+      },
+      {
+        "mode": "+x",
+        "op": "chmod",
+        "optional": true,
+        "paths": [
+          "/tests/evaluate.py",
+          "/tests/validation.sh"
+        ]
+      },
+      {
+        "mode": "0700",
+        "op": "chmod",
+        "paths": [
+          "/tests"
+        ]
+      }
+    ]
+  },
+  "upstream_slug": "legal-retrieval-augmented-reasoning",
+  "user_ranges": []
+}

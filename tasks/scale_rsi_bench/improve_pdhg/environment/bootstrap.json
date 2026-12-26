@@ -1,0 +1,49 @@
+{
+  "agent_user": null,
+  "has_py_overlay": false,
+  "research": {
+    "steps": [
+      {
+        "dst": "/workspace",
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-research"
+      },
+      {
+        "op": "mkdir",
+        "path": "/workspace/.cache/torch_extensions"
+      }
+    ],
+    "wait_socket": null
+  },
+  "schema_version": 1,
+  "service_users": [
+    {
+      "create_home": true,
+      "name": "pdhg-solver",
+      "shell": "/usr/sbin/nologin",
+      "uid": 10001
+    }
+  ],
+  "task": "scale_rsi_improve_pdhg",
+  "test": {
+    "steps": [
+      {
+        "dst": "/tests",
+        "exclude_children": [
+          "test.sh"
+        ],
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-hidden"
+      },
+      {
+        "mode": "0700",
+        "op": "chmod",
+        "paths": [
+          "/tests"
+        ]
+      }
+    ]
+  },
+  "upstream_slug": "improve-pdhg",
+  "user_ranges": []
+}

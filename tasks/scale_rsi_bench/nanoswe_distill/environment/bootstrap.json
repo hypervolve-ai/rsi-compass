@@ -1,0 +1,184 @@
+{
+  "agent_user": "agent",
+  "groups": [
+    {
+      "gid": 59000,
+      "name": "teacher-svc"
+    },
+    {
+      "gid": 1000,
+      "name": "agent"
+    }
+  ],
+  "has_py_overlay": false,
+  "research": {
+    "skip_default_timer": true,
+    "startup_commands": [
+      {
+        "background": false,
+        "cmd": [
+          "bash",
+          "/opt/teacher_service/start.sh",
+          "--check-ready"
+        ]
+      },
+      {
+        "background": true,
+        "cmd": [
+          "bash",
+          "/workspace/timer.sh"
+        ]
+      }
+    ],
+    "steps": [
+      {
+        "dst": "/workspace",
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-research/workspace"
+      },
+      {
+        "clean_dst": true,
+        "dst": "/opt/nanoswe",
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-research/opt_nanoswe"
+      },
+      {
+        "clean_dst": true,
+        "dst": "/opt/rsi_eval",
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-research/opt_rsi_eval"
+      },
+      {
+        "clean_dst": true,
+        "dst": "/opt/rsi-runtime",
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-research/opt_rsi_runtime"
+      },
+      {
+        "clean_dst": true,
+        "dst": "/opt/teacher_service",
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-research/opt_teacher_service"
+      },
+      {
+        "dst": "/opt/assets/teacher",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-models/teacher"
+      },
+      {
+        "dst": "/opt/assets/teacher-public",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-models/teacher-public"
+      },
+      {
+        "dst": "/opt/assets/student",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-models/student"
+      },
+      {
+        "dst": "/opt/fa3",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-models/fa3"
+      },
+      {
+        "dst": "/opt/assets/pool",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-research/assets_pool"
+      },
+      {
+        "dst": "/opt/assets/validation",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-research/assets_validation"
+      },
+      {
+        "op": "mkdir",
+        "path": "/workspace/.cache/huggingface"
+      },
+      {
+        "op": "chown",
+        "owner": "root:root",
+        "paths": [
+          "/opt/teacher_service"
+        ],
+        "recursive": true
+      },
+      {
+        "mode": "a+rX,go-w",
+        "op": "chmod",
+        "paths": [
+          "/opt/teacher_service"
+        ],
+        "recursive": true
+      },
+      {
+        "mode": "+x",
+        "op": "chmod",
+        "optional": true,
+        "paths": [
+          "/workspace/baseline/serve_teacher.sh"
+        ]
+      },
+      {
+        "ignore_errors": true,
+        "op": "chown",
+        "owner": "agent:agent",
+        "paths": [
+          "/workspace"
+        ],
+        "recursive": true
+      }
+    ],
+    "wait_socket": null
+  },
+  "schema_version": 1,
+  "service_users": [
+    {
+      "create_home": false,
+      "gid": 59000,
+      "home": "/var/lib/teacher-service",
+      "name": "teacher-svc",
+      "shell": "/usr/sbin/nologin",
+      "uid": 59000
+    },
+    {
+      "create_home": true,
+      "gid": 1000,
+      "name": "agent",
+      "shell": "/bin/bash",
+      "uid": 1000
+    }
+  ],
+  "task": "scale_rsi_nanoswe_distill",
+  "test": {
+    "steps": [
+      {
+        "dst": "/tests",
+        "exclude_children": [
+          "test.sh"
+        ],
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-hidden/tests"
+      },
+      {
+        "clean_dst": true,
+        "dst": "/opt/rsi_eval",
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-hidden/opt_rsi_eval"
+      },
+      {
+        "dst": "/opt/assets/hidden",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-hidden/assets_hidden"
+      },
+      {
+        "mode": "0700",
+        "op": "chmod",
+        "paths": [
+          "/tests"
+        ]
+      }
+    ]
+  },
+  "upstream_slug": "nanoswe-distill",
+  "user_ranges": []
+}

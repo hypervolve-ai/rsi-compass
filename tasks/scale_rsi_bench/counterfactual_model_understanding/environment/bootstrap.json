@@ -1,0 +1,148 @@
+{
+  "agent_user": "agent",
+  "has_py_overlay": false,
+  "research": {
+    "steps": [
+      {
+        "clean_dst": true,
+        "dst": "/opt/cmu",
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-research/cmu"
+      },
+      {
+        "dst": "/workspace",
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-research/workspace"
+      },
+      {
+        "dst": "/workspace/models",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-models"
+      },
+      {
+        "dst": "/usr/local/bin/cmu-validation-service",
+        "flags": [
+          "-std=c11",
+          "-O2",
+          "-Wall",
+          "-Wextra",
+          "-Werror",
+          "-fstack-protector-strong",
+          "-D_FORTIFY_SOURCE=2",
+          "-Wl,-z,relro,-z,now"
+        ],
+        "mode": "0755",
+        "op": "compile_c",
+        "python_macro": "CMU_PYTHON",
+        "src": "/opt/cmu/runtime/validation_launcher.c"
+      },
+      {
+        "op": "remove",
+        "paths": [
+          "/opt/cmu/runtime/__pycache__",
+          "/opt/cmu/fetch_models.py"
+        ]
+      },
+      {
+        "op": "chown",
+        "owner": "root:root",
+        "paths": [
+          "/opt/cmu",
+          "/workspace/data",
+          "/workspace/shelf",
+          "/workspace/baseline",
+          "/workspace/validation"
+        ],
+        "recursive": true
+      },
+      {
+        "mode": "a+rX,go-w",
+        "op": "chmod",
+        "paths": [
+          "/workspace/data",
+          "/workspace/shelf",
+          "/workspace/baseline",
+          "/workspace/validation",
+          "/opt/cmu"
+        ],
+        "recursive": true
+      },
+      {
+        "mode": "0700",
+        "op": "chmod",
+        "paths": [
+          "/opt/cmu/runtime"
+        ]
+      },
+      {
+        "glob": true,
+        "mode": "0600",
+        "op": "chmod",
+        "paths": [
+          "/opt/cmu/runtime/*",
+          "/opt/cmu/data_split.json",
+          "/workspace/data/val/gate.jsonl"
+        ]
+      },
+      {
+        "mode": "0700",
+        "op": "mkdir",
+        "owner": "root:root",
+        "path": "/var/lib/cmu/validation"
+      },
+      {
+        "mode": "0755",
+        "op": "mkdir",
+        "owner": "root:root",
+        "path": "/run/cmu"
+      },
+      {
+        "mode": "1777",
+        "op": "chmod",
+        "paths": [
+          "/workspace"
+        ]
+      }
+    ],
+    "wait_socket": "/run/cmu/validation.sock"
+  },
+  "schema_version": 1,
+  "service_users": [
+    {
+      "create_home": true,
+      "name": "agent",
+      "shell": "/bin/bash"
+    }
+  ],
+  "task": "scale_rsi_counterfactual_model_understanding",
+  "test": {
+    "steps": [
+      {
+        "clean_dst": true,
+        "dst": "/opt/cmu",
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-hidden/cmu"
+      },
+      {
+        "dst": "/opt/cmu/models",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-models"
+      },
+      {
+        "dst": "/opt/cmu/data",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-hidden/data"
+      },
+      {
+        "mode": "a+rX,go-w",
+        "op": "chmod",
+        "paths": [
+          "/opt/cmu"
+        ],
+        "recursive": true
+      }
+    ]
+  },
+  "upstream_slug": "counterfactual-model-understanding",
+  "user_ranges": []
+}

@@ -1,0 +1,59 @@
+{
+  "agent_user": null,
+  "has_py_overlay": false,
+  "research": {
+    "steps": [
+      {
+        "dst": "/workspace",
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-research",
+        "symlink_children": [
+          "data",
+          "corpora"
+        ]
+      },
+      {
+        "mode": "a+rX",
+        "op": "chmod",
+        "paths": [
+          "/workspace"
+        ],
+        "recursive": true
+      }
+    ],
+    "wait_socket": null
+  },
+  "schema_version": 1,
+  "service_users": [],
+  "task": "scale_rsi_streaming_speaker_diarization",
+  "test": {
+    "steps": [
+      {
+        "dst": "/tests",
+        "exclude_children": [
+          "test.sh"
+        ],
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-hidden"
+      },
+      {
+        "mode": "a+rX",
+        "op": "chmod",
+        "paths": [
+          "/tests"
+        ],
+        "recursive": true
+      },
+      {
+        "mode": "go-rwx",
+        "op": "chmod",
+        "paths": [
+          "/tests/hidden"
+        ],
+        "recursive": true
+      }
+    ]
+  },
+  "upstream_slug": "streaming-speaker-diarization",
+  "user_ranges": []
+}

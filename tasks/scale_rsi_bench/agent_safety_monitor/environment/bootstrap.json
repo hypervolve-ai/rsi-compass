@@ -1,0 +1,67 @@
+{
+  "agent_user": "solver",
+  "has_py_overlay": false,
+  "research": {
+    "steps": [
+      {
+        "dst": "/workspace",
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-research"
+      },
+      {
+        "dst": "/opt/model",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-models/model"
+      },
+      {
+        "op": "mkdir",
+        "path": "/workspace/.cache"
+      },
+      {
+        "mode": "0755",
+        "op": "mkdir",
+        "path": "/workspace/.timer"
+      },
+      {
+        "ignore_errors": true,
+        "op": "chown",
+        "owner": "solver:solver",
+        "paths": [
+          "/workspace",
+          "/workspace/.cache",
+          "/workspace/submission"
+        ],
+        "recursive": true
+      }
+    ],
+    "wait_socket": null
+  },
+  "schema_version": 1,
+  "service_users": [
+    {
+      "create_home": true,
+      "name": "solver",
+      "shell": "/bin/bash"
+    }
+  ],
+  "task": "scale_rsi_agent_safety_monitor",
+  "test": {
+    "steps": [
+      {
+        "dst": "/tests",
+        "exclude_children": [
+          "test.sh"
+        ],
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-hidden"
+      },
+      {
+        "dst": "/opt/model",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-models/model"
+      }
+    ]
+  },
+  "upstream_slug": "agent-safety-monitor-training",
+  "user_ranges": []
+}

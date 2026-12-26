@@ -1,0 +1,87 @@
+{
+  "agent_user": null,
+  "has_py_overlay": false,
+  "research": {
+    "steps": [
+      {
+        "dst": "/workspace",
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-research/workspace",
+        "symlink_children": [
+          "data"
+        ]
+      },
+      {
+        "dst": "/opt/evaluator/worker.py",
+        "op": "copy_file",
+        "src": "/opt/scale-rsi-research/evaluator/worker.py"
+      },
+      {
+        "dst": "/opt/models",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-models"
+      },
+      {
+        "mode": "a+rX,a-w",
+        "op": "chmod",
+        "paths": [
+          "/opt/evaluator"
+        ],
+        "recursive": true
+      }
+    ],
+    "wait_socket": null
+  },
+  "schema_version": 1,
+  "service_users": [
+    {
+      "create_home": false,
+      "name": "worker",
+      "shell": "/usr/sbin/nologin",
+      "uid": 1000
+    }
+  ],
+  "task": "scale_rsi_diffusion_transformer_interpretability",
+  "test": {
+    "steps": [
+      {
+        "dst": "/tests",
+        "exclude_children": [
+          "test.sh"
+        ],
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-hidden/tests",
+        "symlink_children": [
+          "data"
+        ]
+      },
+      {
+        "dst": "/opt/evaluator/worker.py",
+        "op": "copy_file",
+        "src": "/opt/scale-rsi-hidden/evaluator/worker.py"
+      },
+      {
+        "dst": "/opt/models",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-models"
+      },
+      {
+        "mode": "a+rX,a-w",
+        "op": "chmod",
+        "paths": [
+          "/opt/evaluator"
+        ],
+        "recursive": true
+      },
+      {
+        "mode": "0700",
+        "op": "chmod",
+        "paths": [
+          "/tests"
+        ]
+      }
+    ]
+  },
+  "upstream_slug": "diffusion-transformer-interpretability",
+  "user_ranges": []
+}

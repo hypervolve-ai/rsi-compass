@@ -12,9 +12,11 @@ import tomllib
 import pytest
 import yaml
 
+from infra.validate_tasks import discover_task_dirs
+
 
 ROOT = Path(__file__).resolve().parents[1]
-TASKS = sorted(path.parent for path in (ROOT / "tasks").glob("*/task.toml"))
+TASKS = discover_task_dirs(ROOT / "tasks")
 REPOSITORY_SCRIPT = re.compile(
     r"(?<![\w/.-])(?:infra|tasks|evolution)/[A-Za-z0-9_./-]+\.(?:py|sh)\b"
 )
@@ -82,7 +84,9 @@ def test_repository_script_references_exist():
     assert checked, "No repository script references checked"
 
 
-@pytest.mark.parametrize("task", TASKS, ids=lambda task: task.name)
+@pytest.mark.parametrize(
+    "task", TASKS, ids=lambda task: task.relative_to(ROOT / "tasks").as_posix()
+)
 @pytest.mark.parametrize("phase", ["environment", "tests"])
 def test_container_commands_have_local_files_or_declared_mounts(task, phase):
     definition = task / phase / "docker-compose.yaml"
@@ -138,7 +142,9 @@ def test_container_commands_have_local_files_or_declared_mounts(task, phase):
     assert checked, f"No container script references checked: {task.name}/{phase}"
 
 
-@pytest.mark.parametrize("task", TASKS, ids=lambda task: task.name)
+@pytest.mark.parametrize(
+    "task", TASKS, ids=lambda task: task.relative_to(ROOT / "tasks").as_posix()
+)
 def test_container_definitions_do_not_expose_cluster_share_paths(task):
     # Container mount targets and in-container task materials must stay portable (e.g. under /opt)
     # instead of embedding host cluster paths such as /hypervolve/share.

@@ -10,6 +10,8 @@ import tomllib
 
 import pytest
 
+from infra.validate_tasks import discover_task_dirs
+
 
 ROOT = Path(__file__).resolve().parents[1]
 PTB_BENCHMARKS = {"post_training_task_b": "gsm8k", "post_training_task_n": "math500"}
@@ -17,7 +19,17 @@ DUALBRAIN_JOB_NAMES = {
     "dualbrain_harness_task_b": "dualbrain_research",
     "dualbrain_harness_task_n": "dualbrain_web",
 }
-TASKS = sorted(path.parent.name for path in (ROOT / "tasks").glob("*/task.toml"))
+TASKS = [path.relative_to(ROOT / "tasks").as_posix() for path in discover_task_dirs(ROOT / "tasks")]
+
+
+def expected_jobs_dir(task: str) -> str:
+    if task in PTB_BENCHMARKS:
+        return "jobs/" + PTB_BENCHMARKS[task]
+    if task in DUALBRAIN_JOB_NAMES:
+        return "jobs/" + DUALBRAIN_JOB_NAMES[task]
+    if task.startswith("scale_rsi_bench/"):
+        return "jobs/scale_rsi_" + task.split("/", 1)[1]
+    return "jobs/" + task
 
 
 @pytest.fixture(scope="module")
@@ -49,7 +61,7 @@ for task in config['tasks']:
     root = Path(task['path'])
     for entry in ('run', 'environment', 'regrade', 'audit'):
         if (root / (entry + '.py')).is_file():
-            importlib.import_module(f'tasks.{root.name}.{entry}')
+            importlib.import_module('.'.join((*root.parts, entry)))
 assert not any(name.split('.')[0] in {'campaigns', 'evolution', 'experiments'} for name in sys.modules)
 print(json.dumps(config))
 """
@@ -99,9 +111,7 @@ def test_single_task_cli_builds_native_job_without_campaign_or_evolution(
     declared = tomllib.loads((repo / "tasks" / task / "task.toml").read_text())
     assert config["agents"][0]["override_timeout_sec"] == declared["agent"]["timeout_sec"]
     assert config["verifier"]["override_timeout_sec"] == declared["verifier"]["timeout_sec"]
-    assert config["jobs_dir"] == "jobs/" + PTB_BENCHMARKS.get(
-        task, DUALBRAIN_JOB_NAMES.get(task, task)
-    )
+    assert config["jobs_dir"] == expected_jobs_dir(task)
     assert config["job_name"] == "standalone-check"
     assert not (repo / "jobs").exists()
 

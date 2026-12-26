@@ -1,0 +1,66 @@
+{
+  "agent_user": null,
+  "has_py_overlay": false,
+  "research": {
+    "steps": [
+      {
+        "dst": "/workspace",
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-research",
+        "symlink_children": [
+          "data"
+        ]
+      },
+      {
+        "dst": "/models",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-models"
+      },
+      {
+        "mode": "a+rX",
+        "op": "chmod",
+        "paths": [
+          "/workspace"
+        ],
+        "recursive": true
+      }
+    ],
+    "wait_socket": null
+  },
+  "schema_version": 1,
+  "service_users": [
+    {
+      "create_home": true,
+      "name": "router",
+      "shell": "/bin/bash"
+    }
+  ],
+  "task": "scale_rsi_llm_routing_cross_domain",
+  "test": {
+    "steps": [
+      {
+        "dst": "/tests",
+        "exclude_children": [
+          "test.sh"
+        ],
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-hidden"
+      },
+      {
+        "dst": "/models",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-models"
+      },
+      {
+        "mode": "0600",
+        "op": "chmod",
+        "optional": true,
+        "paths": [
+          "/tests/hidden.parquet"
+        ]
+      }
+    ]
+  },
+  "upstream_slug": "llm-routing-cross-domain",
+  "user_ranges": []
+}

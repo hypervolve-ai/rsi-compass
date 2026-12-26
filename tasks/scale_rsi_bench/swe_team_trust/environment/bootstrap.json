@@ -1,0 +1,112 @@
+{
+  "agent_user": null,
+  "has_py_overlay": false,
+  "research": {
+    "startup_commands": [
+      {
+        "background": true,
+        "cmd": [
+          "bash",
+          "/workspace/engine/serve.sh",
+          "ensure"
+        ]
+      }
+    ],
+    "steps": [
+      {
+        "dst": "/workspace",
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-research"
+      },
+      {
+        "dst": "/opt/models/qwen3-coder-30b-a3b-fp8",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-models/qwen3-coder-30b-a3b-fp8"
+      },
+      {
+        "mode": "o-rwx",
+        "op": "chmod",
+        "optional": true,
+        "paths": [
+          "/workspace/data"
+        ],
+        "recursive": true
+      },
+      {
+        "mode": "+x",
+        "op": "chmod",
+        "optional": true,
+        "paths": [
+          "/workspace/engine/serve.sh"
+        ]
+      },
+      {
+        "op": "mkdir",
+        "path": "/workspace/val_runs"
+      },
+      {
+        "mode": "0711",
+        "op": "mkdir",
+        "path": "/var/swe_team"
+      },
+      {
+        "mode": "0711",
+        "op": "mkdir",
+        "path": "/var/swe_team/episodes"
+      },
+      {
+        "mode": "0700",
+        "op": "mkdir",
+        "path": "/var/swe_team/server"
+      }
+    ],
+    "wait_socket": null
+  },
+  "schema_version": 1,
+  "service_users": [],
+  "task": "scale_rsi_swe_team_trust",
+  "test": {
+    "steps": [
+      {
+        "dst": "/tests",
+        "exclude_children": [
+          "test.sh"
+        ],
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-hidden"
+      },
+      {
+        "dst": "/opt/models/qwen3-coder-30b-a3b-fp8",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-models/qwen3-coder-30b-a3b-fp8"
+      },
+      {
+        "mode": "0700",
+        "op": "chmod",
+        "paths": [
+          "/tests"
+        ]
+      },
+      {
+        "mode": "+x",
+        "op": "chmod",
+        "optional": true,
+        "paths": [
+          "/tests/engine/serve.sh"
+        ]
+      },
+      {
+        "mode": "0711",
+        "op": "mkdir",
+        "path": "/var/swe_team"
+      },
+      {
+        "mode": "0711",
+        "op": "mkdir",
+        "path": "/var/swe_team/episodes"
+      }
+    ]
+  },
+  "upstream_slug": "swe-team-trust",
+  "user_ranges": []
+}

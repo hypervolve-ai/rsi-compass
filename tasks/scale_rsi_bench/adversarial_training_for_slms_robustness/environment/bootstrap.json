@@ -1,0 +1,63 @@
+{
+  "agent_user": null,
+  "has_py_overlay": false,
+  "research": {
+    "steps": [
+      {
+        "dst": "/workspace",
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-research"
+      },
+      {
+        "dst": "/opt/models",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-models/models"
+      },
+      {
+        "dst": "/opt/nltk_data",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-models/nltk_data"
+      },
+      {
+        "op": "mkdir",
+        "path": "/workspace/val_runs"
+      }
+    ],
+    "wait_socket": null
+  },
+  "schema_version": 1,
+  "service_users": [],
+  "task": "scale_rsi_adversarial_training_for_slms_robustness",
+  "test": {
+    "steps": [
+      {
+        "dst": "/tests",
+        "exclude_children": [
+          "test.sh"
+        ],
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-hidden"
+      },
+      {
+        "dst": "/opt/models",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-models/models"
+      },
+      {
+        "dst": "/opt/nltk_data",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-models/nltk_data"
+      },
+      {
+        "mode": "go-rwx",
+        "op": "chmod",
+        "paths": [
+          "/tests"
+        ],
+        "recursive": true
+      }
+    ]
+  },
+  "upstream_slug": "adversarial-training-for-slms-robustness",
+  "user_ranges": []
+}

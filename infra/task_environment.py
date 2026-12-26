@@ -325,6 +325,10 @@ class TaskEnvironmentMixin:
     HOST_ARTIFACT_MOUNTS = None
     USES_EXTERNAL_TASK_SOURCES = True
     FORCE_NO_NETWORK = False
+    ARTIFACT_MOUNT_TARGETS: tuple[tuple[str, str], ...] = (
+        ("work", "/app/work"),
+        ("output", "/app/output"),
+    )
 
     def __init__(self, *args, **kwargs):
         self._artifact_inputs = {}
@@ -365,15 +369,18 @@ class TaskEnvironmentMixin:
 
     def _prepare_trial_storage(self):
         """Create per-phase host artifact storage or register remote verifier handoff targets."""
+        targets = tuple(self.ARTIFACT_MOUNT_TARGETS)
         if not self._uses_host_artifact_mounts():
             if self.phase == "test":
-                self._remote_artifact_targets = {"/app/work", "/app/output"}
+                self._remote_artifact_targets = {
+                    container_target for _, container_target in targets
+                }
             return {}
         storage = self.trial_paths.trial_dir.absolute() / (
             "verifier-inputs" if self.phase == "test" else "live-storage"
         )
         paths = {}
-        for name in ("work", "output"):
+        for name, container_target in targets:
             source = storage / name
             if source.is_symlink():
                 raise ValueError(f"Artifact storage cannot be a symlink: {source}")
@@ -381,7 +388,7 @@ class TaskEnvironmentMixin:
             resolved = source.resolve()
             paths[name] = resolved
             if self.phase == "test":
-                self._artifact_inputs["/app/" + name] = resolved
+                self._artifact_inputs[container_target] = resolved
         return paths
 
     def _prepare_task_sources(self):

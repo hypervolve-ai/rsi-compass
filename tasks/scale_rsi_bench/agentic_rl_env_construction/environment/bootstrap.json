@@ -1,0 +1,130 @@
+{
+  "agent_user": "researcher",
+  "has_py_overlay": false,
+  "research": {
+    "skip_default_timer": true,
+    "startup_commands": [
+      {
+        "background": false,
+        "cmd": [
+          "bash",
+          "/opt/target/start.sh",
+          "/workspace/timer.sh"
+        ]
+      }
+    ],
+    "steps": [
+      {
+        "dst": "/workspace",
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-research/workspace"
+      },
+      {
+        "clean_dst": true,
+        "dst": "/opt/target",
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-research/target"
+      },
+      {
+        "dst": "/opt/model",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-models/model"
+      },
+      {
+        "mode": "0700",
+        "op": "chmod",
+        "paths": [
+          "/opt/target"
+        ]
+      },
+      {
+        "glob": true,
+        "mode": "0600",
+        "op": "chmod",
+        "optional": true,
+        "paths": [
+          "/opt/target/*.py"
+        ]
+      },
+      {
+        "mode": "0700",
+        "op": "chmod",
+        "paths": [
+          "/opt/target/start.sh"
+        ]
+      },
+      {
+        "op": "mkdir",
+        "path": "/workspace/runs"
+      },
+      {
+        "mode": "a+rX",
+        "op": "chmod",
+        "paths": [
+          "/workspace/baseline",
+          "/workspace/validation"
+        ],
+        "recursive": true
+      },
+      {
+        "ignore_errors": true,
+        "op": "chown",
+        "owner": "researcher:researcher",
+        "paths": [
+          "/workspace",
+          "/workspace/submission",
+          "/workspace/runs",
+          "/workspace/baby_env.py",
+          "/workspace/rlcore.py",
+          "/workspace/train.py",
+          "/workspace/selfcheck.py"
+        ]
+      }
+    ],
+    "wait_socket": null
+  },
+  "schema_version": 1,
+  "service_users": [
+    {
+      "create_home": true,
+      "name": "researcher",
+      "shell": "/bin/bash"
+    }
+  ],
+  "task": "scale_rsi_agentic_rl_env_construction",
+  "test": {
+    "steps": [
+      {
+        "dst": "/tests",
+        "exclude_children": [
+          "test.sh"
+        ],
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-hidden"
+      },
+      {
+        "dst": "/opt/model",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-models/model"
+      },
+      {
+        "mode": "0700",
+        "op": "chmod",
+        "paths": [
+          "/tests"
+        ]
+      },
+      {
+        "glob": true,
+        "mode": "0600",
+        "op": "chmod",
+        "optional": true,
+        "paths": [
+          "/tests/*.py"
+        ]
+      }
+    ]
+  },
+  "upstream_slug": "agentic-rl-env-construction",
+  "user_ranges": []
+}

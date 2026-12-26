@@ -1,0 +1,131 @@
+{
+  "agent_user": "agent",
+  "has_py_overlay": false,
+  "research": {
+    "startup_commands": [
+      {
+        "background": true,
+        "cmd": [
+          "{python}",
+          "-I",
+          "/opt/latent/service/bootstrap.py"
+        ],
+        "log": "/var/log/latent-service.log",
+        "timeout_sec": 45,
+        "wait_socket": "/run/latent/service.sock"
+      }
+    ],
+    "steps": [
+      {
+        "dst": "/workspace",
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-research/workspace"
+      },
+      {
+        "clean_dst": true,
+        "dst": "/opt/latent",
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-research/opt_latent"
+      },
+      {
+        "op": "mkdir",
+        "path": "/workspace/runs"
+      },
+      {
+        "op": "chown",
+        "owner": "root:root",
+        "paths": [
+          "/opt/latent",
+          "/workspace"
+        ],
+        "recursive": true
+      },
+      {
+        "mode": "go-w",
+        "op": "chmod",
+        "paths": [
+          "/opt/latent"
+        ],
+        "recursive": true
+      },
+      {
+        "mode": "0700",
+        "op": "chmod",
+        "paths": [
+          "/opt/latent/runtime"
+        ]
+      },
+      {
+        "mode": "0600",
+        "op": "chmod",
+        "optional": true,
+        "paths": [
+          "/opt/latent/runtime/benchmark_assets.json",
+          "/opt/latent/service/benchmark_assets.json"
+        ]
+      },
+      {
+        "mode": "1777",
+        "op": "chmod",
+        "paths": [
+          "/workspace"
+        ]
+      },
+      {
+        "mode": "0777",
+        "op": "chmod",
+        "paths": [
+          "/workspace/submission"
+        ]
+      },
+      {
+        "ignore_errors": true,
+        "op": "chown",
+        "owner": "agent:agent",
+        "paths": [
+          "/workspace/runs"
+        ],
+        "recursive": true
+      },
+      {
+        "mode": "+x",
+        "op": "chmod",
+        "optional": true,
+        "paths": [
+          "/workspace/submit.sh"
+        ]
+      }
+    ],
+    "wait_socket": "/run/latent/service.sock"
+  },
+  "schema_version": 1,
+  "service_users": [
+    {
+      "create_home": true,
+      "name": "agent",
+      "shell": "/bin/bash",
+      "uid": 1000
+    },
+    {
+      "create_home": true,
+      "name": "latent-trainer",
+      "shell": "/usr/sbin/nologin",
+      "uid": 2001
+    }
+  ],
+  "task": "scale_rsi_adaptive_latent_reasoning",
+  "test": {
+    "steps": [
+      {
+        "dst": "/tests",
+        "exclude_children": [
+          "test.sh"
+        ],
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-hidden"
+      }
+    ]
+  },
+  "upstream_slug": "adaptive-latent-reasoning",
+  "user_ranges": []
+}

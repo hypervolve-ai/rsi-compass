@@ -1,0 +1,91 @@
+{
+  "agent_user": null,
+  "has_py_overlay": false,
+  "research": {
+    "steps": [
+      {
+        "dst": "/workspace/baseline",
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-research/baseline"
+      },
+      {
+        "dst": "/workspace/validation",
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-research/validation"
+      },
+      {
+        "dst": "/workspace/timer.sh",
+        "op": "copy_file",
+        "src": "/opt/scale-rsi-research/timer.sh"
+      },
+      {
+        "dst": "/workspace/data",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-research/data"
+      },
+      {
+        "dst": "/workspace/model",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-models/model"
+      }
+    ],
+    "wait_socket": null
+  },
+  "schema_version": 1,
+  "service_users": [],
+  "task": "scale_rsi_long_video_token_compression",
+  "test": {
+    "steps": [
+      {
+        "dst": "/tests/evaluate.py",
+        "op": "copy_file",
+        "src": "/opt/scale-rsi-hidden/evaluate.py"
+      },
+      {
+        "clean_dst": true,
+        "dst": "/tests/hidden",
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-hidden/hidden",
+        "symlink_children": [
+          "videos"
+        ]
+      },
+      {
+        "dst": "/tests/model",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-models/model"
+      },
+      {
+        "mode": "0755",
+        "op": "chmod",
+        "paths": [
+          "/tests"
+        ]
+      },
+      {
+        "mode": "0644",
+        "op": "chmod",
+        "paths": [
+          "/tests/evaluate.py"
+        ]
+      },
+      {
+        "mode": "0700",
+        "op": "chmod",
+        "paths": [
+          "/tests/hidden"
+        ]
+      },
+      {
+        "mode": "0600",
+        "op": "chmod",
+        "optional": true,
+        "paths": [
+          "/tests/hidden/labels.json"
+        ]
+      }
+    ]
+  },
+  "upstream_slug": "long-video-token-compression",
+  "user_ranges": []
+}

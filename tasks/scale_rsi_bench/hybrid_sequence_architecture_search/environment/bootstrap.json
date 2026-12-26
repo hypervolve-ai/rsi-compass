@@ -1,0 +1,111 @@
+{
+  "agent_user": null,
+  "has_py_overlay": false,
+  "research": {
+    "steps": [
+      {
+        "dst": "/workspace",
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-research/workspace"
+      },
+      {
+        "clean_dst": true,
+        "dst": "/opt/hybrid-lib",
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-research/hybrid-lib"
+      },
+      {
+        "dst": "/opt/hybrid-data",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-research/hybrid-data"
+      },
+      {
+        "mode": "0700",
+        "op": "mkdir",
+        "path": "/opt/hybrid-cache"
+      },
+      {
+        "mode": "a+rX",
+        "op": "chmod",
+        "optional": true,
+        "paths": [
+          "/opt/hybrid-lib",
+          "/workspace/baseline",
+          "/workspace/validation",
+          "/workspace/examples"
+        ],
+        "recursive": true
+      },
+      {
+        "mode": "a-w",
+        "op": "chmod",
+        "optional": true,
+        "paths": [
+          "/opt/hybrid-lib",
+          "/workspace/baseline",
+          "/workspace/validation",
+          "/workspace/MODEL_API.md"
+        ],
+        "recursive": true
+      }
+    ],
+    "wait_socket": null
+  },
+  "schema_version": 1,
+  "service_users": [],
+  "task": "scale_rsi_hybrid_sequence_architecture_search",
+  "test": {
+    "steps": [
+      {
+        "clean_dst": true,
+        "dst": "/opt/hybrid-lib",
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-hidden/hybrid-lib"
+      },
+      {
+        "clean_dst": true,
+        "dst": "/opt/hybrid-data",
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-hidden/hybrid-data"
+      },
+      {
+        "mode": "0700",
+        "op": "mkdir",
+        "path": "/opt/hybrid-cache"
+      },
+      {
+        "mode": "a+rX,a-w",
+        "op": "chmod",
+        "paths": [
+          "/opt/hybrid-lib"
+        ],
+        "recursive": true
+      },
+      {
+        "mode": "a-w",
+        "op": "chmod",
+        "paths": [
+          "/opt/hybrid-data"
+        ],
+        "recursive": true
+      },
+      {
+        "mode": "0700",
+        "op": "chmod",
+        "optional": true,
+        "paths": [
+          "/opt/hybrid-data/hidden"
+        ]
+      },
+      {
+        "mode": "0700",
+        "op": "chmod",
+        "paths": [
+          "/tests"
+        ]
+      }
+    ]
+  },
+  "upstream_slug": "hybrid-sequence-architecture-search",
+  "user_ranges": []
+}

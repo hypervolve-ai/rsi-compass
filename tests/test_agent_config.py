@@ -13,6 +13,7 @@ import pytest
 from infra.agent_config import add_agent_arguments, resolve_agent, resolution_report
 from infra import task_launcher
 from infra.env_config import Environment, environment_scope
+from infra.validate_tasks import discover_task_dirs
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -21,7 +22,17 @@ DUALBRAIN_JOB_NAMES = {
     "dualbrain_harness_task_b": "dualbrain_research",
     "dualbrain_harness_task_n": "dualbrain_web",
 }
-TASKS = [p.parent.name for p in (ROOT / "tasks").glob("*/task.toml")]
+TASKS = [p.relative_to(ROOT / "tasks").as_posix() for p in discover_task_dirs(ROOT / "tasks")]
+
+
+def expected_jobs_dir(task: str) -> str:
+    if task in PTB_BENCHMARKS:
+        return "jobs/" + PTB_BENCHMARKS[task]
+    if task in DUALBRAIN_JOB_NAMES:
+        return "jobs/" + DUALBRAIN_JOB_NAMES[task]
+    if task.startswith("scale_rsi_bench/"):
+        return "jobs/scale_rsi_" + task.split("/", 1)[1]
+    return "jobs/" + task
 
 
 def declared_budgets(task):
@@ -181,7 +192,7 @@ def test_runtime_locations_are_relative_to_their_input_source(tmp_path, monkeypa
 
 @pytest.mark.parametrize("task", TASKS)
 def test_all_launchers_apply_the_same_agent_overrides(task, tmp_path, monkeypatch, fixed_services):
-    module = importlib.import_module(f"tasks.{task}.run")
+    module = importlib.import_module(f"tasks.{task.replace('/', '.')}.run")
     captured = []
 
     def launch(root, config, env, **kwargs):
@@ -265,7 +276,7 @@ def test_invalid_config_errors_do_not_echo_credential_values(tmp_path):
 def test_common_preset_runs_through_each_task_without_overriding_task_conditions(
     task, preset_name, selector, value, monkeypatch, fixed_services
 ):
-    module = importlib.import_module(f"tasks.{task}.run")
+    module = importlib.import_module(f"tasks.{task.replace('/', '.')}.run")
     preset = ROOT / "configs/agents" / preset_name
     selected = json.loads(preset.read_text())
     observed = []
@@ -281,9 +292,7 @@ def test_common_preset_runs_through_each_task_without_overriding_task_conditions
     research_seconds, evaluation_seconds = declared_budgets(task)
     assert config["agents"] == [{**selected, "override_timeout_sec": research_seconds}]
     assert config["tasks"] == [{"path": "tasks/" + task}]
-    assert config["jobs_dir"] == "jobs/" + PTB_BENCHMARKS.get(
-        task, DUALBRAIN_JOB_NAMES.get(task, task)
-    )
+    assert config["jobs_dir"] == expected_jobs_dir(task)
     assert config["verifier"]["override_timeout_sec"] == evaluation_seconds
     assert selected[selector] == value
     assert "material_dir" not in selected["kwargs"]

@@ -1,0 +1,77 @@
+{
+  "agent_user": "agent",
+  "has_py_overlay": false,
+  "research": {
+    "steps": [
+      {
+        "dst": "/workspace",
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-research/workspace"
+      },
+      {
+        "clean_dst": true,
+        "dst": "/opt/runtime",
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-research/runtime"
+      },
+      {
+        "dst": "/opt/asset_source.json",
+        "op": "copy_file",
+        "src": "/opt/scale-rsi-research/asset_source.json"
+      },
+      {
+        "dst": "/workspace/assets",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-models"
+      },
+      {
+        "ignore_errors": true,
+        "op": "chown",
+        "owner": "agent:agent",
+        "paths": [
+          "/workspace/submission"
+        ]
+      },
+      {
+        "mode": "1777",
+        "op": "chmod",
+        "paths": [
+          "/workspace"
+        ]
+      }
+    ],
+    "wait_socket": null
+  },
+  "schema_version": 1,
+  "service_users": [
+    {
+      "create_home": true,
+      "name": "agent",
+      "shell": "/bin/bash",
+      "uid": 1000
+    }
+  ],
+  "task": "scale_rsi_synthetic_world_supervision",
+  "test": {
+    "steps": [
+      {
+        "clean_dst": true,
+        "dst": "/opt/runtime",
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-hidden/runtime"
+      },
+      {
+        "dst": "/opt/asset_source.json",
+        "op": "copy_file",
+        "src": "/opt/scale-rsi-hidden/asset_source.json"
+      },
+      {
+        "dst": "/opt/assets",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-models"
+      }
+    ]
+  },
+  "upstream_slug": "synthetic-world-supervision",
+  "user_ranges": []
+}

@@ -225,12 +225,18 @@ changed_checks() {
                 need_english=1
                 append_glob_tests "tests/test_terminus2opt_*.py"
                 ;;
+            tasks/scale_rsi_bench/*)
+                need_validate_tasks=1
+                need_english=1
+                append_glob_tests "tests/test_scale_rsi_*.py"
+                append_glob_tests "tests/test_compose_mounts.py"
+                ;;
             *)
                 need_all=1
                 ;;
         esac
 
-        if [[ "$f" == tasks/*/task.toml ]]; then
+        if [[ "$f" == tasks/*/task.toml || "$f" == tasks/*/*/task.toml ]]; then
             need_leaderboard=1
         fi
     done

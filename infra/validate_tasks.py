@@ -16,12 +16,32 @@ from infra.task_sources import verify_sources
 from harbor.models.task.task import Task
 
 
+def discover_task_tomls(tasks_root: Path | None = None) -> list[Path]:
+    """Discover 1-level (`tasks/<task>/task.toml`) and 2-level (`tasks/<suite>/<task>/task.toml`)
+    task definitions while skipping hidden or underscore-prefixed helper directories."""
+    root = Path("tasks") if tasks_root is None else Path(tasks_root)
+    found: set[Path] = set()
+    for pattern in ("*/task.toml", "*/*/task.toml"):
+        for path in root.glob(pattern):
+            rel_parts = path.parent.relative_to(root).parts
+            if any(part.startswith((".", "_")) for part in rel_parts):
+                continue
+            found.add(path)
+    return sorted(found)
+
+
+def discover_task_dirs(tasks_root: Path | None = None) -> list[Path]:
+    """Return sorted task package directories under `tasks_root`."""
+    return [path.parent for path in discover_task_tomls(tasks_root)]
+
+
 def _verify_prepared_task_assets(path: Path) -> bool:
     """Invoke a task's `prepare_assets.py --verify-only` hook in-process when present."""
     script = path / "prepare_assets.py"
     if not script.is_file():
         return False
-    module_name = f"_validate_prepare_assets_{path.name}"
+    slug = "_".join(path.parts[-2:]) if len(path.parts) >= 2 else path.name
+    module_name = f"_validate_prepare_assets_{slug}"
     spec = importlib.util.spec_from_file_location(module_name, script)
     if spec is None or spec.loader is None:
         raise RuntimeError(f"Could not load external asset verifier: {script}")
@@ -73,7 +93,7 @@ def main(argv=None) -> int:
         help="Also require and verify external task trees and prepared task assets",
     )
     args = parser.parse_args(argv)
-    paths = args.paths or sorted(Path("tasks").glob("*/task.toml"))
+    paths = args.paths or discover_task_tomls(Path("tasks"))
     if not paths:
         parser.error("No task.toml files found")
     for path in paths:

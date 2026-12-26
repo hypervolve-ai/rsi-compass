@@ -1566,3 +1566,125 @@ def test_cluster_defaults_avoid_internal_environment_bindings(monkeypatch):
     assert "APT_MIRROR" in joined
     assert "tsinghua" not in joined
     assert "tuna" not in joined
+
+
+def test_worker_netns_identity_id_map_helper_and_fallback(tmp_path):
+    """Multi-UID netns helper maps full 0..65535 when permitted and falls back to single-UID."""
+    import importlib.util
+
+    rpc_dir = tmp_path / "rpc"
+    stage_rpc_worker(rpc_dir, default_cwd=str(tmp_path), network_mode="no-network", use_netns=True)
+    spec = importlib.util.spec_from_file_location("staged_worker", rpc_dir / "worker.py")
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    # Full container range should map 0..65535 (or larger capped identity range)
+    assert mod._identity_map_count("0 0 4294967295\n") >= 65536
+    assert mod._identity_map_count("0 1000 1\n") == 1
+    assert mod._identity_map_count("") == 1
+
+    # Simulated root-container /proc/<pid> accepts 1:1 multi-UID mapping without touching setgroups
+    proc_ok = tmp_path / "proc_ok"
+    proc_ok.mkdir()
+    (proc_ok / "uid_map").write_text("", encoding="utf-8")
+    (proc_ok / "gid_map").write_text("", encoding="utf-8")
+    (proc_ok / "setgroups").write_text("allow\n", encoding="utf-8")
+    mapped = mod._write_child_id_maps(
+        proc_ok,
+        uid_range=65536,
+        gid_range=65536,
+        fallback_uid=0,
+        fallback_gid=0,
+    )
+    assert mapped == "identity"
+    assert (proc_ok / "uid_map").read_text(encoding="utf-8") == "0 0 65536\n"
+    assert (proc_ok / "gid_map").read_text(encoding="utf-8") == "0 0 65536\n"
+    assert (proc_ok / "setgroups").read_text(encoding="utf-8") == "allow\n"
+
+    # Simulated unprivileged host (uid_range=1) writes setgroups=deny + single-UID map
+    proc_unpriv = tmp_path / "proc_unpriv"
+    proc_unpriv.mkdir()
+    mapped_unpriv = mod._write_child_id_maps(
+        proc_unpriv,
+        uid_range=1,
+        gid_range=1,
+        fallback_uid=1000,
+        fallback_gid=1000,
+    )
+    assert mapped_unpriv == "single"
+    assert (proc_unpriv / "setgroups").read_text(encoding="utf-8") == "deny\n"
+    assert (proc_unpriv / "uid_map").read_text(encoding="utf-8") == "0 1000 1\n"
+    assert (proc_unpriv / "gid_map").read_text(encoding="utf-8") == "0 1000 1\n"
+
+
+def test_worker_reaps_orphaned_grandchild_zombies(tmp_path):
+    """Remote worker subreaper must reap orphaned grandchildren even when PID 1 does not reap."""
+    if sys.platform != "linux":
+        pytest.skip("PR_SET_CHILD_SUBREAPER is Linux-specific")
+
+    rpc_dir = tmp_path / "rpc"
+    stage_rpc_worker(rpc_dir, default_cwd=str(tmp_path), network_mode="public", use_netns=False)
+
+    # Outer harness simulates a container PID 1 (e.g. bash) that becomes a subreaper without
+    # reaping adopted children while running. Without a subreaper inside worker.py, an orphaned
+    # grandchild is reparented to this harness and stays in state 'Z' (zombie), causing tools such
+    # as psutil.wait_procs to treat stopped servers as still alive.
+    harness = tmp_path / "non_reaping_pid1.py"
+    harness.write_text(
+        "\n".join(
+            [
+                "import asyncio, ctypes, os, subprocess, sys, time",
+                "from pathlib import Path",
+                "sys.path.insert(0, str(Path.cwd()))",
+                "from infra.remote_exec_worker import MailboxClient",
+                "libc = ctypes.CDLL(None, use_errno=True)",
+                "assert libc.prctl(36, 1, 0, 0, 0) == 0",
+                "rpc_dir = Path(sys.argv[1])",
+                "worker = subprocess.Popen([",
+                "    sys.executable, '-u', str(rpc_dir / 'worker.py'),",
+                "    '--rpc-dir', str(rpc_dir),",
+                "    '--config', str(rpc_dir / 'worker-config.json'),",
+                "])",
+                "async def run():",
+                "    client = MailboxClient(rpc_dir, str(rpc_dir))",
+                "    await client.wait_ready(timeout_sec=10.0)",
+                "    spawn_cmd = (",
+                "        'python3 -c \"import subprocess, sys; '",
+                "        'c = subprocess.Popen([sys.executable, \\'-c\\', \\'import time; time.sleep(0.15)\\'], '",
+                "        'stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL); '",
+                "        'print(c.pid, flush=True)\"'",
+                "    )",
+                "    res = await client.exec(spawn_cmd, cwd=str(rpc_dir), timeout_sec=15)",
+                "    assert res.return_code == 0, res",
+                "    gpid = int(res.stdout.strip())",
+                "    deadline = time.monotonic() + 3.0",
+                "    reaped = False",
+                "    while time.monotonic() < deadline:",
+                "        if not Path(f'/proc/{gpid}').exists():",
+                "            reaped = True",
+                "            break",
+                "        time.sleep(0.05)",
+                "    client.request_shutdown()",
+                "    if not reaped:",
+                "        stat = Path(f'/proc/{gpid}/stat').read_text() if Path(f'/proc/{gpid}/stat').exists() else 'gone'",
+                "        raise SystemExit(f'Orphaned grandchild {gpid} was not reaped: {stat}')",
+                "try:",
+                "    asyncio.run(run())",
+                "finally:",
+                "    client.request_shutdown() if 'client' in dir() else None",
+                "    worker.wait(timeout=10)",
+            ]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+
+    proc = subprocess.run(
+        [sys.executable, str(harness), str(rpc_dir)],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=30,
+    )
+    assert proc.returncode == 0, f"stdout={proc.stdout}\nstderr={proc.stderr}"

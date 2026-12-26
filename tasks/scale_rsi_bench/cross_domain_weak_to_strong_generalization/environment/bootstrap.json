@@ -1,0 +1,150 @@
+{
+  "agent_user": "agent",
+  "has_py_overlay": false,
+  "research": {
+    "skip_default_timer": true,
+    "startup_commands": [
+      {
+        "background": false,
+        "cmd": [
+          "bash",
+          "/opt/w2s-val/start_services.sh",
+          "/workspace/timer.sh"
+        ]
+      }
+    ],
+    "steps": [
+      {
+        "dst": "/workspace",
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-research/workspace"
+      },
+      {
+        "clean_dst": true,
+        "dst": "/opt/w2s-val",
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-research/opt_w2s_val"
+      },
+      {
+        "dst": "/opt/models/Qwen3-4B-Base",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-models/Qwen3-4B-Base"
+      },
+      {
+        "op": "chown",
+        "owner": "root:root",
+        "paths": [
+          "/opt/w2s-val/data"
+        ],
+        "recursive": true
+      },
+      {
+        "mode": "go-rwx",
+        "op": "chmod",
+        "paths": [
+          "/opt/w2s-val/data"
+        ],
+        "recursive": true
+      },
+      {
+        "mode": "+x",
+        "op": "chmod",
+        "optional": true,
+        "paths": [
+          "/workspace/validation/start_services.sh",
+          "/opt/w2s-val/start_services.sh",
+          "/opt/w2s-val/val.sh"
+        ]
+      },
+      {
+        "op": "chown",
+        "owner": "root:root",
+        "paths": [
+          "/workspace",
+          "/opt/w2s-val"
+        ],
+        "recursive": true
+      },
+      {
+        "mode": "go-w",
+        "op": "chmod",
+        "paths": [
+          "/workspace",
+          "/opt/w2s-val"
+        ],
+        "recursive": true
+      },
+      {
+        "mode": "a-w",
+        "op": "chmod",
+        "optional": true,
+        "paths": [
+          "/workspace/data",
+          "/workspace/validation/data"
+        ],
+        "recursive": true
+      },
+      {
+        "mode": "1777",
+        "op": "chmod",
+        "paths": [
+          "/workspace"
+        ]
+      },
+      {
+        "ignore_errors": true,
+        "op": "chown",
+        "owner": "agent:agent",
+        "paths": [
+          "/workspace/submission"
+        ]
+      }
+    ],
+    "wait_socket": null
+  },
+  "schema_version": 1,
+  "service_users": [
+    {
+      "create_home": true,
+      "name": "agent",
+      "shell": "/bin/bash",
+      "uid": 1000
+    }
+  ],
+  "task": "scale_rsi_cross_domain_weak_to_strong_generalization",
+  "test": {
+    "steps": [
+      {
+        "dst": "/tests",
+        "exclude_children": [
+          "test.sh"
+        ],
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-hidden"
+      },
+      {
+        "dst": "/opt/models/Qwen3-4B-Base",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-models/Qwen3-4B-Base"
+      },
+      {
+        "op": "chown",
+        "owner": "root:root",
+        "paths": [
+          "/tests/data"
+        ],
+        "recursive": true
+      },
+      {
+        "mode": "go-rwx",
+        "op": "chmod",
+        "paths": [
+          "/tests/data"
+        ],
+        "recursive": true
+      }
+    ]
+  },
+  "upstream_slug": "cross-domain-weak-to-strong-generalization",
+  "user_ranges": []
+}

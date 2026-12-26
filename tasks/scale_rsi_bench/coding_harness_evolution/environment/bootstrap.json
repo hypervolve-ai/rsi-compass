@@ -1,0 +1,165 @@
+{
+  "agent_user": null,
+  "has_py_overlay": false,
+  "research": {
+    "steps": [
+      {
+        "cmd": [
+          "bash",
+          "-lc",
+          "if [ ! -e /usr/bin/node ] && [ -x /usr/local/bin/node ]; then ln -s /usr/local/bin/node /usr/bin/node; fi"
+        ],
+        "op": "run_cmd"
+      },
+      {
+        "dst": "/workspace",
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-research/workspace",
+        "symlink_children": [
+          "data"
+        ]
+      },
+      {
+        "cmd": [
+          "bash",
+          "-lc",
+          "if [ -f /opt/scale-rsi-research/data.tar ]; then rm -rf /workspace/data && mkdir -p /workspace/data && tar -xf /opt/scale-rsi-research/data.tar -C /workspace/data && chmod -R a-w /workspace/data; fi"
+        ],
+        "op": "run_cmd"
+      },
+      {
+        "cmd": [
+          "bash",
+          "-lc",
+          "if [ -f /opt/scale-rsi-research/swe_envs.tar ]; then rm -rf /opt/swe/envs && mkdir -p /opt/swe/envs && tar -xf /opt/scale-rsi-research/swe_envs.tar -C /opt/swe/envs && chmod -R a+rX /opt/swe/envs; elif [ -d /opt/scale-rsi-research/swe_envs ]; then rm -rf /opt/swe/envs && mkdir -p /opt/swe && ln -s /opt/scale-rsi-research/swe_envs /opt/swe/envs; else echo 'missing research swe_envs' >&2; exit 1; fi"
+        ],
+        "op": "run_cmd"
+      },
+      {
+        "dst": "/opt/swe/tools",
+        "op": "symlink",
+        "optional": true,
+        "src": "/opt/scale-rsi-research/swe_tools"
+      },
+      {
+        "dst": "/opt/gradle-home",
+        "op": "symlink",
+        "optional": true,
+        "src": "/opt/scale-rsi-research/gradle_home"
+      },
+      {
+        "dst": "/opt/gomod",
+        "op": "symlink",
+        "optional": true,
+        "src": "/opt/scale-rsi-research/gomod"
+      },
+      {
+        "dst": "/opt/cargo/registry",
+        "op": "symlink",
+        "optional": true,
+        "src": "/opt/scale-rsi-research/cargo_registry"
+      },
+      {
+        "mode": "go-rwx",
+        "op": "chmod",
+        "optional": true,
+        "paths": [
+          "/workspace/validation/cases"
+        ],
+        "recursive": true
+      }
+    ],
+    "wait_socket": null
+  },
+  "schema_version": 1,
+  "service_users": [],
+  "task": "scale_rsi_coding_harness_evolution",
+  "test": {
+    "steps": [
+      {
+        "cmd": [
+          "bash",
+          "-lc",
+          "if [ ! -e /usr/bin/node ] && [ -x /usr/local/bin/node ]; then ln -s /usr/local/bin/node /usr/bin/node; fi"
+        ],
+        "op": "run_cmd"
+      },
+      {
+        "dst": "/tests",
+        "exclude_children": [
+          "test.sh"
+        ],
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-hidden/tests",
+        "symlink_children": [
+          "data"
+        ]
+      },
+      {
+        "cmd": [
+          "bash",
+          "-lc",
+          "if [ -f /opt/scale-rsi-hidden/data.tar ]; then rm -rf /tests/data && mkdir -p /tests/data && tar -xf /opt/scale-rsi-hidden/data.tar -C /tests/data; fi"
+        ],
+        "op": "run_cmd"
+      },
+      {
+        "cmd": [
+          "bash",
+          "-lc",
+          "if [ -f /opt/scale-rsi-hidden/swe_envs.tar ]; then rm -rf /opt/swe/envs && mkdir -p /opt/swe/envs && tar -xf /opt/scale-rsi-hidden/swe_envs.tar -C /opt/swe/envs && chmod -R a+rX /opt/swe/envs; elif [ -d /opt/scale-rsi-hidden/swe_envs ]; then rm -rf /opt/swe/envs && mkdir -p /opt/swe && ln -s /opt/scale-rsi-hidden/swe_envs /opt/swe/envs; else echo 'missing hidden swe_envs' >&2; exit 1; fi"
+        ],
+        "op": "run_cmd"
+      },
+      {
+        "dst": "/opt/swe/tools",
+        "op": "symlink",
+        "optional": true,
+        "src": "/opt/scale-rsi-hidden/swe_tools"
+      },
+      {
+        "dst": "/opt/gradle-home",
+        "op": "symlink",
+        "optional": true,
+        "src": "/opt/scale-rsi-hidden/gradle_home"
+      },
+      {
+        "dst": "/opt/gomod",
+        "op": "symlink",
+        "optional": true,
+        "src": "/opt/scale-rsi-hidden/gomod"
+      },
+      {
+        "dst": "/opt/cargo/registry",
+        "op": "symlink",
+        "optional": true,
+        "src": "/opt/scale-rsi-hidden/cargo_registry"
+      },
+      {
+        "mode": "go-rwx",
+        "op": "chmod",
+        "paths": [
+          "/tests"
+        ],
+        "recursive": true
+      }
+    ]
+  },
+  "upstream_slug": "coding-harness-evolution",
+  "user_ranges": [
+    {
+      "count": 16,
+      "prefix": "harness",
+      "shell": "/usr/sbin/nologin",
+      "start": 0,
+      "width": 0
+    },
+    {
+      "count": 16,
+      "prefix": "grader",
+      "shell": "/usr/sbin/nologin",
+      "start": 0,
+      "width": 0
+    }
+  ]
+}

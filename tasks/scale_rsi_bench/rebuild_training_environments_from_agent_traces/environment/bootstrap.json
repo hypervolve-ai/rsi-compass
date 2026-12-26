@@ -1,0 +1,76 @@
+{
+  "agent_user": null,
+  "has_py_overlay": false,
+  "research": {
+    "steps": [
+      {
+        "dst": "/workspace",
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-research"
+      },
+      {
+        "dst": "/opt/t1/base-images",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-models/base-images"
+      },
+      {
+        "dst": "/opt/t1/standalone-python",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-models/standalone-python"
+      },
+      {
+        "glob": true,
+        "mode": "+x",
+        "op": "chmod",
+        "optional": true,
+        "paths": [
+          "/workspace/tools/*.sh"
+        ]
+      }
+    ],
+    "wait_socket": null
+  },
+  "schema_version": 1,
+  "service_users": [],
+  "task": "scale_rsi_rebuild_training_environments_from_agent_traces",
+  "test": {
+    "steps": [
+      {
+        "dst": "/tests",
+        "exclude_children": [
+          "test.sh"
+        ],
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-hidden"
+      },
+      {
+        "dst": "/opt/t1/base-images",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-models/base-images"
+      },
+      {
+        "dst": "/opt/t1/standalone-python",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-models/standalone-python"
+      },
+      {
+        "op": "chown",
+        "owner": "root:root",
+        "paths": [
+          "/tests"
+        ],
+        "recursive": true
+      },
+      {
+        "mode": "go-rwx",
+        "op": "chmod",
+        "paths": [
+          "/tests"
+        ],
+        "recursive": true
+      }
+    ]
+  },
+  "upstream_slug": "rebuild-training-environments-from-agent-traces",
+  "user_ranges": []
+}

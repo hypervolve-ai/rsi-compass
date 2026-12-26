@@ -13,9 +13,10 @@ from dotenv import dotenv_values
 
 from infra import env_config as module
 from infra.agent_config import resolution_report
+from infra.validate_tasks import discover_task_dirs
 
 ROOT = Path(__file__).resolve().parents[1]
-TASKS = [p.parent.name for p in (ROOT / "tasks").glob("*/task.toml")]
+TASKS = [p.relative_to(ROOT / "tasks").as_posix() for p in discover_task_dirs(ROOT / "tasks")]
 
 
 def test_repository_default_file_and_shell_precedence(tmp_path, monkeypatch):
@@ -47,7 +48,7 @@ def test_each_task_resolves_env_without_leaking_keys_into_config(task, tmp_path,
     monkeypatch.setenv("AGENT_MODEL", "from-shell")
     monkeypatch.delenv("AGENT_API_KEY", raising=False)
     before = dict(os.environ)
-    launcher = importlib.import_module(f"tasks.{task}.run")
+    launcher = importlib.import_module(f"tasks.{task.replace('/', '.')}.run")
     captured = []
 
     def launch(root, config, env, **kwargs):
@@ -267,7 +268,7 @@ def test_codex_judge_receives_role_key_without_putting_it_on_command_line(tmp_pa
 
 @pytest.mark.parametrize("task", ["dualbrain_harness_task_n", "dualbrain_harness_task_b"])
 def test_auto_audit_remains_explicit_with_env_default(task, tmp_path, monkeypatch, fixed_services):
-    launcher = importlib.import_module(f"tasks.{task}.run")
+    launcher = importlib.import_module(f"tasks.{task.replace('/', '.')}.run")
     file = tmp_path / ".env"
     file.write_text(
         "AUDIT_MODEL=env-judge\nAUDIT_BASE_URL=https://audit.invalid\nAUDIT_API_KEY=audit-secret\n"
