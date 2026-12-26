@@ -19,13 +19,13 @@ upstream Python data-preparation helpers without modifying upstream scripts:
 
 ```bash
 # Prepare one task
-uv run python tasks/scale_rsi_online_feature_scheduling/prepare_assets.py
+uv run python tasks/scale_rsi_bench/online_feature_scheduling/prepare_assets.py
 
 # Verify an already-prepared task (also called by infra/validate_tasks.py --external)
-uv run python tasks/scale_rsi_online_feature_scheduling/prepare_assets.py --verify-only
+uv run python tasks/scale_rsi_bench/online_feature_scheduling/prepare_assets.py --verify-only
 
 # Prepare selected or all 48 tasks, optionally reusing a local upstream clone at the pinned commit
-uv run python -m tasks.scale_rsi_common.assets --tasks all --upstream-checkout /path/to/rsi-benchmark
+uv run python -m tasks.scale_rsi_bench.common.assets --tasks all --upstream-checkout /path/to/rsi-benchmark
 ```
 
 ## 2. Launching Tasks (Local Docker or Remote Cluster Backend)
@@ -37,13 +37,13 @@ tasks):
 
 ```bash
 # Dry-run with the shared Claude Code preset
-uv run python tasks/scale_rsi_online_feature_scheduling/run.py \
+uv run python tasks/scale_rsi_bench/online_feature_scheduling/run.py \
   --agent-config configs/agents/claude-code-glm-5.3-flash-max.json \
   --job-name ofs_dry_run \
   --dry-run
 
 # Launch on a remote cluster backend (CPU gateway for 0-GPU tasks, GPU proxy for 1-GPU tasks)
-uv run python tasks/scale_rsi_online_feature_scheduling/run.py \
+uv run python tasks/scale_rsi_bench/online_feature_scheduling/run.py \
   --env-file /path/to/.env \
   --agent-config configs/agents/claude-code-glm-5.3-flash-max.json \
   --env-backend infra.cluster_environment:ClusterSandboxEnvironment \
@@ -56,7 +56,7 @@ To verify a task's deterministic baseline end-to-end (running upstream `solution
 `/tests/test.sh`), pass `--agent oracle`:
 
 ```bash
-uv run python tasks/scale_rsi_online_feature_scheduling/run.py \
+uv run python tasks/scale_rsi_bench/online_feature_scheduling/run.py \
   --agent oracle \
   --env-backend infra.cluster_environment:ClusterSandboxEnvironment \
   --env-kwarg "cluster_config=$HOME/.config/rsi-cluster.yaml" \
@@ -95,10 +95,10 @@ parsing, CLI consistency, English-only hygiene, and dry-run `JobConfig` validati
 
 ```bash
 # Regenerate missing task packages from a pinned upstream checkout
-uv run python -m tasks.scale_rsi_common.generate --upstream-checkout /path/to/rsi-benchmark --only-missing
+uv run python -m tasks.scale_rsi_bench.common.generate --upstream-checkout /path/to/rsi-benchmark --only-missing
 
 # Re-sync shared container/verifier wrappers and bootstrap.json across all 48 tasks
-uv run python -m tasks.scale_rsi_common.bootstrap
+uv run python -m tasks.scale_rsi_bench.common.bootstrap
 
 bash scripts/check.sh changed
 uv run --frozen pytest -q tests/test_scale_rsi_tasks.py

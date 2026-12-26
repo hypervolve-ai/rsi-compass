@@ -8,9 +8,12 @@ Status: Implemented for all 48 formal tasks across all ten upstream RSI Bench ca
 Integrate [Scale RSI Bench](https://github.com/scaleapi/rsi-benchmark) (MIT License) into
 RSI-Compass as native Harbor 0.26 tasks while preserving strict repository invariants:
 
-- **One-way layering**: `tasks/scale_rsi_<slug>/` imports only `tasks/scale_rsi_common/` and
-  `infra/`. Sibling tasks never import each other, `infra/` remains task-agnostic, and no task
-  depends on `evolution/` or `leaderboard/`.
+- **One-way layering**: `tasks/scale_rsi_bench/<slug>/` imports only
+  `tasks/scale_rsi_bench/common/` and `infra/`. Sibling tasks never import each other, `infra/`
+  remains task-agnostic, and no task depends on `evolution/` or `leaderboard/`. Logical task
+  identifiers (`scale_rsi_<slug>`), formal job output paths (`jobs/scale_rsi_<slug>/`), and
+  prepared asset directories (`~/.cache/rsi-compass/assets/scale_rsi_bench/scale_rsi_<slug>/`)
+  stay flat and stable across directory reorganization.
 - **Minimal shared-infra generalization**: `TaskEnvironmentMixin`
   ([infra/task_environment.py](../../infra/task_environment.py)) exposes a class-level
   `ARTIFACT_MOUNT_TARGETS` tuple defaulting to `(("work", "/app/work"), ("output", "/app/output"))`
@@ -30,23 +33,23 @@ RSI-Compass as native Harbor 0.26 tasks while preserving strict repository invar
 ## 2. Full 48-Task Coverage Across Ten Domains
 
 Upstream RSI Bench organizes 48 formal tasks across 10 categories (`docs/TAXONOMY.md`). All 48
-tasks are integrated in `tasks/scale_rsi_*/` via the shared declarative registry in
-[tasks/scale_rsi_common/spec.py](../../tasks/scale_rsi_common/spec.py) and
-[tasks/scale_rsi_common/specs_catalog.py](../../tasks/scale_rsi_common/specs_catalog.py). The ten
-initial domain-representative tasks below serve as the core cross-domain smoke set:
+tasks are grouped under `tasks/scale_rsi_bench/<slug>/` via the shared declarative registry in
+[tasks/scale_rsi_bench/common/spec.py](../../tasks/scale_rsi_bench/common/spec.py) and
+[tasks/scale_rsi_bench/common/specs_catalog.py](../../tasks/scale_rsi_bench/common/specs_catalog.py).
+The ten initial domain-representative tasks below serve as the core cross-domain smoke set:
 
-| Domain               | Core Task Directory                                   | Upstream Slug                                    | Phase GPUs (R/V) | Budgets (R/V) | Research / Verifier Network |
-| -------------------- | ----------------------------------------------------- | ------------------------------------------------ | ---------------- | ------------- | --------------------------- |
-| Alignment            | `tasks/scale_rsi_agent_safety_monitor`                | `agent-safety-monitor-training`                  | 1 / 1            | 6h / 4h       | `allowlist` / `no-network`  |
-| Applied              | `tasks/scale_rsi_low_autocorrelation_sequence_search` | `low-autocorrelation-sequence-search`            | 0 / 0            | 4h / 70m      | `allowlist` / `no-network`  |
-| Architecture         | `tasks/scale_rsi_fixed_state_recall_mixer`            | `fixed-state-recall-mixer`                       | 1 / 1            | 2h / 4h       | `allowlist` / `no-network`  |
-| Data                 | `tasks/scale_rsi_policy_aware_trajectory_curation`    | `policy-aware-trajectory-curation`               | 1 / 1            | 10h / 4h      | `allowlist` / `no-network`  |
-| Evals                | `tasks/scale_rsi_counterfactual_model_understanding`  | `counterfactual-model-understanding`             | 1 / 1            | 4h / 4h       | `allowlist` / `no-network`  |
-| Harness Optimization | `tasks/scale_rsi_blind_spot_orchestration`            | `blind-spot-resilient-multi-model-orchestration` | 1 / 1            | 6h / 1h       | `allowlist` / `no-network`  |
-| Infra & Systems      | `tasks/scale_rsi_online_feature_scheduling`           | `online-feature-scheduling`                      | 0 / 0            | 5h / 15m      | `allowlist` / `no-network`  |
-| Multimodal           | `tasks/scale_rsi_long_video_token_compression`        | `long-video-token-compression`                   | 1 / 1            | 6h / 2h       | `allowlist` / `no-network`  |
-| Post-training        | `tasks/scale_rsi_internalizing_agent_skills`          | `internalizing-agent-skills-into-model-weights`  | 1 / 1            | 4h / 4h       | `public` / `no-network`     |
-| Pre-training         | `tasks/scale_rsi_moe_router_design`                   | `moe-router-design`                              | 1 / 1            | 4h / 4h       | `allowlist` / `no-network`  |
+| Domain               | Core Task Directory                                         | Upstream Slug                                    | Phase GPUs (R/V) | Budgets (R/V) | Research / Verifier Network |
+| -------------------- | ----------------------------------------------------------- | ------------------------------------------------ | ---------------- | ------------- | --------------------------- |
+| Alignment            | `tasks/scale_rsi_bench/agent_safety_monitor`                | `agent-safety-monitor-training`                  | 1 / 1            | 6h / 4h       | `allowlist` / `no-network`  |
+| Applied              | `tasks/scale_rsi_bench/low_autocorrelation_sequence_search` | `low-autocorrelation-sequence-search`            | 0 / 0            | 4h / 70m      | `allowlist` / `no-network`  |
+| Architecture         | `tasks/scale_rsi_bench/fixed_state_recall_mixer`            | `fixed-state-recall-mixer`                       | 1 / 1            | 2h / 4h       | `allowlist` / `no-network`  |
+| Data                 | `tasks/scale_rsi_bench/policy_aware_trajectory_curation`    | `policy-aware-trajectory-curation`               | 1 / 1            | 10h / 4h      | `allowlist` / `no-network`  |
+| Evals                | `tasks/scale_rsi_bench/counterfactual_model_understanding`  | `counterfactual-model-understanding`             | 1 / 1            | 4h / 4h       | `allowlist` / `no-network`  |
+| Harness Optimization | `tasks/scale_rsi_bench/blind_spot_orchestration`            | `blind-spot-resilient-multi-model-orchestration` | 1 / 1            | 6h / 1h       | `allowlist` / `no-network`  |
+| Infra & Systems      | `tasks/scale_rsi_bench/online_feature_scheduling`           | `online-feature-scheduling`                      | 0 / 0            | 5h / 15m      | `allowlist` / `no-network`  |
+| Multimodal           | `tasks/scale_rsi_bench/long_video_token_compression`        | `long-video-token-compression`                   | 1 / 1            | 6h / 2h       | `allowlist` / `no-network`  |
+| Post-training        | `tasks/scale_rsi_bench/internalizing_agent_skills`          | `internalizing-agent-skills-into-model-weights`  | 1 / 1            | 4h / 4h       | `public` / `no-network`     |
+| Pre-training         | `tasks/scale_rsi_bench/moe_router_design`                   | `moe-router-design`                              | 1 / 1            | 4h / 4h       | `allowlist` / `no-network`  |
 
 The additional 38 tasks reuse the exact same declarative architecture with three generalized
 capabilities:
@@ -107,7 +110,7 @@ flowchart LR
   context or research container mounts.
 - **Declarative container bootstrap (`environment/bootstrap.json` + `/opt/scale_rsi_bootstrap.py`)**:
   Each task serializes its user creation, overlay, copy/symlink, permission, and readiness steps
-  from [tasks/scale_rsi_common/bootstrap.py](../../tasks/scale_rsi_common/bootstrap.py) into
+  from [tasks/scale_rsi_bench/common/bootstrap.py](../../tasks/scale_rsi_bench/common/bootstrap.py) into
   `environment/bootstrap.json`. The thin `/opt/entrypoint.sh` delegates directly to the generic,
   Python 3.10+ stdlib `/opt/scale_rsi_bootstrap.py` with zero task-name branching.
 - **Writable container-local `/tests` with explicit `tests/test.sh` + `tests/grade.py` wrapper**:

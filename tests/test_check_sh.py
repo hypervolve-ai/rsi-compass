@@ -211,12 +211,22 @@ def test_changed_ptb_jev_dualbrain_and_terminus2opt_routing():
     assert not any("manage.py generate --check" in line for line in t2opt_lines)
     assert any("tests/test_terminus2opt_tasks.py" in line for line in t2opt_lines)
 
-    scale_rsi = _run_dry("changed", changed_files=["tasks/scale_rsi_common/spec.py"])
+    scale_rsi = _run_dry("changed", changed_files=["tasks/scale_rsi_bench/common/spec.py"])
     assert scale_rsi.returncode == 0, scale_rsi.stderr
     scale_rsi_lines = scale_rsi.stdout.splitlines()
     assert any("infra/validate_tasks.py" in line for line in scale_rsi_lines)
     assert any("tests/test_scale_rsi_tasks.py" in line for line in scale_rsi_lines)
     assert any("tests/test_compose_mounts.py" in line for line in scale_rsi_lines)
+
+    scale_rsi_task = _run_dry(
+        "changed",
+        changed_files=["tasks/scale_rsi_bench/online_feature_scheduling/task.toml"],
+    )
+    assert scale_rsi_task.returncode == 0, scale_rsi_task.stderr
+    scale_rsi_task_lines = scale_rsi_task.stdout.splitlines()
+    assert any("infra/validate_tasks.py" in line for line in scale_rsi_task_lines)
+    assert any("python leaderboard/cli.py validate" in line for line in scale_rsi_task_lines)
+    assert any("tests/test_scale_rsi_tasks.py" in line for line in scale_rsi_task_lines)
 
 
 def test_changed_task_toml_also_triggers_leaderboard_validation():

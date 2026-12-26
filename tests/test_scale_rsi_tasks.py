@@ -20,9 +20,9 @@ from infra.task_environment import (
     TaskEnvironmentMixin,
     compose_task_environment,
 )
-from tasks.scale_rsi_common import assets as asset_tools
-from tasks.scale_rsi_common import paths as asset_paths
-from tasks.scale_rsi_common.spec import SPECS, UPSTREAM_COMMIT
+from tasks.scale_rsi_bench.common import assets as asset_tools
+from tasks.scale_rsi_bench.common import paths as asset_paths
+from tasks.scale_rsi_bench.common.spec import SPECS, UPSTREAM_COMMIT
 
 ROOT = Path(__file__).resolve().parents[1]
 SCALE_RSI_TASKS = sorted(SPECS)
@@ -67,7 +67,8 @@ def test_all_forty_eight_formal_tasks_and_ten_domains_covered_with_pinned_upstre
         "Pre-training",
     }
     for task_name, spec in SPECS.items():
-        task_dir = ROOT / "tasks" / task_name
+        task_dir = spec.root
+        assert task_dir == ROOT / "tasks/scale_rsi_bench" / spec.package_dir_name
         assert not hasattr(spec, "uses_prebuilt_research_workspace")
         assert (task_dir / "task.toml").is_file()
         assert (task_dir / "instruction.md").is_file()
@@ -82,7 +83,7 @@ def test_all_forty_eight_formal_tasks_and_ten_domains_covered_with_pinned_upstre
 @pytest.mark.parametrize("task_name", SCALE_RSI_TASKS)
 def test_dockerfile_bootstrap_and_harbor_metadata(task_name):
     spec = SPECS[task_name]
-    task_dir = ROOT / "tasks" / task_name
+    task_dir = spec.root
     task = Task(task_dir)
     assert task.config.agent.timeout_sec == spec.research_timeout_sec
     assert task.config.verifier.timeout_sec == spec.verifier_timeout_sec
@@ -109,9 +110,9 @@ def test_dockerfile_bootstrap_and_harbor_metadata(task_name):
 def test_phase_mount_isolation_and_cluster_driver_routing(task_name, tmp_path):
     spec = SPECS[task_name]
     assets_root = _create_fake_prepared_assets(spec, tmp_path / "assets" / task_name)
-    task_dir = ROOT / "tasks" / task_name
+    task_dir = spec.root
     task = Task(task_dir)
-    env_mod = importlib.import_module(f"tasks.{task_name}.environment")
+    env_mod = importlib.import_module(f"{spec.python_package}.environment")
     composed_cls = compose_task_environment(env_mod.ScaleRsiTaskMixin, ClusterSandboxEnvironment)
 
     # Research phase: sees research/ + submission, NEVER hidden/.
@@ -205,13 +206,13 @@ def test_prepared_assets_verification_detects_tampering(tmp_path):
 
 
 def test_cpu_task_rejects_gpu_devices_in_launcher():
-    run_mod = importlib.import_module("tasks.scale_rsi_online_feature_scheduling.run")
+    run_mod = importlib.import_module("tasks.scale_rsi_bench.online_feature_scheduling.run")
     with pytest.raises(ValueError, match="CPU-only"):
         run_mod.build_config({}, {"name": "nop"}, gpu_devices="0")
 
 
 def test_gpu_task_launcher_forwards_cluster_backend_and_gpu_devices():
-    run_mod = importlib.import_module("tasks.scale_rsi_moe_router_design.run")
+    run_mod = importlib.import_module("tasks.scale_rsi_bench.moe_router_design.run")
     cfg = run_mod.build_config(
         {},
         {"name": "nop"},
@@ -219,17 +220,22 @@ def test_gpu_task_launcher_forwards_cluster_backend_and_gpu_devices():
         env_backend="infra.cluster_environment:ClusterSandboxEnvironment",
         env_kwargs={"cluster_config": "/tmp/cluster.yaml"},
     )
+    assert cfg["jobs_dir"] == "jobs/scale_rsi_moe_router_design"
+    assert cfg["tasks"] == [{"path": "tasks/scale_rsi_bench/moe_router_design"}]
     assert cfg["environment"]["import_path"] == COMPOSED_ENVIRONMENT_IMPORT_PATH
     kwargs = cfg["environment"]["kwargs"]
     assert kwargs["backend_base"] == "infra.cluster_environment:ClusterSandboxEnvironment"
-    assert kwargs["task_mixin"] == "tasks.scale_rsi_moe_router_design.environment:ScaleRsiTaskMixin"
+    assert (
+        kwargs["task_mixin"]
+        == "tasks.scale_rsi_bench.moe_router_design.environment:ScaleRsiTaskMixin"
+    )
     assert kwargs["gpu_devices"] == "0"
     assert kwargs["cluster_config"] == "/tmp/cluster.yaml"
     assert kwargs["ttl_seconds"] == 18000
 
 
 def test_long_budget_task_auto_sizes_cluster_ttl():
-    run_mod = importlib.import_module("tasks.scale_rsi_policy_aware_trajectory_curation.run")
+    run_mod = importlib.import_module("tasks.scale_rsi_bench.policy_aware_trajectory_curation.run")
     cfg = run_mod.build_config(
         {},
         {"name": "nop"},
@@ -283,7 +289,7 @@ def test_prepare_assets_from_local_checkout_online_feature_scheduling(tmp_path):
 def test_declarative_bootstrap_templates_and_json_stay_in_sync():
     """All 10 task wrappers and bootstrap.json manifests must match shared templates byte-for-
     byte."""
-    from tasks.scale_rsi_common import bootstrap as bs
+    from tasks.scale_rsi_bench.common import bootstrap as bs
 
     templates = bs.CONTAINER_TEMPLATES_DIR
     bootstrap_py = (templates / "scale_rsi_bootstrap.py").read_text(encoding="utf-8")
@@ -302,7 +308,7 @@ def test_declarative_bootstrap_templates_and_json_stay_in_sync():
         "tests/grade.py": (templates / "grade.py").read_bytes(),
     }
     for task_name, spec in SPECS.items():
-        task_dir = ROOT / "tasks" / task_name
+        task_dir = spec.root
         assert (task_dir / "environment/Dockerfile").read_text(encoding="utf-8") == (
             bs.render_dockerfile(spec)
         )
@@ -318,7 +324,7 @@ def test_declarative_bootstrap_copy_tree_handles_nested_symlinks_and_excludes(tm
     code."""
     import importlib.util
 
-    script_path = ROOT / "tasks/scale_rsi_common/container/scale_rsi_bootstrap.py"
+    script_path = ROOT / "tasks/scale_rsi_bench/common/container/scale_rsi_bootstrap.py"
     spec = importlib.util.spec_from_file_location("scale_rsi_bootstrap_mod", script_path)
     assert spec is not None and spec.loader is not None
     mod = importlib.util.module_from_spec(spec)
@@ -363,7 +369,7 @@ def test_explicit_grade_py_wrapper_executes_upstream_and_writes_status(
     import importlib.util
     import shlex
 
-    grade_path = ROOT / "tasks/scale_rsi_common/container/grade.py"
+    grade_path = ROOT / "tasks/scale_rsi_bench/common/container/grade.py"
     spec = importlib.util.spec_from_file_location("scale_rsi_grade_mod", grade_path)
     assert spec is not None and spec.loader is not None
     mod = importlib.util.module_from_spec(spec)
@@ -420,7 +426,7 @@ def test_cli_preparation_hash_helpers_work_without_py311_file_digest(tmp_path):
 def test_model_snapshot_complete_handles_custom_safetensors_and_shards(tmp_path):
     """Snapshot completeness must accept named safetensors (e.g. sae.safetensors) and reject partial
     downloads."""
-    from tasks.scale_rsi_common.assets import _model_snapshot_complete
+    from tasks.scale_rsi_bench.common.assets import _model_snapshot_complete
 
     sae_dir = tmp_path / "sae-layer18-65k"
     sae_dir.mkdir()
@@ -463,16 +469,16 @@ def test_asymmetric_gpu_phases_and_phase_scoped_models(tmp_path):
     assert spec.gpus_research == 0 and spec.gpus_verifier == 1
 
     # Launcher must accept --gpu-devices when verifier needs a GPU even if research is CPU-only.
-    run_mod = importlib.import_module("tasks.scale_rsi_wanda_llm_pruning.run")
+    run_mod = importlib.import_module("tasks.scale_rsi_bench.wanda_llm_pruning.run")
     cfg = run_mod.build_config({}, {"name": "nop"}, gpu_devices="0")
     assert cfg["environment"]["kwargs"]["gpu_devices"] == "0"
 
     assets_root = _create_fake_prepared_assets(spec, tmp_path / "assets" / spec.task_dir_name)
     (asset_paths.models_dir(assets_root) / "research").mkdir(parents=True)
     (asset_paths.models_dir(assets_root) / "hidden").mkdir(parents=True)
-    task_dir = ROOT / "tasks" / spec.task_dir_name
+    task_dir = spec.root
     task = Task(task_dir)
-    env_mod = importlib.import_module(f"tasks.{spec.task_dir_name}.environment")
+    env_mod = importlib.import_module(f"{spec.python_package}.environment")
     composed_cls = compose_task_environment(env_mod.ScaleRsiTaskMixin, ClusterSandboxEnvironment)
 
     research_env = composed_cls(
@@ -508,9 +514,9 @@ def test_task_service_selection_freezes_non_secret_vars_across_phases(tmp_path, 
     """Non-secret task-service endpoints/models freeze on first prep without storing API keys."""
     spec = SPECS["scale_rsi_coding_harness_evolution"]
     assets_root = _create_fake_prepared_assets(spec, tmp_path / "assets" / spec.task_dir_name)
-    task_dir = ROOT / "tasks" / spec.task_dir_name
+    task_dir = spec.root
     task = Task(task_dir)
-    env_mod = importlib.import_module(f"tasks.{spec.task_dir_name}.environment")
+    env_mod = importlib.import_module(f"{spec.python_package}.environment")
     composed_cls = compose_task_environment(env_mod.ScaleRsiTaskMixin, ClusterSandboxEnvironment)
     trial_dir = tmp_path / "trial"
 
@@ -558,7 +564,7 @@ def test_declarative_bootstrap_write_file_and_run_cmd_ops(tmp_path):
     """Generic scale_rsi_bootstrap.py executes declarative write_file and run_cmd steps cleanly."""
     import importlib.util
 
-    script_path = ROOT / "tasks/scale_rsi_common/container/scale_rsi_bootstrap.py"
+    script_path = ROOT / "tasks/scale_rsi_bench/common/container/scale_rsi_bootstrap.py"
     spec = importlib.util.spec_from_file_location("scale_rsi_bootstrap_ops", script_path)
     assert spec is not None and spec.loader is not None
     mod = importlib.util.module_from_spec(spec)
@@ -588,7 +594,7 @@ def test_declarative_bootstrap_ensure_users_avoids_occupied_uid_and_gid(monkeypa
     ID."""
     import importlib.util
 
-    script_path = ROOT / "tasks/scale_rsi_common/container/scale_rsi_bootstrap.py"
+    script_path = ROOT / "tasks/scale_rsi_bench/common/container/scale_rsi_bootstrap.py"
     spec = importlib.util.spec_from_file_location("scale_rsi_bootstrap_uids", script_path)
     assert spec is not None and spec.loader is not None
     mod = importlib.util.module_from_spec(spec)
@@ -644,7 +650,7 @@ def test_declarative_bootstrap_ensure_users_avoids_occupied_uid_and_gid(monkeypa
 
 def test_run_python_script_rewrites_hf_endpoint(tmp_path: Path, monkeypatch):
     """_run_python_script honors custom HF_ENDPOINT for urllib scripts without mutating upstream."""
-    from tasks.scale_rsi_common import assets
+    from tasks.scale_rsi_bench.common import assets
 
     probe = tmp_path / "probe.py"
     out = tmp_path / "seen.txt"
@@ -712,7 +718,7 @@ def test_grade_classifies_infrastructure_failure_distinct_from_invalid():
     infrastructure_error."""
     import importlib.util
 
-    grade_path = ROOT / "tasks/scale_rsi_common/container/grade.py"
+    grade_path = ROOT / "tasks/scale_rsi_bench/common/container/grade.py"
     spec = importlib.util.spec_from_file_location("scale_rsi_grade_infra", grade_path)
     assert spec is not None and spec.loader is not None
     mod = importlib.util.module_from_spec(spec)
@@ -732,7 +738,7 @@ def test_verify_upstream_checksums_accepts_known_stale_upstream_task_toml(tmp_pa
     """Pinned upstream commit 988ce13b has stale task.toml hashes in 3 checksums.sha256 files."""
     import hashlib
 
-    from tasks.scale_rsi_common import assets
+    from tasks.scale_rsi_bench.common import assets
 
     task_dir = tmp_path / "prompt-injection-post-training"
     task_dir.mkdir()
@@ -762,7 +768,7 @@ def test_prompt_injection_preserves_upstream_collect_seal_hook():
     import tomllib
 
     data = tomllib.loads(
-        (ROOT / "tasks/scale_rsi_prompt_injection_post_training/task.toml").read_text(
+        (ROOT / "tasks/scale_rsi_bench/prompt_injection_post_training/task.toml").read_text(
             encoding="utf-8"
         )
     )
@@ -776,7 +782,7 @@ def test_run_python_script_clears_inherited_hf_hub_cache_when_hf_home_overridden
     tmp_path: Path, monkeypatch
 ):
     """Overriding HF_HOME must drop inherited HF_HUB_CACHE so snapshots land in the task cache."""
-    from tasks.scale_rsi_common import assets
+    from tasks.scale_rsi_bench.common import assets
 
     probe = tmp_path / "probe_env.py"
     out = tmp_path / "env.json"
@@ -810,7 +816,7 @@ def test_speculative_decoder_patch_shim_applies_unified_diffs_and_blocks_travers
 
     cfg = json.loads(
         (
-            ROOT / "tasks/scale_rsi_speculative_decoder_discovery/environment/bootstrap.json"
+            ROOT / "tasks/scale_rsi_bench/speculative_decoder_discovery/environment/bootstrap.json"
         ).read_text(encoding="utf-8")
     )
     shim_steps = [s for s in cfg["test"]["steps"] if s.get("path") == "/usr/local/bin/patch"]
@@ -904,7 +910,7 @@ def test_patch_pdhg_judge_model_preserves_default_and_honors_override(tmp_path: 
     verbatim."""
     import importlib.util
 
-    from tasks.scale_rsi_common.assets_extended import _patch_pdhg_judge_model
+    from tasks.scale_rsi_bench.common.assets_extended import _patch_pdhg_judge_model
 
     judge_src = tmp_path / "judge.py"
     judge_src.write_text(
@@ -968,7 +974,7 @@ def test_patch_hpo_proxy_model_preserves_default_and_honors_override(tmp_path: P
     import subprocess
     import sys
 
-    from tasks.scale_rsi_common.assets_extended import _patch_hpo_proxy_model
+    from tasks.scale_rsi_bench.common.assets_extended import _patch_hpo_proxy_model
 
     proxy_src = tmp_path / "llm_proxy.py"
     proxy_src.write_text(
@@ -1028,9 +1034,9 @@ def test_scale_rsi_allowlist_merges_frozen_service_hosts_without_relaxing_no_net
     """ALLOWLIST policies inherit configured/frozen service hosts; NO_NETWORK stays untouched."""
     spec = SPECS["scale_rsi_improve_pdhg"]
     assets_root = _create_fake_prepared_assets(spec, tmp_path / "assets" / spec.task_dir_name)
-    task_dir = ROOT / "tasks" / spec.task_dir_name
+    task_dir = spec.root
     task = Task(task_dir)
-    env_mod = importlib.import_module(f"tasks.{spec.task_dir_name}.environment")
+    env_mod = importlib.import_module(f"{spec.python_package}.environment")
     composed_cls = compose_task_environment(env_mod.ScaleRsiTaskMixin, ClusterSandboxEnvironment)
     trial_dir = tmp_path / "trial"
     trial_dir.mkdir()
@@ -1122,7 +1128,7 @@ def test_kv_cache_judge_model_patch_preserves_default_and_honors_override(tmp_pa
     import subprocess
     import sys
 
-    from tasks.scale_rsi_common.assets_extended import _patch_kv_cache_judge_model
+    from tasks.scale_rsi_bench.common.assets_extended import _patch_kv_cache_judge_model
 
     const_src = tmp_path / "constants.py"
     const_src.write_text('JUDGE_MODEL = "gpt-5-mini-2025-08-07"\n', encoding="utf-8")
@@ -1164,7 +1170,7 @@ def test_kv_cache_judge_model_patch_preserves_default_and_honors_override(tmp_pa
 
 
 def test_legal_rag_baseline_submission_cleanup_patch_preserves_mountpoint(tmp_path: Path):
-    from tasks.scale_rsi_common.assets_extended import (
+    from tasks.scale_rsi_bench.common.assets_extended import (
         _patch_legal_rag_baseline_submission_cleanup,
     )
 
@@ -1187,9 +1193,9 @@ def test_legal_rag_baseline_submission_cleanup_patch_preserves_mountpoint(tmp_pa
 def test_kv_cache_allowlist_freezes_h2o_judge_url_and_model(tmp_path: Path, monkeypatch):
     spec = SPECS["scale_rsi_kv_cache_pruning_sglang"]
     assets_root = _create_fake_prepared_assets(spec, tmp_path / "assets" / spec.task_dir_name)
-    task_dir = ROOT / "tasks" / spec.task_dir_name
+    task_dir = spec.root
     task = Task(task_dir)
-    env_mod = importlib.import_module(f"tasks.{spec.task_dir_name}.environment")
+    env_mod = importlib.import_module(f"{spec.python_package}.environment")
     composed_cls = compose_task_environment(env_mod.ScaleRsiTaskMixin, ClusterSandboxEnvironment)
     trial_dir = tmp_path / "trial-h2o"
     trial_dir.mkdir()
@@ -1229,7 +1235,7 @@ def test_kv_cache_allowlist_freezes_h2o_judge_url_and_model(tmp_path: Path, monk
 
 
 def test_hybrid_compile_thread_env_patch_caps_inductor_and_blas_threads(tmp_path: Path):
-    from tasks.scale_rsi_common.assets_extended import _patch_hybrid_compile_thread_env
+    from tasks.scale_rsi_bench.common.assets_extended import _patch_hybrid_compile_thread_env
 
     compile_py = tmp_path / "compile.py"
     compile_py.write_text(
@@ -1248,7 +1254,7 @@ def test_hybrid_compile_thread_env_patch_caps_inductor_and_blas_threads(tmp_path
 
 
 def test_hpo_isolated_proxy_env_patch_strips_ambient_proxy_vars(tmp_path: Path):
-    from tasks.scale_rsi_common.assets_extended import _patch_hpo_isolated_proxy_env
+    from tasks.scale_rsi_bench.common.assets_extended import _patch_hpo_isolated_proxy_env
 
     script = tmp_path / "run_isolated.sh"
     script.write_text(
@@ -1273,7 +1279,7 @@ def test_grade_py_stages_verbatim_upstream_test_sh_for_self_checksum_evaluators(
     import importlib.util
     import shlex
 
-    grade_path = ROOT / "tasks/scale_rsi_common/container/grade.py"
+    grade_path = ROOT / "tasks/scale_rsi_bench/common/container/grade.py"
     spec = importlib.util.spec_from_file_location("scale_rsi_grade_checksum", grade_path)
     assert spec is not None and spec.loader is not None
     mod = importlib.util.module_from_spec(spec)
@@ -1330,7 +1336,7 @@ def test_swe_team_sandbox_readonly_mount_patch_skips_ro_mounts_and_updates_sha25
     import stat
     from types import SimpleNamespace
 
-    from tasks.scale_rsi_common.assets_extended import _patch_swe_team_sandbox_readonly_mounts
+    from tasks.scale_rsi_bench.common.assets_extended import _patch_swe_team_sandbox_readonly_mounts
 
     engine_dir = tmp_path / "engine/swe_team"
     engine_dir.mkdir(parents=True)
@@ -1429,7 +1435,7 @@ def test_declarative_bootstrap_optional_symlink_preserves_existing_target(tmp_pa
     absent, and replace it with a symlink when the asset source is present."""
     import importlib.util
 
-    bootstrap_py = ROOT / "tasks/scale_rsi_common/container/scale_rsi_bootstrap.py"
+    bootstrap_py = ROOT / "tasks/scale_rsi_bench/common/container/scale_rsi_bootstrap.py"
     spec = importlib.util.spec_from_file_location("scale_rsi_bootstrap_opt_symlink", bootstrap_py)
     assert spec is not None and spec.loader is not None
     mod = importlib.util.module_from_spec(spec)
@@ -1460,9 +1466,9 @@ def test_coding_harness_evolution_bootstrap_symlinks_swe_tools_and_caches():
     """Coding-harness-evolution must expose prepared `/opt/swe/tools` scanners alongside
     `/opt/swe/envs` and optional warmed offline caches in both research and hidden phases."""
     plan = json.loads(
-        (ROOT / "tasks/scale_rsi_coding_harness_evolution/environment/bootstrap.json").read_text(
-            encoding="utf-8"
-        )
+        (
+            ROOT / "tasks/scale_rsi_bench/coding_harness_evolution/environment/bootstrap.json"
+        ).read_text(encoding="utf-8")
     )
     for phase, prefix in (
         ("research", "/opt/scale-rsi-research"),
@@ -1490,7 +1496,7 @@ def test_llm_hpo_harness_bootstrap_exposes_validation_autoresearch_cache():
     both `/root/.cache/autoresearch` and `/home/hpo/.cache/autoresearch` so `val.sh` runs
     offline."""
     plan = json.loads(
-        (ROOT / "tasks/scale_rsi_llm_hpo_harness/environment/bootstrap.json").read_text(
+        (ROOT / "tasks/scale_rsi_bench/llm_hpo_harness/environment/bootstrap.json").read_text(
             encoding="utf-8"
         )
     )
@@ -1512,7 +1518,7 @@ def test_token_budget_policy_bootstrap_guards_practice_kill_user_against_uid_zer
     signaling uid 0 when an agent runs `tbp.evaluate --no-sandbox` as root, while leaving the hidden
     verifier test phase untouched."""
     plan = json.loads(
-        (ROOT / "tasks/scale_rsi_token_budget_policy/environment/bootstrap.json").read_text(
+        (ROOT / "tasks/scale_rsi_bench/token_budget_policy/environment/bootstrap.json").read_text(
             encoding="utf-8"
         )
     )
@@ -1535,9 +1541,9 @@ def test_eurlex57k_bootstrap_provides_zstd_cli_fallback(tmp_path):
     import subprocess
 
     plan = json.loads(
-        (ROOT / "tasks/scale_rsi_beat_sota_on_eurlex57k/environment/bootstrap.json").read_text(
-            encoding="utf-8"
-        )
+        (
+            ROOT / "tasks/scale_rsi_bench/beat_sota_on_eurlex57k/environment/bootstrap.json"
+        ).read_text(encoding="utf-8")
     )
     for phase in ("research", "test"):
         run_cmds = [step["cmd"] for step in plan[phase]["steps"] if step["op"] == "run_cmd"]

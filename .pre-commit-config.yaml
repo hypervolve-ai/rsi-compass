@@ -1,5 +1,5 @@
 # Locked task authoring assets, manifests, and verbatim vendored files (Seed 5371c28c & llm_judge ef1010d6).
-exclude: '^tasks/[^/]+/(authoring/|source-manifests/|vendor/|instruction\.md$|(?:UPSTREAM|DATASET)_LICENSE\.txt$)'
+exclude: '^tasks/[^/]+(?:/[^/]+)?/(authoring/|source-manifests/|vendor/|instruction\.md$|(?:UPSTREAM|DATASET)_LICENSE\.txt$)'
 
 # Pin Python 3.12 for hook environments. Stated because the default is whatever Python runs
 # `pre-commit` itself, and two of

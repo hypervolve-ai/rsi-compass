@@ -11,6 +11,7 @@ from types import SimpleNamespace
 import pytest
 
 from infra import job_audit, task_launcher
+from infra.validate_tasks import discover_task_dirs
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -211,7 +212,29 @@ def test_audit_without_finished_trials_cannot_succeed(tmp_path, monkeypatch, unf
         assert report["error"] == "No completed Harbor trial was available for auditing"
 
 
-ALL_TASKS = sorted(path.parent.name for path in (ROOT / "tasks").glob("*/task.toml"))
+ALL_TASKS = [
+    path.relative_to(ROOT / "tasks").as_posix() for path in discover_task_dirs(ROOT / "tasks")
+]
+
+
+def test_repo_root_and_task_discovery_support_nested_task_suites(tmp_path):
+    from infra.validate_tasks import discover_task_tomls
+
+    (tmp_path / "pyproject.toml").write_text("[project]\nname = 'fixture'\n", encoding="utf-8")
+    flat_task = tmp_path / "tasks/flat_task"
+    nested_task = tmp_path / "tasks/suite_a/nested_task"
+    hidden_helper = tmp_path / "tasks/suite_a/_helper"
+    for directory in (flat_task, nested_task, hidden_helper):
+        directory.mkdir(parents=True)
+        (directory / "task.toml").write_text("schema_version = '1.4'\n", encoding="utf-8")
+
+    discovered = discover_task_tomls(tmp_path / "tasks")
+    assert discovered == [flat_task / "task.toml", nested_task / "task.toml"]
+    assert task_launcher.repo_root_for_task(flat_task) == tmp_path
+    assert task_launcher.repo_root_for_task(nested_task) == tmp_path
+    # Synthetic paths without pyproject.toml still resolve above tasks/.
+    synthetic_nested = tmp_path / "other/tasks/suite_b/example"
+    assert task_launcher.repo_root_for_task(synthetic_nested) == tmp_path / "other"
 
 
 @pytest.mark.parametrize("task", ALL_TASKS)
@@ -220,7 +243,7 @@ def test_env_import_path_override_works_across_all_task_launchers(
 ):
     from harbor.models.job.config import JobConfig
 
-    module = importlib.import_module(f"tasks.{task}.run")
+    module = importlib.import_module(f"tasks.{task.replace('/', '.')}.run")
     monkeypatch.setattr(shutil, "which", lambda name: "/bin/harbor")
     calls = []
 
@@ -304,7 +327,7 @@ def test_env_backend_and_env_kwarg_work_across_all_task_launchers(
     from harbor.models.job.config import JobConfig
     from infra.task_environment import COMPOSED_ENVIRONMENT_IMPORT_PATH, import_environment_symbol
 
-    module = importlib.import_module(f"tasks.{task}.run")
+    module = importlib.import_module(f"tasks.{task.replace('/', '.')}.run")
     monkeypatch.setattr(shutil, "which", lambda name: "/bin/harbor")
     calls = []
 

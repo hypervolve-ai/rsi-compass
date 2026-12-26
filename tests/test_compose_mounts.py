@@ -17,6 +17,7 @@ from harbor.models.trial.paths import TrialPaths
 
 from infra.task_environment import TaskDockerEnvironment
 from infra.task_sources import inventory
+from infra.validate_tasks import discover_task_dirs
 from tasks.jev_rsi_task_b.environment import JEVEnvironment
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -160,7 +161,9 @@ def test_unprepared_environment_does_not_accept_host_source_variables():
         assert instance._compose_env_vars() == {}
 
 
-ALL_TASKS = sorted(path.parent.name for path in (ROOT / "tasks").glob("*/task.toml"))
+ALL_TASKS = [
+    path.relative_to(ROOT / "tasks").as_posix() for path in discover_task_dirs(ROOT / "tasks")
+]
 FILE_LIKE_SUFFIXES = (".py", ".sh", ".json", ".env", ".yaml", ".yml", ".toml")
 
 

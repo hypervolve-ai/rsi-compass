@@ -4,6 +4,8 @@ import json
 import subprocess
 import sys
 
+from infra.task_launcher import repo_root_for_task
+
 
 def audit_job(root, job, model, harness, agent, env, *, extra_args=()):
     """Run a task's audit entry point for finished trials without changing rewards."""
@@ -33,7 +35,7 @@ def audit_job(root, job, model, harness, agent, env, *, extra_args=()):
             identity,
             *extra_args,
         ]
-        result = subprocess.run(command, cwd=root.parents[1], env=env)
+        result = subprocess.run(command, cwd=repo_root_for_task(root), env=env)
         report["trials"][trial.name] = {"returncode": result.returncode}
         status = status or result.returncode
     if not trials:

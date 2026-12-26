@@ -249,10 +249,25 @@ def format_env_kwarg_cli_args(env_kwargs, *, flag="--env-kwarg"):
     return args
 
 
+def repo_root_for_task(root) -> Path:
+    """Resolve the repository root for a 1-level (`tasks/<task>`) or nested (`tasks/<suite>/<task>`)
+    task directory."""
+    base = Path(root)
+    if not base.is_absolute():
+        base = base.resolve()
+    for candidate in base.parents:
+        if candidate.name == "tasks":
+            return candidate.parent
+    for candidate in base.parents:
+        if (candidate / "pyproject.toml").is_file():
+            return candidate
+    return base.parents[1] if len(base.parents) > 1 else base.parent
+
+
 def validate_output_path(root, config, *, jobs_dir=None):
     """Keep formal jobs inside the task's declared repository output directory."""
-    jobs_dir = jobs_dir if jobs_dir is not None else "jobs/" + root.name
-    repo = root.parents[1]
+    jobs_dir = jobs_dir if jobs_dir is not None else "jobs/" + Path(root).name
+    repo = repo_root_for_task(root)
     expected = (repo / jobs_dir).resolve()
     actual = Path(config["jobs_dir"])
     if not actual.is_absolute():
@@ -277,28 +292,31 @@ def forward_proxy_environment(config, environment, *, extra_keys=()):
 def launch_environment(root, environment):
     """Prepare an isolated child environment with repository imports available."""
     env = {**environment, "PYTHONDONTWRITEBYTECODE": "1"}
-    env["PYTHONPATH"] = os.pathsep.join(filter(None, (str(root.parents[1]), env.get("PYTHONPATH"))))
+    env["PYTHONPATH"] = os.pathsep.join(
+        filter(None, (str(repo_root_for_task(root)), env.get("PYTHONPATH")))
+    )
     return env
 
 
 def run_harbor(root, config, env, *, harbor="harbor", dry_run=False, agent_resolution=None):
     """Launch Harbor from the repository root and remove the temporary config."""
     config = deepcopy(config)
+    repo = repo_root_for_task(root)
     if agent_resolution is not None and not dry_run and not config.get("job_name"):
         config["job_name"] = JobConfig.model_fields["job_name"].get_default(
             call_default_factory=True
         )
-    with tempfile.TemporaryDirectory(prefix=root.name + "-run-") as folder:
+    with tempfile.TemporaryDirectory(prefix=Path(root).name + "-run-") as folder:
         path = Path(folder) / "run.json"
         path.write_text(json.dumps(config, indent=2) + "\n")
         command = [harbor, "run", "-c", str(path)]
         if dry_run:
             command.append("--dry-run")
         try:
-            return subprocess.run(command, cwd=root.parents[1], env=env).returncode
+            return subprocess.run(command, cwd=repo, env=env).returncode
         finally:
             if agent_resolution is not None and not dry_run:
-                job = root.parents[1] / config["jobs_dir"] / config["job_name"]
+                job = repo / config["jobs_dir"] / config["job_name"]
                 # Harbor owns job creation and its canonical config. A root-level
                 # file survives Harbor's treatment of child directories as trials.
                 if (job / "config.json").is_file():

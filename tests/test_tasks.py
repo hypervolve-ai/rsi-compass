@@ -4,11 +4,13 @@ from pathlib import Path
 
 from harbor.models.task.task import Task
 
+from infra.validate_tasks import discover_task_tomls
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_harbor_task_loading_and_provenance():
-    paths = list((ROOT / "tasks").glob("*/task.toml"))
+    paths = discover_task_tomls(ROOT / "tasks")
     assert paths
     for config_path in paths:
         path = config_path.parent
