@@ -67,3 +67,20 @@ uv run python tasks/dualbrain_harness_task_b/audit.py \
 Each task's `LEGACY_TASK_NAMES` lists both historical directory names (with and without `_glm`), and `recovery_context(..., aliases=...)` expands only name matching without rewriting original configs or altering deadlines, frozen provenance, submission hashes, model identities, or eligibility checks. Research's `new` regrading also recognizes legacy names, and both audits accept original trial paths. Locked task configurations, published assets, and research instructions are unchanged.
 
 Service has been removed while its historical experiment directories remain in place. Regressions cover the new task IDs with preserved output directories, recovery across both generations of legacy names, cross-task rejection, and byte-level immutability of historical configs. See [Task Runtime Infrastructure](../design/task-runtime-unification.md#dualbrain-task-name-migration-2026-11-30-implemented) for design details.
+
+## Cluster Sandbox Backend Usage
+
+Any task launcher, standalone `regrade` entry point, or outer evolution runner can run without a local Docker daemon or local GPU by composing its `*TaskMixin` with `infra.cluster_environment:ClusterSandboxEnvironment` and supplying an operator-local YAML profile via `RSI_CLUSTER_CONFIG` or `--env-kwarg cluster_config=/path/to/cluster.yaml`:
+
+```bash
+RSI_CLUSTER_CONFIG="$HOME/.config/rsi-cluster.yaml" \
+uv run python tasks/post_training_task_b/run.py \
+  --agent-config configs/agents/claude-code-glm-5.3-flash-max.json \
+  --env-backend infra.cluster_environment:ClusterSandboxEnvironment \
+  --job-name ptb_cluster_baseline
+```
+
+- **Driver routing**: `ClusterSandboxEnvironment` routes `gpus == 0` phases to the configured CPU sandbox gateway and `gpus >= 1` phases to the GPU job proxy (`--env-kwarg driver=gateway|gpu-proxy` overrides routing).
+- **Egress relay**: `egress_proxy_mode` defaults to `auto` (`host` for GPU proxy phases so air-gapped GPU compute nodes reach allowed endpoints through the host's `HostEgressRelay` under live `NetworkPolicy` enforcement; `pod` for gateway phases; disabled for `no-network` phases).
+- **Terminus2OPT worker venv**: When prebuilt remote target images omit `/opt/t2opt-worker-venv`, pass `--env-kwarg target_worker_venv=/path/to/t2opt-worker-venv` on shared storage so inner target containers mount the read-only `harbor==0.26.0` worker runtime cleanly.
+- **Asset permissions**: `scripts/fetch_assets.py` marks extracted asset roots `0755` so isolated `unshare -rn` user-namespace verifiers on shared storage can traverse them cleanly. Never commit personal cluster config files, internal URLs, or API key files into the repository.

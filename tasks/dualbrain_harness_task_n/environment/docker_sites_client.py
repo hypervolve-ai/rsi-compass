@@ -8,17 +8,45 @@ import select
 import socket
 import socketserver
 import threading
+import time
+from uuid import uuid4
+
+CONTROL_DIR = Path("/run/cua-sites")
+CONTROL_SOCKET = CONTROL_DIR / "control.sock"
+TARGETS_FILE = CONTROL_DIR / "targets.json"
+
+
+def _request_mailbox(payload):
+    req_id = uuid4().hex[:16]
+    req_dir = CONTROL_DIR / "req"
+    res_path = CONTROL_DIR / "res" / f"{req_id}.json"
+    tmp_path = req_dir / f".{req_id}.tmp"
+    req_path = req_dir / f"{req_id}.json"
+    tmp_path.write_text(json.dumps({"id": req_id, "payload": payload}) + "\n", encoding="utf-8")
+    os.replace(tmp_path, req_path)
+    deadline = time.monotonic() + 1800.0
+    while time.monotonic() < deadline:
+        if res_path.is_file():
+            try:
+                return json.loads(res_path.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                pass
+        time.sleep(0.1)
+    raise TimeoutError(f"Website manager request timed out: {payload.get('action')}")
 
 
 def request(action, instance=None, sites=None):
     payload = {"action": action}
     if instance is not None:
         payload.update(instance=instance, sites=sites)
-    with socket.socket(socket.AF_UNIX) as connection:
-        connection.settimeout(900)
-        connection.connect("/run/cua-sites/control.sock")
-        connection.sendall(json.dumps(payload).encode() + b"\n")
-        response = json.loads(connection.makefile("rb").readline(65536))
+    if CONTROL_SOCKET.exists():
+        with socket.socket(socket.AF_UNIX) as connection:
+            connection.settimeout(900)
+            connection.connect(str(CONTROL_SOCKET))
+            connection.sendall(json.dumps(payload).encode() + b"\n")
+            response = json.loads(connection.makefile("rb").readline(65536))
+    else:
+        response = _request_mailbox(payload)
     if not response.get("ok"):
         raise RuntimeError(response.get("error", "Invalid website manager response"))
     return response["result"]
@@ -32,10 +60,22 @@ def forward():
         catalog_path = Path("/opt/site-images.json")
     catalog = json.loads(catalog_path.read_text())
 
+    def _resolve_target(local_port, default_target):
+        if TARGETS_FILE.is_file():
+            try:
+                mapping = json.loads(TARGETS_FILE.read_text(encoding="utf-8"))
+                override = mapping.get(str(local_port))
+                if isinstance(override, list) and len(override) == 2:
+                    return (str(override[0]), int(override[1]))
+            except (OSError, ValueError):
+                pass
+        return default_target
+
     class Forward(socketserver.BaseRequestHandler):
         def handle(self):
+            target = _resolve_target(self.server.local_port, self.server.target)
             try:
-                with socket.create_connection(self.server.target, timeout=10) as upstream:
+                with socket.create_connection(target, timeout=10) as upstream:
                     while True:
                         readable, _, _ = select.select([self.request, upstream], [], [], 120)
                         if not readable:
@@ -56,7 +96,9 @@ def forward():
     try:
         for instance in instances:
             for site, item in catalog["sites"].items():
-                server = Server(("127.0.0.1", item["base_port"] + 100 * instance), Forward)
+                local_port = item["base_port"] + 100 * instance
+                server = Server(("127.0.0.1", local_port), Forward)
+                server.local_port = local_port
                 server.target = (f"{namespace}-{site}-{instance}", item["port"])
                 threading.Thread(target=server.serve_forever, daemon=True).start()
                 servers.append(server)

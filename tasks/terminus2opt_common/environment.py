@@ -31,6 +31,7 @@ class Terminus2OptTaskOptions(EnvironmentOptions):
     final_seconds: int | None = None
     seed_dev_cache: Path | None = None
     seed_val_cache: Path | None = None
+    target_worker_venv: Path | None = None
 
 
 class Terminus2OptOptions(Terminus2OptTaskOptions, DockerOptions):
@@ -56,6 +57,7 @@ class Terminus2OptTaskMixin:
         final_seconds: int | float | None = None,
         seed_dev_cache: Path | None = None,
         seed_val_cache: Path | None = None,
+        target_worker_venv: Path | None = None,
         **kwargs,
     ) -> None:
         if self.SPEC is None:
@@ -68,6 +70,9 @@ class Terminus2OptTaskMixin:
         self.final_seconds = int(final_seconds or self.SPEC.verifier_seconds)
         self.seed_dev_cache = Path(seed_dev_cache) if seed_dev_cache is not None else None
         self.seed_val_cache = Path(seed_val_cache) if seed_val_cache is not None else None
+        self.target_worker_venv = (
+            Path(target_worker_venv) if target_worker_venv is not None else None
+        )
         self.server: asyncio.Task | None = None
         self.research_stopped = False
         self.assets_dir: Path | None = None
@@ -82,6 +87,7 @@ class Terminus2OptTaskMixin:
             final_seconds=final_seconds,
             seed_dev_cache=seed_dev_cache,
             seed_val_cache=seed_val_cache,
+            target_worker_venv=target_worker_venv,
             **kwargs,
         )
 
@@ -139,6 +145,7 @@ class Terminus2OptTaskMixin:
         if probe.return_code:
             raise RuntimeError("Terminus2OPT evaluation exchange is not mounted")
         endpoints = resolve_service_endpoints(dict(current_environment()))
+        cluster_profile = self._get_profile() if hasattr(self, "_get_profile") else None
         evaluator = PhaseEvaluator(
             self.SPEC,
             self.trial_paths.trial_dir.resolve(),
@@ -151,6 +158,8 @@ class Terminus2OptTaskMixin:
             endpoints,
             seed_dev_cache=self.seed_dev_cache,
             seed_val_cache=self.seed_val_cache,
+            cluster_profile=cluster_profile,
+            target_worker_venv=self.target_worker_venv,
         )
         self.server = asyncio.create_task(exchange.serve(self.exchange_dir, evaluator))
 

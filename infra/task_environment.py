@@ -497,6 +497,11 @@ class TaskEnvironmentMixin:
         (report_dir / RUNTIME_RECEIPT_NAME).write_text(json.dumps(receipt, indent=2) + "\n")
         return receipt
 
+    def _runtime_receipt_overrides(self):
+        """Optional backend-specific fields merged into `runtime-environment.json`."""
+        parent = getattr(super(), "_runtime_receipt_overrides", None)
+        return parent() if callable(parent) else {}
+
     async def _record_runtime_receipt(self, report_dir):
         policy = getattr(self, "network_policy", None)
         spec = getattr(self, "_phase_spec", None)
@@ -510,14 +515,17 @@ class TaskEnvironmentMixin:
             else None
         )
         env_config = getattr(self, "task_env_config", None)
-        receipt = self._write_runtime_receipt(
-            report_dir,
-            mounts=self._declared_runtime_mounts(),
-            network_mode=network_mode,
-            cpus=getattr(env_config, "cpus", None),
-            memory_mb=getattr(env_config, "memory_mb", None),
-            device_requests=device_requests,
-        )
+        receipt_kwargs = {
+            "mounts": self._declared_runtime_mounts(),
+            "network_mode": network_mode,
+            "cpus": getattr(env_config, "cpus", None),
+            "memory_mb": getattr(env_config, "memory_mb", None),
+            "device_requests": device_requests,
+        }
+        overrides = self._runtime_receipt_overrides()
+        if isinstance(overrides, dict):
+            receipt_kwargs.update({k: v for k, v in overrides.items() if v is not None})
+        receipt = self._write_runtime_receipt(report_dir, **receipt_kwargs)
         if (
             policy is not None
             and policy.network_mode == NetworkMode.NO_NETWORK

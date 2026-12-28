@@ -57,6 +57,8 @@ def regrade_harness(
     repeats: int | None = None,
     seed_val_cache: Path | None = None,
     environ: dict[str, str] | None = None,
+    cluster_profile: Any | None = None,
+    target_worker_venv: Path | None = None,
 ) -> dict[str, Any]:
     """Validate and score a fixed harness directory on the held-out validation split."""
     verify_prepared_assets(spec, assets_dir)
@@ -87,12 +89,27 @@ def regrade_harness(
                 "use a new --job-name instead of overwriting an existing regrade"
             )
 
+    trial_runner = None
+    if cluster_profile is not None:
+        from .cluster_runner import make_cluster_trial_runner, validate_in_cluster
+
+        trial_runner = make_cluster_trial_runner(cluster_profile, worker_venv=target_worker_venv)
+
     identical = fingerprint == SEED_SHA256
     if not identical:
         static_validate_candidate(
             spec, staged_harness, forbidden_case_ids=manifest["forbidden_case_ids"]
         )
-        validate_in_container(spec, staged_harness)
+        if cluster_profile is not None:
+            validate_in_cluster(
+                spec,
+                staged_harness,
+                cluster_profile,
+                staging_root=output_dir,
+                worker_venv=target_worker_venv,
+            )
+        else:
+            validate_in_container(spec, staged_harness)
 
     cached_rows, cached_manifest, reason = load_verified_seed_cache(
         seed_val_cache,
@@ -126,6 +143,7 @@ def regrade_harness(
                 concurrency=concurrency,
                 endpoints=endpoints,
                 duration_estimates=duration_estimates(manifest),
+                trial_runner=trial_runner,
             )
             final_rows = batch["final"]
         used_cache = True
@@ -145,6 +163,7 @@ def regrade_harness(
             concurrency=concurrency,
             endpoints=endpoints,
             duration_estimates=duration_estimates(manifest),
+            trial_runner=trial_runner,
         )
         seed_rows = batch["seed"]
         final_rows = seed_rows if identical else batch["final"]
@@ -203,6 +222,18 @@ def main(spec: Terminus2OptSpec, argv: list[str] | None = None) -> int:
     parser.add_argument("--cases", nargs="+", default=None, help="Optional subset of val case IDs")
     parser.add_argument("--repeats", type=int, default=None, help="Optional repeats override")
     parser.add_argument("--seed-val-cache", type=Path, default=None)
+    parser.add_argument(
+        "--cluster-config",
+        type=Path,
+        default=None,
+        help="Optional cluster sandbox YAML profile for Docker-free remote holdout scoring",
+    )
+    parser.add_argument(
+        "--target-worker-venv",
+        type=Path,
+        default=None,
+        help="Optional mounted Python venv directory providing harbor inside cluster target pods",
+    )
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args(argv)
 
@@ -211,6 +242,16 @@ def main(spec: Terminus2OptSpec, argv: list[str] | None = None) -> int:
         parser.error("Choose a free private /20 Docker network")
     if args.concurrency < 1:
         parser.error("Concurrency must be positive")
+    if args.target_worker_venv is not None and args.cluster_config is None:
+        parser.error("--target-worker-venv requires --cluster-config")
+
+    cluster_profile = None
+    if args.cluster_config is not None:
+        from infra.cluster_environment import ClusterSandboxOptions, load_cluster_profile
+
+        cluster_profile = load_cluster_profile(
+            ClusterSandboxOptions(cluster_config=str(args.cluster_config.expanduser().resolve()))
+        )
 
     try:
         out_dir = _resolve_regrade_output_dir(spec, args.job_name)
@@ -230,6 +271,7 @@ def main(spec: Terminus2OptSpec, argv: list[str] | None = None) -> int:
                     "concurrency": args.concurrency,
                     "cases": args.cases,
                     "repeats": args.repeats or spec.val_repeats,
+                    "backend": "cluster" if cluster_profile is not None else "docker",
                 },
                 indent=2,
             )
@@ -247,6 +289,8 @@ def main(spec: Terminus2OptSpec, argv: list[str] | None = None) -> int:
         repeats=args.repeats,
         seed_val_cache=args.seed_val_cache,
         environ=dict(current_environment()),
+        cluster_profile=cluster_profile,
+        target_worker_venv=args.target_worker_venv,
     )
     print(json.dumps(report, indent=2))
     return 0 if report.get("status") == "completed" else 1

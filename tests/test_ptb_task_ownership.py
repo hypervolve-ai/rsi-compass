@@ -85,8 +85,11 @@ def test_task_environment_loads_its_own_sources_and_phase(task, phase, tmp_path,
         "PTB_EVAL_TOOLS",
         "PTB_SHARED_MODELS",
         "PTB_SHARED_DATASETS",
+        "HYPERVOLVE_ASSETS",
     ):
         monkeypatch.delenv(key, raising=False)
+    # Isolate default shared-path resolution from any operator-fetched local asset cache.
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "empty-cache"))
     env = EnvironmentFactory.create_environment_from_import_path(
         current_path,
         environment_dir=root / phase,
