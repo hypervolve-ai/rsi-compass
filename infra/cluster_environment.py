@@ -240,6 +240,19 @@ class ClusterProfile:
     extra_env: dict[str, str] = field(default_factory=dict)
     egress_proxy_mode: Literal["auto", "pod", "host"] = "auto"
 
+    @staticmethod
+    def _rule_matches(rule: ImageRule, *, task_name: str, base_image: str | None) -> bool:
+        needle = rule.match.lower()
+        haystacks = [item.lower() for item in (task_name, base_image or "") if item]
+        if any(needle in text for text in haystacks):
+            return True
+        if base_image and rule.gpu_image:
+            base_lower = base_image.lower()
+            gpu_lower = rule.gpu_image.lower()
+            if gpu_lower == base_lower or gpu_lower.endswith("/" + base_lower):
+                return True
+        return False
+
     def resolve_gateway_tag(
         self,
         *,
@@ -249,9 +262,10 @@ class ClusterProfile:
     ) -> str:
         if explicit_tag:
             return explicit_tag
-        haystacks = [item.lower() for item in (task_name, base_image or "") if item]
         for rule in self.images:
-            if rule.gateway_tag and any(rule.match.lower() in text for text in haystacks):
+            if rule.gateway_tag and self._rule_matches(
+                rule, task_name=task_name, base_image=base_image
+            ):
                 return rule.gateway_tag
         if self.gateway.default_image_tag:
             return self.gateway.default_image_tag
@@ -269,9 +283,10 @@ class ClusterProfile:
     ) -> str:
         if explicit_image:
             return explicit_image
-        haystacks = [item.lower() for item in (task_name, base_image or "") if item]
         for rule in self.images:
-            if rule.gpu_image and any(rule.match.lower() in text for text in haystacks):
+            if rule.gpu_image and self._rule_matches(
+                rule, task_name=task_name, base_image=base_image
+            ):
                 return rule.gpu_image
         if self.gpu_proxy.default_image:
             return self.gpu_proxy.default_image
@@ -1052,7 +1067,7 @@ class ClusterSandboxEnvironment(BaseEnvironment):
         ensure_writable_mount_permissions(normalized_mounts, include_readonly_roots=use_netns)
         self._active_mounts = normalized_mounts
 
-        task_name = self.environment_dir.parent.name
+        task_name = getattr(self, "task_name", None) or self.environment_dir.parent.name
         worker_cmd = (
             f"python3 -u {CONTAINER_RPC_DIR}/worker.py "
             f"--rpc-dir {CONTAINER_RPC_DIR} "

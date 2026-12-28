@@ -224,6 +224,100 @@ def test_jev_recovery_reads_original_runtime_from_generated_target_without_expor
     assert locations == {runtime["env"]: "/original/runtime"}
 
 
+def test_task_sources_digest_cache_accelerates_bulk_sources_and_catches_drift(
+    tmp_path, monkeypatch
+):
+    import os
+    from infra import task_sources
+
+    published = tmp_path / "published"
+    bulk_dir = published / "models"
+    code_dir = published / "code"
+    bulk_dir.mkdir(parents=True)
+    code_dir.mkdir(parents=True)
+    blob = bulk_dir / "weights.bin"
+    blob.write_bytes(b"immutable-model-shard")
+    hardlink = bulk_dir / "weights_copy.bin"
+    os.link(blob, hardlink)
+    (code_dir / "eval.py").write_text("print('ok')\n", encoding="utf-8")
+
+    task = tmp_path / "task"
+    task.mkdir()
+    (task / "models.json").write_text(json.dumps(inventory(bulk_dir)), encoding="utf-8")
+    (task / "code.json").write_text(json.dumps(inventory(code_dir)), encoding="utf-8")
+    (task / "provenance.json").write_text(
+        json.dumps(
+            {
+                "external_sources": {
+                    "models": {
+                        "env": "TEST_CACHE_TREE",
+                        "default_path": str(published),
+                        "subpath": "models",
+                        "snapshot": False,
+                        "inventory_path": "models.json",
+                    },
+                    "code": {
+                        "env": "TEST_CACHE_TREE",
+                        "default_path": str(published),
+                        "subpath": "code",
+                        "snapshot": True,
+                        "inventory_path": "code.json",
+                    },
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    cache_file = tmp_path / "cache" / "digests.sqlite3"
+    monkeypatch.setenv(task_sources.SOURCE_DIGEST_CACHE_ENV, str(cache_file))
+    # Allow freshly created fixture files in tmp_path to exercise the age-guarded cache.
+    monkeypatch.setattr(task_sources, "_CACHE_MIN_AGE_NS", 0)
+
+    hashed: list[Path] = []
+    real_hash = task_sources._hash_file
+
+    def counting_hash(path: Path) -> str:
+        hashed.append(path)
+        return real_hash(path)
+
+    monkeypatch.setattr(task_sources, "_hash_file", counting_hash)
+
+    snapshot_dir = tmp_path / "trial" / "task-sources"
+    task_sources.snapshot_sources(task, snapshot_dir)
+    # Hardlinked model shards share one inode and hash once; snapshotted code hashes twice (pre + post copy).
+    assert sum(1 for p in hashed if p.parent == bulk_dir) == 1
+    assert cache_file.is_file()
+
+    # Warm trial verification must skip hashing bulk models while still freshly hashing snapshotted code.
+    hashed.clear()
+    task_sources.snapshot_sources(task, snapshot_dir)
+    assert not any(p.parent == bulk_dir for p in hashed)
+    assert any(p.name == "eval.py" for p in hashed)
+
+    # Explicit verify_sources (default use_cache=False, e.g. validate_tasks.py --external) bypasses cache.
+    hashed.clear()
+    task_sources.verify_sources(task)
+    assert any(p.parent == bulk_dir for p in hashed)
+
+    # Modifying executable bit or content on bulk input still fails closed immediately.
+    blob.chmod(0o755)
+    with pytest.raises(ValueError, match="drift"):
+        task_sources.snapshot_sources(task, snapshot_dir)
+    blob.chmod(0o644)
+
+    blob.write_bytes(b"tampered-weights-data")
+    with pytest.raises(ValueError, match="drift"):
+        task_sources.snapshot_sources(task, snapshot_dir)
+
+    # Unwritable cache path falls back gracefully without failing verification.
+    blob.write_bytes(b"immutable-model-shard")
+    blocker = tmp_path / "not-a-dir"
+    blocker.write_text("file", encoding="utf-8")
+    monkeypatch.setenv(task_sources.SOURCE_DIGEST_CACHE_ENV, str(blocker / "cache.sqlite3"))
+    task_sources.snapshot_sources(task, snapshot_dir)
+
+
 @pytest.mark.parametrize("task", ["jev_rsi_task_b", "jev_rsi_task_n"])
 def test_jev_declared_train_runtime_matches_both_phase_mounts(task):
     root = ROOT / "tasks" / task
