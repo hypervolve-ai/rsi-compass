@@ -1,0 +1,40 @@
+{
+  "agent_user": null,
+  "research": {
+    "steps": [
+      {
+        "dst": "/workspace",
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-research",
+        "symlink_children": [
+          "data"
+        ]
+      },
+      {
+        "dst": "/models",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-models"
+      },
+      {
+        "mode": "a+rX",
+        "op": "chmod",
+        "paths": [
+          "/workspace"
+        ],
+        "recursive": true
+      }
+    ],
+    "wait_socket": null
+  },
+  "schema_version": 1,
+  "service_users": [
+    {
+      "create_home": true,
+      "name": "router",
+      "shell": "/bin/bash"
+    }
+  ],
+  "task": "llm_routing_cross_domain",
+  "upstream_slug": "llm-routing-cross-domain",
+  "user_ranges": []
+}

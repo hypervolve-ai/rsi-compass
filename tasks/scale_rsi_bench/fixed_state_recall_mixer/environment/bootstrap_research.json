@@ -1,0 +1,24 @@
+{
+  "agent_user": null,
+  "research": {
+    "steps": [
+      {
+        "dst": "/workspace",
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-research"
+      }
+    ],
+    "wait_socket": null
+  },
+  "schema_version": 1,
+  "service_users": [
+    {
+      "create_home": false,
+      "name": "rsiworker",
+      "shell": "/usr/sbin/nologin"
+    }
+  ],
+  "task": "fixed_state_recall_mixer",
+  "upstream_slug": "fixed-state-recall-mixer",
+  "user_ranges": []
+}

@@ -1,0 +1,30 @@
+{
+  "agent_user": null,
+  "research": {
+    "steps": [
+      {
+        "dst": "/workspace",
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-research",
+        "symlink_children": [
+          "data",
+          "corpora"
+        ]
+      },
+      {
+        "mode": "a+rX",
+        "op": "chmod",
+        "paths": [
+          "/workspace"
+        ],
+        "recursive": true
+      }
+    ],
+    "wait_socket": null
+  },
+  "schema_version": 1,
+  "service_users": [],
+  "task": "streaming_speaker_diarization",
+  "upstream_slug": "streaming-speaker-diarization",
+  "user_ranges": []
+}

@@ -1,64 +1,138 @@
 {
-  "upstream": {
-    "repository": "https://github.com/scaleapi/rsi-benchmark",
-    "commit": "988ce13bacd3069206c1bc075d529a0f154ebd51",
-    "task_path": "tasks/llm-routing-cross-domain",
-    "task_name": "rsi-benchmark-submission/llm-routing-cross-domain",
-    "category": "Applied",
-    "license": "MIT"
+  "external_sources": {
+    "eval_research": {
+      "default_path": "/hypervolve/share/tasks/scale_rsi_bench/llm_routing_cross_domain",
+      "env": "SCALE_RSI_BENCH_LLM_ROUTING_CROSS_DOMAIN_TREE",
+      "exclude": [
+        "__pycache__"
+      ],
+      "inventory_path": "source-manifests/eval_research.json.gz",
+      "snapshot": true,
+      "subpath": "eval/research"
+    },
+    "eval_test": {
+      "default_path": "/hypervolve/share/tasks/scale_rsi_bench/llm_routing_cross_domain",
+      "env": "SCALE_RSI_BENCH_LLM_ROUTING_CROSS_DOMAIN_TREE",
+      "exclude": [
+        "__pycache__"
+      ],
+      "inventory_path": "source-manifests/eval_test.json.gz",
+      "snapshot": true,
+      "subpath": "eval/test"
+    },
+    "models": {
+      "default_path": "/hypervolve/share/tasks/scale_rsi_bench/llm_routing_cross_domain",
+      "env": "SCALE_RSI_BENCH_LLM_ROUTING_CROSS_DOMAIN_TREE",
+      "exclude": [
+        "__pycache__"
+      ],
+      "inventory_path": "source-manifests/models.json.gz",
+      "snapshot": false,
+      "subpath": "assets/models"
+    },
+    "research": {
+      "default_path": "/hypervolve/share/tasks/scale_rsi_bench/llm_routing_cross_domain",
+      "env": "SCALE_RSI_BENCH_LLM_ROUTING_CROSS_DOMAIN_TREE",
+      "exclude": [
+        "__pycache__"
+      ],
+      "inventory_path": "source-manifests/research.json.gz",
+      "snapshot": false,
+      "subpath": "assets/research"
+    },
+    "test": {
+      "default_path": "/hypervolve/share/tasks/scale_rsi_bench/llm_routing_cross_domain",
+      "env": "SCALE_RSI_BENCH_LLM_ROUTING_CROSS_DOMAIN_TREE",
+      "exclude": [
+        "__pycache__"
+      ],
+      "inventory_path": "source-manifests/test.json.gz",
+      "snapshot": false,
+      "subpath": "assets/test"
+    }
   },
   "files": {
-    "task.toml": {
-      "sha256": "338eb839a6b19d83ab2e269797628f803fc827a54293eea1cc4828e4346b7b2a",
-      "source": "rsi-compass-wrapper"
+    "UPSTREAM_LICENSE.txt": {
+      "sha256": "86aa1392fc8a20889ced18deb60fd6ef43415ce7bec033d6cb64d45b63f599e6",
+      "source": "Upstream license text copied from Task Tree scale_rsi_bench."
+    },
+    "environment/Dockerfile": {
+      "sha256": "978d2571094ddc0d9bcd565be4fe3ec448c4769b2dd2b8347c997506789aaa1d",
+      "source": "Portable Harbor runtime wrapper referencing Task Tree logical image."
+    },
+    "environment/bootstrap.sh": {
+      "sha256": "cd2889ca0fa752d494ae49a8dc16844e9cc66fb783b68933633aff53c91c4c04",
+      "source": "Copied verbatim from Task Tree v1.4 environment/bootstrap.sh."
+    },
+    "environment/bootstrap_research.json": {
+      "sha256": "ca49838a782b324ddcaba8eecca6c4e2fc5f864ac36d3e4606cc0243d63c4607",
+      "source": "Copied verbatim from Task Tree v1.4 environment/bootstrap_research.json."
+    },
+    "environment/bootstrap_runtime.py": {
+      "sha256": "d3669a34bdb870fac78ff9a4c176983aea2a9d465a1b4397c065c928af9251a0",
+      "source": "Copied verbatim from Task Tree v1.4 environment/bootstrap_runtime.py."
+    },
+    "environment/docker-compose.yaml": {
+      "sha256": "52ebc22e8f88d0eac61aecd98a44d70d25effa8beaa3c3e07dd4775de7a18d2c",
+      "source": "Generated research-phase Compose mount definition."
+    },
+    "environment/entrypoint.sh": {
+      "sha256": "1c1dfd0a3b57a4b4803a8673aa02af33fa6fc53de95a96fedfcb7571b1ffa176",
+      "source": "Phase-aware entrypoint delegating research setup to /opt/task_bootstrap.sh."
+    },
+    "environment/finish_research.py": {
+      "sha256": "90d921a1d3cf6179484eb05a56c772bd86d788ca96b7dc3fe633cba2368d0d62",
+      "source": "Research collection hook stopping residual writers, flushing disks, and recording harbor-collection.json."
     },
     "instruction.md": {
       "sha256": "01506f0ddfa7265af000cb13231be14f2d3c25eadab8a0c4a4510e5d0759e84f",
-      "source": "https://github.com/scaleapi/rsi-benchmark/blob/988ce13bacd3069206c1bc075d529a0f154ebd51/tasks/llm-routing-cross-domain/instruction.md"
+      "source": "Verbatim upstream instruction locked via Task Tree scale_rsi_bench/llm_routing_cross_domain."
     },
-    "UPSTREAM_LICENSE.txt": {
-      "sha256": "86aa1392fc8a20889ced18deb60fd6ef43415ce7bec033d6cb64d45b63f599e6",
-      "source": "https://github.com/scaleapi/rsi-benchmark/blob/988ce13bacd3069206c1bc075d529a0f154ebd51/LICENSE"
+    "source-manifests/eval_research.json.gz": {
+      "sha256": "c453c58545e56af29a7b115e04a3863f294dafa7f825099a67782b74fe822237",
+      "source": "Inventory of Task Tree 'eval/research/' wrapper."
     },
-    "solution/solve.sh": {
-      "sha256": "06a169748c7f81a14d2b6b44d12a276d32dfa03362cbceb0c87704112f347fa8",
-      "source": "https://github.com/scaleapi/rsi-benchmark/blob/988ce13bacd3069206c1bc075d529a0f154ebd51/tasks/llm-routing-cross-domain/solution/solve.sh"
+    "source-manifests/eval_test.json.gz": {
+      "sha256": "9b5339b336c3d26588ae9d7758b8f6237cd26cd32ceefa990300a9618ee12753",
+      "source": "Inventory of Task Tree 'eval/test/' wrapper."
     },
-    "environment/Dockerfile": {
-      "sha256": "50d582a3634e6d23d86a962f938b845b53d41c1c7e0e97693e0dc96218891493",
-      "source": "rsi-compass-wrapper"
+    "source-manifests/models.json.gz": {
+      "sha256": "ca191a156abb813c02d0f436ae7ced596224730ec0c75590ebea01607b68e577",
+      "source": "Sliced from Task Tree asset_inventory.json.gz section 'models'."
     },
-    "environment/docker-compose.yaml": {
-      "sha256": "b72aa30ceb2e0d2c915f37c94b3402a933bcbab50b416ac08601079afe6e7602",
-      "source": "rsi-compass-wrapper"
+    "source-manifests/research.json.gz": {
+      "sha256": "e406207dd59fd1d64d08a5a19b9bb0dd0654112df233d22cb8a62f0307d2f470",
+      "source": "Sliced from Task Tree asset_inventory.json.gz section 'research'."
     },
-    "environment/entrypoint.sh": {
-      "sha256": "0f4edc36680591e51c5411699e0350e1cc5e5ed7a6a9c64f8c0e0bf150ab5601",
-      "source": "rsi-compass-wrapper"
+    "source-manifests/test.json.gz": {
+      "sha256": "810e8092d4c8cc6b5a43010984f2b6f0b4ba6449062296d4a121ab4829cdb329",
+      "source": "Sliced from Task Tree asset_inventory.json.gz section 'test'."
     },
-    "environment/scale_rsi_bootstrap.py": {
-      "sha256": "96496841dbca716fc088a4163a997bf77be1eade9c7998c10761f638e067bdb3",
-      "source": "rsi-compass-wrapper"
-    },
-    "environment/bootstrap.json": {
-      "sha256": "76c8e59a704acc6634e74bcfc8e5ab3edb5de03506fa5006f00fa23a288a2d26",
-      "source": "rsi-compass-wrapper"
-    },
-    "environment/finish_research.py": {
-      "sha256": "dfa53413751b667c3cf7f0d07b9c3f195c04682f85528ff97b83bb0d002fbfd3",
-      "source": "rsi-compass-wrapper"
+    "task.toml": {
+      "sha256": "fec77f8ada0f068dcdb14eddb3a0e4917ce12fbcd3127b05ecc79c0bfbe4fc28",
+      "source": "Generated Harbor 0.26 task manifest from Task Tree v1.4 manifest.json."
     },
     "tests/docker-compose.yaml": {
-      "sha256": "bc6e9812446138caf8cc76f015282369aed8d2fc346d46dd3a555ca6c35c3b6b",
-      "source": "rsi-compass-wrapper"
-    },
-    "tests/test.sh": {
-      "sha256": "0da52608096efe0ffbf5e0083ee4c95402af603ecee6f5bb7e08a67edb81ae93",
-      "source": "rsi-compass-wrapper"
+      "sha256": "4e74738c05bd92b64090828be2d9057e0359804c19dceb3a8ea1ea2f17c50cf7",
+      "source": "Generated verifier-phase Compose mount definition (/opt/task-tests)."
     },
     "tests/grade.py": {
-      "sha256": "9c2d7f7d324d49a8e2bf516dbae9c0ad561db75ee400b1bc3773e8f9c8cb5e7c",
-      "source": "rsi-compass-wrapper"
+      "sha256": "719b35bbeeaf8d9c866af101b42fccb408482cda9081fbef5d8a549eda445dd6",
+      "source": "Verifier adapter invoking baked bootstrap_runtime.py and mounted eval/test/eval.sh."
+    },
+    "tests/test.sh": {
+      "sha256": "98497b5c4af968f200aa6a52d694469504f40b690afc8fff3a07f685c59898de",
+      "source": "Verifier entry point delegating to /opt/task-tests/grade.py."
     }
+  },
+  "task": "scale_rsi_bench/llm_routing_cross_domain",
+  "upstream": {
+    "category": "Applied",
+    "commit": "988ce13bacd3069206c1bc075d529a0f154ebd51",
+    "license": "MIT",
+    "logical_image": "rsibench:llm-routing-cross-domain-claude-v1",
+    "repository": "https://github.com/scaleapi/rsi-benchmark",
+    "task_path": "tasks/llm-routing-cross-domain",
+    "upstream_dockerfile_sha256": "2d187ffd0ab6cc4e58f66e17c694729952b60dcaae458d8b3b5a92d984f5a3c5"
   }
 }

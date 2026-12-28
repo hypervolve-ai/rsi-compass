@@ -1,0 +1,30 @@
+{
+  "agent_user": null,
+  "research": {
+    "steps": [
+      {
+        "dst": "/workspace",
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-research"
+      },
+      {
+        "dst": "/opt/models",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-models"
+      },
+      {
+        "mode": "+x",
+        "op": "chmod",
+        "paths": [
+          "/workspace/validation/serve_models.sh"
+        ]
+      }
+    ],
+    "wait_socket": null
+  },
+  "schema_version": 1,
+  "service_users": [],
+  "task": "blind_spot_orchestration",
+  "upstream_slug": "blind-spot-resilient-multi-model-orchestration",
+  "user_ranges": []
+}

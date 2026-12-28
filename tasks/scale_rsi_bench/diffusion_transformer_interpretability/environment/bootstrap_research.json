@@ -1,0 +1,46 @@
+{
+  "agent_user": null,
+  "research": {
+    "steps": [
+      {
+        "dst": "/workspace",
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-research/workspace",
+        "symlink_children": [
+          "data"
+        ]
+      },
+      {
+        "dst": "/opt/evaluator/worker.py",
+        "op": "copy_file",
+        "src": "/opt/scale-rsi-research/evaluator/worker.py"
+      },
+      {
+        "dst": "/opt/models",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-models"
+      },
+      {
+        "mode": "a+rX,a-w",
+        "op": "chmod",
+        "paths": [
+          "/opt/evaluator"
+        ],
+        "recursive": true
+      }
+    ],
+    "wait_socket": null
+  },
+  "schema_version": 1,
+  "service_users": [
+    {
+      "create_home": false,
+      "name": "worker",
+      "shell": "/usr/sbin/nologin",
+      "uid": 1000
+    }
+  ],
+  "task": "diffusion_transformer_interpretability",
+  "upstream_slug": "diffusion-transformer-interpretability",
+  "user_ranges": []
+}

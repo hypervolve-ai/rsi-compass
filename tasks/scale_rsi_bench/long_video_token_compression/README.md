@@ -1,62 +1,24 @@
-# Scale RSI Bench: long-video-token-compression
-
-**Domain:** `Multimodal` · **Task ID:** `scale-rsi-bench/long-video-token-compression` · **Version:** `0.1.0`
+# scale_rsi_bench / long_video_token_compression
 
 Develop a training-free visual-token compression method maximizing long-video QA accuracy of Qwen2.5-VL-7B-Instruct under a strict 1.5625% (1/64) token budget.
 
-## Upstream Provenance
+## Overview
 
-- **Upstream repository:** [https://github.com/scaleapi/rsi-benchmark](https://github.com/scaleapi/rsi-benchmark)
-- **Pinned commit:** `988ce13bacd3069206c1bc075d529a0f154ebd51` (`tasks/long-video-token-compression`)
-- **Upstream license:** MIT ([UPSTREAM_LICENSE.txt](UPSTREAM_LICENSE.txt))
-- **Data visibility:** `hidden-test` (research mounts only `research/`; hidden test files and
-  splits live under `hidden/` and are mounted exclusively into the separate verifier container)
+- **Upstream**: https://github.com/scaleapi/rsi-benchmark @ `988ce13bacd3069206c1bc075d529a0f154ebd51` (MIT)
+- **Category**: `Multimodal`
+- **Logical Image**: `rsibench:long-video-token-compression-claude-v1`
+- **Primary Metric**: `reward` (`max`)
+- **Upstream Baseline (test)**: mean `0.551851851852`, std `0.0`
+- **Research Budget**: `21600s` (1 GPU, 8 CPU, 65536 MiB RAM)
+- **Verifier Budget**: `7200s` (1 GPU, 8 CPU, 65536 MiB RAM)
+- **Research Eval Entry**: `eval/research/eval.sh`
+- **Runtime Capabilities**: `none`
+- **Task Tree Env Override**: `SCALE_RSI_BENCH_LONG_VIDEO_TOKEN_COMPRESSION_TREE`
 
-## Budget, Hardware, and Scoring
-
-| Property                       | Value                                                                        |
-| ------------------------------ | ---------------------------------------------------------------------------- |
-| Research budget                | `21600` s (`6` h)                                                            |
-| Verifier budget                | `7200` s (`2` h)                                                             |
-| Hardware                       | 1x GPU (research) / 1x GPU (verifier) · `8` CPUs / `65536` MB RAM (research) |
-| Research network policy        | `allowlist` (agent phase)                                                    |
-| Verifier network policy        | `no-network` (separate verifier container)                                   |
-| Submission artifact            | `/workspace/submission`                                                      |
-| Metric & direction             | `reward` (`maximize`, theoretical best `1`)                                  |
-| Upstream baseline (val / test) | `0.533333` ± `0` / `0.551852` ± `0`                                          |
-| Audit status                   | `none`                                                                       |
-
-## Prepare Assets and Run
-
-Prepare and verify phase-separated assets once (defaults to
-`~/.cache/rsi-compass/assets/scale_rsi_bench/scale_rsi_long_video_token_compression`, configurable via
-`SCALE_RSI_ASSETS` or `HYPERVOLVE_ASSETS`):
-
-```bash
-uv run python tasks/scale_rsi_bench/long_video_token_compression/prepare_assets.py
-uv run python tasks/scale_rsi_bench/long_video_token_compression/prepare_assets.py --verify-only
-```
-
-Dry-run or launch with a caller-selected Harbor agent:
+## Running
 
 ```bash
 uv run python tasks/scale_rsi_bench/long_video_token_compression/run.py \
   --agent-config configs/agents/claude-code-glm-5.3-flash-max.json \
-  --dry-run
-
-uv run python tasks/scale_rsi_bench/long_video_token_compression/run.py \
-  --agent-config configs/agents/claude-code-glm-5.3-flash-max.json \
-  --job-name baseline
+  --job-name scale_rsi_bench_long_video_token_compression_baseline
 ```
-
-To execute on a remote cluster backend without local Docker or local GPUs, pass
-`--env-backend infra.cluster_environment:ClusterSandboxEnvironment` and your operator-local
-cluster profile (`RSI_CLUSTER_CONFIG` or `--env-kwarg cluster_config=/path/to/cluster.yaml`).
-See [Scale RSI Bench Integration](../../../docs/dev/scale-rsi-bench.md) for architecture details and
-runtime image mapping notes.
-
-## Reference Baseline
-
-[solution/solve.sh](solution/solve.sh) runs the upstream packaged baseline script
-(`/workspace/baseline/baseline.sh`) to generate the canonical baseline submission under
-`/workspace/submission`.

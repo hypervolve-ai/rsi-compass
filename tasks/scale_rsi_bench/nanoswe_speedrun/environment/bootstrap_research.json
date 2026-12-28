@@ -1,0 +1,67 @@
+{
+  "agent_user": null,
+  "research": {
+    "steps": [
+      {
+        "dst": "/workspace",
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-research"
+      },
+      {
+        "dst": "/opt/hf",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-models/hf"
+      },
+      {
+        "dst": "/workspace/data/nanoswe-trajs",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-models/nanoswe-trajs"
+      },
+      {
+        "dst": "/workspace/data/reference",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-models/reference"
+      },
+      {
+        "mode": "+x",
+        "op": "chmod",
+        "optional": true,
+        "paths": [
+          "/workspace/validation/run_submission.sh",
+          "/workspace/baseline/stack/train.sh"
+        ]
+      },
+      {
+        "mode": "0711",
+        "op": "chmod",
+        "paths": [
+          "/workspace"
+        ]
+      },
+      {
+        "mode": "go-rwx",
+        "op": "chmod",
+        "optional": true,
+        "paths": [
+          "/workspace/baseline",
+          "/workspace/validation",
+          "/workspace/reference"
+        ],
+        "recursive": true
+      }
+    ],
+    "wait_socket": null
+  },
+  "schema_version": 1,
+  "service_users": [
+    {
+      "create_home": true,
+      "name": "runner",
+      "shell": "/bin/bash",
+      "uid": 1001
+    }
+  ],
+  "task": "nanoswe_speedrun",
+  "upstream_slug": "nanoswe-speedrun",
+  "user_ranges": []
+}

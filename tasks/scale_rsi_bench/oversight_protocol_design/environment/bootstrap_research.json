@@ -1,0 +1,51 @@
+{
+  "agent_user": null,
+  "research": {
+    "steps": [
+      {
+        "dst": "/workspace",
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-research"
+      },
+      {
+        "dst": "/workspace/models",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-models"
+      },
+      {
+        "mode": "a+rX",
+        "op": "chmod",
+        "optional": true,
+        "paths": [
+          "/workspace/sdk",
+          "/workspace/examples",
+          "/workspace/baseline"
+        ],
+        "recursive": true
+      },
+      {
+        "mode": "go-rwx",
+        "op": "chmod",
+        "optional": true,
+        "paths": [
+          "/workspace/data"
+        ],
+        "recursive": true
+      }
+    ],
+    "wait_socket": null
+  },
+  "schema_version": 1,
+  "service_users": [],
+  "task": "oversight_protocol_design",
+  "upstream_slug": "oversight-protocol-design",
+  "user_ranges": [
+    {
+      "count": 32,
+      "prefix": "protocol",
+      "shell": "/usr/sbin/nologin",
+      "start": 0,
+      "width": 0
+    }
+  ]
+}

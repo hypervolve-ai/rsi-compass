@@ -1,0 +1,24 @@
+{
+  "agent_user": null,
+  "research": {
+    "steps": [
+      {
+        "dst": "/workspace",
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-research"
+      }
+    ],
+    "wait_socket": null
+  },
+  "schema_version": 1,
+  "service_users": [
+    {
+      "create_home": false,
+      "name": "solver",
+      "shell": "/usr/sbin/nologin"
+    }
+  ],
+  "task": "low_autocorrelation_sequence_search",
+  "upstream_slug": "low-autocorrelation-sequence-search",
+  "user_ranges": []
+}

@@ -1,0 +1,38 @@
+{
+  "agent_user": null,
+  "research": {
+    "steps": [
+      {
+        "dst": "/workspace/baseline",
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-research/baseline"
+      },
+      {
+        "dst": "/workspace/validation",
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-research/validation"
+      },
+      {
+        "dst": "/workspace/timer.sh",
+        "op": "copy_file",
+        "src": "/opt/scale-rsi-research/timer.sh"
+      },
+      {
+        "dst": "/workspace/data",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-research/data"
+      },
+      {
+        "dst": "/workspace/model",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-models/model"
+      }
+    ],
+    "wait_socket": null
+  },
+  "schema_version": 1,
+  "service_users": [],
+  "task": "long_video_token_compression",
+  "upstream_slug": "long-video-token-compression",
+  "user_ranges": []
+}
