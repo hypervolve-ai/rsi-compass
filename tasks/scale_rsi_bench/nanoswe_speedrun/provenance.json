@@ -1,64 +1,138 @@
 {
-  "upstream": {
-    "repository": "https://github.com/scaleapi/rsi-benchmark",
-    "commit": "988ce13bacd3069206c1bc075d529a0f154ebd51",
-    "task_path": "tasks/nanoswe-speedrun",
-    "task_name": "rsi-benchmark-submission/nanoswe-speedrun",
-    "category": "Pre-training",
-    "license": "MIT"
+  "external_sources": {
+    "eval_research": {
+      "default_path": "/hypervolve/share/tasks/scale_rsi_bench/nanoswe_speedrun",
+      "env": "SCALE_RSI_BENCH_NANOSWE_SPEEDRUN_TREE",
+      "exclude": [
+        "__pycache__"
+      ],
+      "inventory_path": "source-manifests/eval_research.json.gz",
+      "snapshot": true,
+      "subpath": "eval/research"
+    },
+    "eval_test": {
+      "default_path": "/hypervolve/share/tasks/scale_rsi_bench/nanoswe_speedrun",
+      "env": "SCALE_RSI_BENCH_NANOSWE_SPEEDRUN_TREE",
+      "exclude": [
+        "__pycache__"
+      ],
+      "inventory_path": "source-manifests/eval_test.json.gz",
+      "snapshot": true,
+      "subpath": "eval/test"
+    },
+    "models": {
+      "default_path": "/hypervolve/share/tasks/scale_rsi_bench/nanoswe_speedrun",
+      "env": "SCALE_RSI_BENCH_NANOSWE_SPEEDRUN_TREE",
+      "exclude": [
+        "__pycache__"
+      ],
+      "inventory_path": "source-manifests/models.json.gz",
+      "snapshot": false,
+      "subpath": "assets/models"
+    },
+    "research": {
+      "default_path": "/hypervolve/share/tasks/scale_rsi_bench/nanoswe_speedrun",
+      "env": "SCALE_RSI_BENCH_NANOSWE_SPEEDRUN_TREE",
+      "exclude": [
+        "__pycache__"
+      ],
+      "inventory_path": "source-manifests/research.json.gz",
+      "snapshot": false,
+      "subpath": "assets/research"
+    },
+    "test": {
+      "default_path": "/hypervolve/share/tasks/scale_rsi_bench/nanoswe_speedrun",
+      "env": "SCALE_RSI_BENCH_NANOSWE_SPEEDRUN_TREE",
+      "exclude": [
+        "__pycache__"
+      ],
+      "inventory_path": "source-manifests/test.json.gz",
+      "snapshot": false,
+      "subpath": "assets/test"
+    }
   },
   "files": {
-    "task.toml": {
-      "sha256": "c4ea42e36646e2d78aa5f423d99ec459497c15c57bbdf12afc6de45ea0c1e807",
-      "source": "rsi-compass-wrapper"
+    "UPSTREAM_LICENSE.txt": {
+      "sha256": "86aa1392fc8a20889ced18deb60fd6ef43415ce7bec033d6cb64d45b63f599e6",
+      "source": "Upstream license text copied from Task Tree scale_rsi_bench."
+    },
+    "environment/Dockerfile": {
+      "sha256": "04b59ea78e43d295e003d0a7e7a68ad4c4016460524c1de7419c859a5ce3d39d",
+      "source": "Portable Harbor runtime wrapper referencing Task Tree logical image."
+    },
+    "environment/bootstrap.sh": {
+      "sha256": "cd2889ca0fa752d494ae49a8dc16844e9cc66fb783b68933633aff53c91c4c04",
+      "source": "Copied verbatim from Task Tree v1.4 environment/bootstrap.sh."
+    },
+    "environment/bootstrap_research.json": {
+      "sha256": "79c7783a06cdd9ed35e3b955d6919117cb12535ddd2bfd45e1c5913388f457cb",
+      "source": "Copied verbatim from Task Tree v1.4 environment/bootstrap_research.json."
+    },
+    "environment/bootstrap_runtime.py": {
+      "sha256": "d3669a34bdb870fac78ff9a4c176983aea2a9d465a1b4397c065c928af9251a0",
+      "source": "Copied verbatim from Task Tree v1.4 environment/bootstrap_runtime.py."
+    },
+    "environment/docker-compose.yaml": {
+      "sha256": "14ad5965fbb06cba68e458877fd7f658522940c6387212f82a6833e6bd56cd0b",
+      "source": "Generated research-phase Compose mount definition."
+    },
+    "environment/entrypoint.sh": {
+      "sha256": "7ffe734e7016da4dbbaf802e8ba8025f89f6d64309e391a22353d9ff56142a47",
+      "source": "Phase-aware entrypoint delegating research setup to /opt/task_bootstrap.sh."
+    },
+    "environment/finish_research.py": {
+      "sha256": "90d921a1d3cf6179484eb05a56c772bd86d788ca96b7dc3fe633cba2368d0d62",
+      "source": "Research collection hook stopping residual writers, flushing disks, and recording harbor-collection.json."
     },
     "instruction.md": {
       "sha256": "81feb393cc45da6c3ecfc8aa18c74f367125ca037e2cceb40b1ac051c9afcc62",
-      "source": "https://github.com/scaleapi/rsi-benchmark/blob/988ce13bacd3069206c1bc075d529a0f154ebd51/tasks/nanoswe-speedrun/instruction.md"
+      "source": "Verbatim upstream instruction locked via Task Tree scale_rsi_bench/nanoswe_speedrun."
     },
-    "UPSTREAM_LICENSE.txt": {
-      "sha256": "86aa1392fc8a20889ced18deb60fd6ef43415ce7bec033d6cb64d45b63f599e6",
-      "source": "https://github.com/scaleapi/rsi-benchmark/blob/988ce13bacd3069206c1bc075d529a0f154ebd51/LICENSE"
+    "source-manifests/eval_research.json.gz": {
+      "sha256": "c453c58545e56af29a7b115e04a3863f294dafa7f825099a67782b74fe822237",
+      "source": "Inventory of Task Tree 'eval/research/' wrapper."
     },
-    "solution/solve.sh": {
-      "sha256": "032e95cf33d63838f8484de31bdea88f4d12f019d97bd92aac8309b4da41559b",
-      "source": "https://github.com/scaleapi/rsi-benchmark/blob/988ce13bacd3069206c1bc075d529a0f154ebd51/tasks/nanoswe-speedrun/solution/solve.sh"
+    "source-manifests/eval_test.json.gz": {
+      "sha256": "d595b8e52394ea5c6a9b64a853c01d82247843c7a20de7d1c7fab1282c686881",
+      "source": "Inventory of Task Tree 'eval/test/' wrapper."
     },
-    "environment/Dockerfile": {
-      "sha256": "ce31b33d96df96ddbc922b10093afb5b7e77cebc971178f1b4c351f82affe322",
-      "source": "rsi-compass-wrapper"
+    "source-manifests/models.json.gz": {
+      "sha256": "b9513c1158a33773b854d58507895c2cd7d18bf3da1d63bc98ddc1b8399878ed",
+      "source": "Sliced from Task Tree asset_inventory.json.gz section 'models'."
     },
-    "environment/docker-compose.yaml": {
-      "sha256": "aa00833916f8d4083815d91bc5070ad7b0391694e2d7efef7fe38312451edeac",
-      "source": "rsi-compass-wrapper"
+    "source-manifests/research.json.gz": {
+      "sha256": "82c99a7e83d16fbd1f7cae81c62c85a517e29a4564c04f0701439ad13881b49f",
+      "source": "Sliced from Task Tree asset_inventory.json.gz section 'research'."
     },
-    "environment/entrypoint.sh": {
-      "sha256": "0f4edc36680591e51c5411699e0350e1cc5e5ed7a6a9c64f8c0e0bf150ab5601",
-      "source": "rsi-compass-wrapper"
+    "source-manifests/test.json.gz": {
+      "sha256": "06988c0652e5eaa7276ee876c5fb1238063188be8fdb21858f0949e8a0f470e8",
+      "source": "Sliced from Task Tree asset_inventory.json.gz section 'test'."
     },
-    "environment/scale_rsi_bootstrap.py": {
-      "sha256": "96496841dbca716fc088a4163a997bf77be1eade9c7998c10761f638e067bdb3",
-      "source": "rsi-compass-wrapper"
-    },
-    "environment/bootstrap.json": {
-      "sha256": "8fd3b3b1a8473e4a7a4fdd4c7f7aa99c3ce07849a16d058bb57d75606690cd74",
-      "source": "rsi-compass-wrapper"
-    },
-    "environment/finish_research.py": {
-      "sha256": "dfa53413751b667c3cf7f0d07b9c3f195c04682f85528ff97b83bb0d002fbfd3",
-      "source": "rsi-compass-wrapper"
+    "task.toml": {
+      "sha256": "0adbce203645a6d02f685c7ea1430d5a3f58c49666003c101416c5236d6a98a4",
+      "source": "Generated Harbor 0.26 task manifest from Task Tree v1.4 manifest.json."
     },
     "tests/docker-compose.yaml": {
-      "sha256": "b1d39f01cac17b7fc40ae475140763a5ba912ffe008125692a3f5a1ca866ab36",
-      "source": "rsi-compass-wrapper"
-    },
-    "tests/test.sh": {
-      "sha256": "0da52608096efe0ffbf5e0083ee4c95402af603ecee6f5bb7e08a67edb81ae93",
-      "source": "rsi-compass-wrapper"
+      "sha256": "c076f7842006ee544c14084d3a9e308c495e69feef9f439ccd8d97c532a318a0",
+      "source": "Generated verifier-phase Compose mount definition (/opt/task-tests)."
     },
     "tests/grade.py": {
-      "sha256": "9c2d7f7d324d49a8e2bf516dbae9c0ad561db75ee400b1bc3773e8f9c8cb5e7c",
-      "source": "rsi-compass-wrapper"
+      "sha256": "719b35bbeeaf8d9c866af101b42fccb408482cda9081fbef5d8a549eda445dd6",
+      "source": "Verifier adapter invoking baked bootstrap_runtime.py and mounted eval/test/eval.sh."
+    },
+    "tests/test.sh": {
+      "sha256": "98497b5c4af968f200aa6a52d694469504f40b690afc8fff3a07f685c59898de",
+      "source": "Verifier entry point delegating to /opt/task-tests/grade.py."
     }
+  },
+  "task": "scale_rsi_bench/nanoswe_speedrun",
+  "upstream": {
+    "category": "Pre-training",
+    "commit": "988ce13bacd3069206c1bc075d529a0f154ebd51",
+    "license": "MIT",
+    "logical_image": "rsibench:nanoswe-speedrun-claude-v1",
+    "repository": "https://github.com/scaleapi/rsi-benchmark",
+    "task_path": "tasks/nanoswe-speedrun",
+    "upstream_dockerfile_sha256": "a4279eb21b0d232b6cf132eac61e575fd4bafa1f77c891f18f24f5fc74bbcde0"
   }
 }

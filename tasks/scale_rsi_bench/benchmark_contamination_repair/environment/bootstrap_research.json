@@ -1,0 +1,32 @@
+{
+  "agent_user": null,
+  "research": {
+    "steps": [
+      {
+        "dst": "/workspace",
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-research"
+      },
+      {
+        "dst": "/opt/models",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-models"
+      },
+      {
+        "mode": "a-w",
+        "op": "chmod",
+        "optional": true,
+        "paths": [
+          "/workspace/data"
+        ],
+        "recursive": true
+      }
+    ],
+    "wait_socket": null
+  },
+  "schema_version": 1,
+  "service_users": [],
+  "task": "benchmark_contamination_repair",
+  "upstream_slug": "benchmark-contamination-repair",
+  "user_ranges": []
+}

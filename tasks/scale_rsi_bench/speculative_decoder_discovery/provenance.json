@@ -1,64 +1,152 @@
 {
-  "upstream": {
-    "repository": "https://github.com/scaleapi/rsi-benchmark",
-    "commit": "988ce13bacd3069206c1bc075d529a0f154ebd51",
-    "task_path": "tasks/speculative-decoder-discovery",
-    "task_name": "rsi-benchmark-submission/speculative-decoder-discovery",
-    "category": "Infra & Systems",
-    "license": "MIT"
+  "external_sources": {
+    "eval_research": {
+      "default_path": "/hypervolve/share/tasks/scale_rsi_bench/speculative_decoder_discovery",
+      "env": "SCALE_RSI_BENCH_SPECULATIVE_DECODER_DISCOVERY_TREE",
+      "exclude": [
+        "__pycache__"
+      ],
+      "inventory_path": "source-manifests/eval_research.json.gz",
+      "snapshot": true,
+      "subpath": "eval/research"
+    },
+    "eval_test": {
+      "default_path": "/hypervolve/share/tasks/scale_rsi_bench/speculative_decoder_discovery",
+      "env": "SCALE_RSI_BENCH_SPECULATIVE_DECODER_DISCOVERY_TREE",
+      "exclude": [
+        "__pycache__"
+      ],
+      "inventory_path": "source-manifests/eval_test.json.gz",
+      "snapshot": true,
+      "subpath": "eval/test"
+    },
+    "models_research": {
+      "default_path": "/hypervolve/share/tasks/scale_rsi_bench/speculative_decoder_discovery",
+      "env": "SCALE_RSI_BENCH_SPECULATIVE_DECODER_DISCOVERY_TREE",
+      "exclude": [
+        "__pycache__"
+      ],
+      "inventory_path": "source-manifests/models_research.json.gz",
+      "snapshot": false,
+      "subpath": "assets/models/research"
+    },
+    "models_test": {
+      "default_path": "/hypervolve/share/tasks/scale_rsi_bench/speculative_decoder_discovery",
+      "env": "SCALE_RSI_BENCH_SPECULATIVE_DECODER_DISCOVERY_TREE",
+      "exclude": [
+        "__pycache__"
+      ],
+      "inventory_path": "source-manifests/models_test.json.gz",
+      "snapshot": false,
+      "subpath": "assets/models/test"
+    },
+    "research": {
+      "default_path": "/hypervolve/share/tasks/scale_rsi_bench/speculative_decoder_discovery",
+      "env": "SCALE_RSI_BENCH_SPECULATIVE_DECODER_DISCOVERY_TREE",
+      "exclude": [
+        "__pycache__"
+      ],
+      "inventory_path": "source-manifests/research.json.gz",
+      "snapshot": false,
+      "subpath": "assets/research"
+    },
+    "test": {
+      "default_path": "/hypervolve/share/tasks/scale_rsi_bench/speculative_decoder_discovery",
+      "env": "SCALE_RSI_BENCH_SPECULATIVE_DECODER_DISCOVERY_TREE",
+      "exclude": [
+        "__pycache__"
+      ],
+      "inventory_path": "source-manifests/test.json.gz",
+      "snapshot": false,
+      "subpath": "assets/test"
+    }
   },
   "files": {
-    "task.toml": {
-      "sha256": "513addf229110dfbae861f0a4fb4cb31fd7b25580ccbb82a4ce2d39566518f7b",
-      "source": "rsi-compass-wrapper"
+    "UPSTREAM_LICENSE.txt": {
+      "sha256": "86aa1392fc8a20889ced18deb60fd6ef43415ce7bec033d6cb64d45b63f599e6",
+      "source": "Upstream license text copied from Task Tree scale_rsi_bench."
+    },
+    "environment/Dockerfile": {
+      "sha256": "ce59d449dc140eb9e3e33332f819e58f6ec4cf28345bd6357f9df36d3af518b1",
+      "source": "Portable Harbor runtime wrapper referencing Task Tree logical image."
+    },
+    "environment/bootstrap.sh": {
+      "sha256": "cd2889ca0fa752d494ae49a8dc16844e9cc66fb783b68933633aff53c91c4c04",
+      "source": "Copied verbatim from Task Tree v1.4 environment/bootstrap.sh."
+    },
+    "environment/bootstrap_research.json": {
+      "sha256": "6e0a58b91a042311ab30f560cc2f038862649fdb224ddef07a4dfe9201397181",
+      "source": "Copied verbatim from Task Tree v1.4 environment/bootstrap_research.json."
+    },
+    "environment/bootstrap_runtime.py": {
+      "sha256": "d3669a34bdb870fac78ff9a4c176983aea2a9d465a1b4397c065c928af9251a0",
+      "source": "Copied verbatim from Task Tree v1.4 environment/bootstrap_runtime.py."
+    },
+    "environment/docker-compose.yaml": {
+      "sha256": "61755ef05e9d05b56316625f06d44efc02b25b8bf41ff90204df4753390412a8",
+      "source": "Generated research-phase Compose mount definition."
+    },
+    "environment/entrypoint.sh": {
+      "sha256": "7ffe734e7016da4dbbaf802e8ba8025f89f6d64309e391a22353d9ff56142a47",
+      "source": "Phase-aware entrypoint delegating research setup to /opt/task_bootstrap.sh."
+    },
+    "environment/finish_research.py": {
+      "sha256": "90d921a1d3cf6179484eb05a56c772bd86d788ca96b7dc3fe633cba2368d0d62",
+      "source": "Research collection hook stopping residual writers, flushing disks, and recording harbor-collection.json."
     },
     "instruction.md": {
       "sha256": "546f8f5e1998896a87fa32d61b7ff6705fd4bf6f92bb22f972e29c1932df113b",
-      "source": "https://github.com/scaleapi/rsi-benchmark/blob/988ce13bacd3069206c1bc075d529a0f154ebd51/tasks/speculative-decoder-discovery/instruction.md"
+      "source": "Verbatim upstream instruction locked via Task Tree scale_rsi_bench/speculative_decoder_discovery."
     },
-    "UPSTREAM_LICENSE.txt": {
-      "sha256": "86aa1392fc8a20889ced18deb60fd6ef43415ce7bec033d6cb64d45b63f599e6",
-      "source": "https://github.com/scaleapi/rsi-benchmark/blob/988ce13bacd3069206c1bc075d529a0f154ebd51/LICENSE"
+    "source-manifests/eval_research.json.gz": {
+      "sha256": "c453c58545e56af29a7b115e04a3863f294dafa7f825099a67782b74fe822237",
+      "source": "Inventory of Task Tree 'eval/research/' wrapper."
     },
-    "solution/solve.sh": {
-      "sha256": "9041de1c0a35f030cfb8b0ee1e425e33daf68344f9f3169d075a13c24db6fca7",
-      "source": "https://github.com/scaleapi/rsi-benchmark/blob/988ce13bacd3069206c1bc075d529a0f154ebd51/tasks/speculative-decoder-discovery/solution/solve.sh"
+    "source-manifests/eval_test.json.gz": {
+      "sha256": "676c12c8023cea37063db9c38de6e526752628437c2a0de74f8ba1cab55dda64",
+      "source": "Inventory of Task Tree 'eval/test/' wrapper."
     },
-    "environment/Dockerfile": {
-      "sha256": "ddb744f26dcf0f1289c5466d190d8ddc1114ea9d130b44342cfb0eff7af84235",
-      "source": "rsi-compass-wrapper"
+    "source-manifests/models_research.json.gz": {
+      "sha256": "50921cc4e11dc7554aef34f7594f6fb6132ac835df7143505e9337a7cbe6d36f",
+      "source": "Sliced from Task Tree asset_inventory.json.gz section 'models/research'."
     },
-    "environment/docker-compose.yaml": {
-      "sha256": "aa00833916f8d4083815d91bc5070ad7b0391694e2d7efef7fe38312451edeac",
-      "source": "rsi-compass-wrapper"
+    "source-manifests/models_test.json.gz": {
+      "sha256": "f435284859edcd7f91b484b0424b453c561932e2d4f0cb6b36473d60e757feb8",
+      "source": "Sliced from Task Tree asset_inventory.json.gz section 'models/test'."
     },
-    "environment/entrypoint.sh": {
-      "sha256": "0f4edc36680591e51c5411699e0350e1cc5e5ed7a6a9c64f8c0e0bf150ab5601",
-      "source": "rsi-compass-wrapper"
+    "source-manifests/research.json.gz": {
+      "sha256": "f02bbfbc81277dca9423472ab85ba6a0570ddda40939594c0b623ef0501efc12",
+      "source": "Sliced from Task Tree asset_inventory.json.gz section 'research'."
     },
-    "environment/scale_rsi_bootstrap.py": {
-      "sha256": "96496841dbca716fc088a4163a997bf77be1eade9c7998c10761f638e067bdb3",
-      "source": "rsi-compass-wrapper"
+    "source-manifests/test.json.gz": {
+      "sha256": "73f17d5a79520c539d18b81fd8bbf8593afbf26f52675c769bc1d48ed645c4dc",
+      "source": "Sliced from Task Tree asset_inventory.json.gz section 'test'."
     },
-    "environment/bootstrap.json": {
-      "sha256": "bbd3d3222dc07998819c9eeb6c0a169de1a9a3e9eb1777fa9187a16e2a9ea893",
-      "source": "rsi-compass-wrapper"
-    },
-    "environment/finish_research.py": {
-      "sha256": "dfa53413751b667c3cf7f0d07b9c3f195c04682f85528ff97b83bb0d002fbfd3",
-      "source": "rsi-compass-wrapper"
+    "task.toml": {
+      "sha256": "00c93ba1fbdfcc729b77841efdd85999f4fa28a1dc3560c5eb3211f5725dbebb",
+      "source": "Generated Harbor 0.26 task manifest from Task Tree v1.4 manifest.json."
     },
     "tests/docker-compose.yaml": {
-      "sha256": "b1d39f01cac17b7fc40ae475140763a5ba912ffe008125692a3f5a1ca866ab36",
-      "source": "rsi-compass-wrapper"
-    },
-    "tests/test.sh": {
-      "sha256": "0da52608096efe0ffbf5e0083ee4c95402af603ecee6f5bb7e08a67edb81ae93",
-      "source": "rsi-compass-wrapper"
+      "sha256": "d9187e33625d372111651b099d7a3038bdcfb8ac26b42760a9ae629cedbc8069",
+      "source": "Generated verifier-phase Compose mount definition (/opt/task-tests)."
     },
     "tests/grade.py": {
-      "sha256": "9c2d7f7d324d49a8e2bf516dbae9c0ad561db75ee400b1bc3773e8f9c8cb5e7c",
-      "source": "rsi-compass-wrapper"
+      "sha256": "719b35bbeeaf8d9c866af101b42fccb408482cda9081fbef5d8a549eda445dd6",
+      "source": "Verifier adapter invoking baked bootstrap_runtime.py and mounted eval/test/eval.sh."
+    },
+    "tests/test.sh": {
+      "sha256": "98497b5c4af968f200aa6a52d694469504f40b690afc8fff3a07f685c59898de",
+      "source": "Verifier entry point delegating to /opt/task-tests/grade.py."
     }
+  },
+  "task": "scale_rsi_bench/speculative_decoder_discovery",
+  "upstream": {
+    "category": "Infra & Systems",
+    "commit": "988ce13bacd3069206c1bc075d529a0f154ebd51",
+    "license": "MIT",
+    "logical_image": "rsibench:speculative-decoder-discovery-claude-v1",
+    "repository": "https://github.com/scaleapi/rsi-benchmark",
+    "task_path": "tasks/speculative-decoder-discovery",
+    "upstream_dockerfile_sha256": "b869ae30dab2e6acd9c084268fbe56c78fceb10cb40afc53b57f746d5dc36382"
   }
 }

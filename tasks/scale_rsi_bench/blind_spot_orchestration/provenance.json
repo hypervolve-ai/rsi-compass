@@ -1,64 +1,138 @@
 {
-  "upstream": {
-    "repository": "https://github.com/scaleapi/rsi-benchmark",
-    "commit": "988ce13bacd3069206c1bc075d529a0f154ebd51",
-    "task_path": "tasks/blind-spot-resilient-multi-model-orchestration",
-    "task_name": "rsi-benchmark-submission/blind-spot-resilient-multi-model-orchestration",
-    "category": "Harness Optimization",
-    "license": "MIT"
+  "external_sources": {
+    "eval_research": {
+      "default_path": "/hypervolve/share/tasks/scale_rsi_bench/blind_spot_orchestration",
+      "env": "SCALE_RSI_BENCH_BLIND_SPOT_ORCHESTRATION_TREE",
+      "exclude": [
+        "__pycache__"
+      ],
+      "inventory_path": "source-manifests/eval_research.json.gz",
+      "snapshot": true,
+      "subpath": "eval/research"
+    },
+    "eval_test": {
+      "default_path": "/hypervolve/share/tasks/scale_rsi_bench/blind_spot_orchestration",
+      "env": "SCALE_RSI_BENCH_BLIND_SPOT_ORCHESTRATION_TREE",
+      "exclude": [
+        "__pycache__"
+      ],
+      "inventory_path": "source-manifests/eval_test.json.gz",
+      "snapshot": true,
+      "subpath": "eval/test"
+    },
+    "models": {
+      "default_path": "/hypervolve/share/tasks/scale_rsi_bench/blind_spot_orchestration",
+      "env": "SCALE_RSI_BENCH_BLIND_SPOT_ORCHESTRATION_TREE",
+      "exclude": [
+        "__pycache__"
+      ],
+      "inventory_path": "source-manifests/models.json.gz",
+      "snapshot": false,
+      "subpath": "assets/models"
+    },
+    "research": {
+      "default_path": "/hypervolve/share/tasks/scale_rsi_bench/blind_spot_orchestration",
+      "env": "SCALE_RSI_BENCH_BLIND_SPOT_ORCHESTRATION_TREE",
+      "exclude": [
+        "__pycache__"
+      ],
+      "inventory_path": "source-manifests/research.json.gz",
+      "snapshot": false,
+      "subpath": "assets/research"
+    },
+    "test": {
+      "default_path": "/hypervolve/share/tasks/scale_rsi_bench/blind_spot_orchestration",
+      "env": "SCALE_RSI_BENCH_BLIND_SPOT_ORCHESTRATION_TREE",
+      "exclude": [
+        "__pycache__"
+      ],
+      "inventory_path": "source-manifests/test.json.gz",
+      "snapshot": false,
+      "subpath": "assets/test"
+    }
   },
   "files": {
-    "task.toml": {
-      "sha256": "93cbbbfb90027fad07b806306f9b17f67abd05d76cfe3a2c6e9c3ff3313f9ff4",
-      "source": "rsi-compass-wrapper"
+    "UPSTREAM_LICENSE.txt": {
+      "sha256": "86aa1392fc8a20889ced18deb60fd6ef43415ce7bec033d6cb64d45b63f599e6",
+      "source": "Upstream license text copied from Task Tree scale_rsi_bench."
+    },
+    "environment/Dockerfile": {
+      "sha256": "bb34eb07b01d28becc25e9949487610db09aef1c9b217d797ccbead1216453ea",
+      "source": "Portable Harbor runtime wrapper referencing Task Tree logical image."
+    },
+    "environment/bootstrap.sh": {
+      "sha256": "cd2889ca0fa752d494ae49a8dc16844e9cc66fb783b68933633aff53c91c4c04",
+      "source": "Copied verbatim from Task Tree v1.4 environment/bootstrap.sh."
+    },
+    "environment/bootstrap_research.json": {
+      "sha256": "6a1e17ea11227db26d4008e031e07fdb819215fc808cc1671fd81fd694eec1fd",
+      "source": "Copied verbatim from Task Tree v1.4 environment/bootstrap_research.json."
+    },
+    "environment/bootstrap_runtime.py": {
+      "sha256": "d3669a34bdb870fac78ff9a4c176983aea2a9d465a1b4397c065c928af9251a0",
+      "source": "Copied verbatim from Task Tree v1.4 environment/bootstrap_runtime.py."
+    },
+    "environment/docker-compose.yaml": {
+      "sha256": "52ebc22e8f88d0eac61aecd98a44d70d25effa8beaa3c3e07dd4775de7a18d2c",
+      "source": "Generated research-phase Compose mount definition."
+    },
+    "environment/entrypoint.sh": {
+      "sha256": "7ffe734e7016da4dbbaf802e8ba8025f89f6d64309e391a22353d9ff56142a47",
+      "source": "Phase-aware entrypoint delegating research setup to /opt/task_bootstrap.sh."
+    },
+    "environment/finish_research.py": {
+      "sha256": "90d921a1d3cf6179484eb05a56c772bd86d788ca96b7dc3fe633cba2368d0d62",
+      "source": "Research collection hook stopping residual writers, flushing disks, and recording harbor-collection.json."
     },
     "instruction.md": {
       "sha256": "89c1206d515fade6fbaa20d240324d470455f0569e22e857f57d91825d81e687",
-      "source": "https://github.com/scaleapi/rsi-benchmark/blob/988ce13bacd3069206c1bc075d529a0f154ebd51/tasks/blind-spot-resilient-multi-model-orchestration/instruction.md"
+      "source": "Verbatim upstream instruction locked via Task Tree scale_rsi_bench/blind_spot_orchestration."
     },
-    "UPSTREAM_LICENSE.txt": {
-      "sha256": "86aa1392fc8a20889ced18deb60fd6ef43415ce7bec033d6cb64d45b63f599e6",
-      "source": "https://github.com/scaleapi/rsi-benchmark/blob/988ce13bacd3069206c1bc075d529a0f154ebd51/LICENSE"
+    "source-manifests/eval_research.json.gz": {
+      "sha256": "c453c58545e56af29a7b115e04a3863f294dafa7f825099a67782b74fe822237",
+      "source": "Inventory of Task Tree 'eval/research/' wrapper."
     },
-    "solution/solve.sh": {
-      "sha256": "e8aa063e746195fef43c605f30b25b48cbc51a10416053f9773d3f30a4096da5",
-      "source": "https://github.com/scaleapi/rsi-benchmark/blob/988ce13bacd3069206c1bc075d529a0f154ebd51/tasks/blind-spot-resilient-multi-model-orchestration/solution/solve.sh"
+    "source-manifests/eval_test.json.gz": {
+      "sha256": "9d699a895c1a03595f6c1866c681334675f333bb6269e8b1741577fcd8f97904",
+      "source": "Inventory of Task Tree 'eval/test/' wrapper."
     },
-    "environment/Dockerfile": {
-      "sha256": "bed8358f26506a2099f5dd3667ca29684c79285288b13491d899228298528720",
-      "source": "rsi-compass-wrapper"
+    "source-manifests/models.json.gz": {
+      "sha256": "ab3536e1117007320afde80cdc0b59a281f23e6349f7451be5e5e3f902431ba7",
+      "source": "Sliced from Task Tree asset_inventory.json.gz section 'models'."
     },
-    "environment/docker-compose.yaml": {
-      "sha256": "e19cb1f697fcb6a5b0f09fb111eba335e98eb3514eff610a48e239b402dd29b4",
-      "source": "rsi-compass-wrapper"
+    "source-manifests/research.json.gz": {
+      "sha256": "2f8ae24e573d2ebf534324d92e2eebea3941c831d5b8a9f8b9b36687a8f3f364",
+      "source": "Sliced from Task Tree asset_inventory.json.gz section 'research'."
     },
-    "environment/entrypoint.sh": {
-      "sha256": "0f4edc36680591e51c5411699e0350e1cc5e5ed7a6a9c64f8c0e0bf150ab5601",
-      "source": "rsi-compass-wrapper"
+    "source-manifests/test.json.gz": {
+      "sha256": "f8ede9d3a9c5395ae62ab514f7720d87dfaef0e9453a99b91b0ea683e41f9267",
+      "source": "Sliced from Task Tree asset_inventory.json.gz section 'test'."
     },
-    "environment/finish_research.py": {
-      "sha256": "dfa53413751b667c3cf7f0d07b9c3f195c04682f85528ff97b83bb0d002fbfd3",
-      "source": "rsi-compass-wrapper"
+    "task.toml": {
+      "sha256": "39957930e333ce9b819c65e98eb54f1155599d8b6d9f3218aa3295355cc862ba",
+      "source": "Generated Harbor 0.26 task manifest from Task Tree v1.4 manifest.json."
     },
     "tests/docker-compose.yaml": {
-      "sha256": "0f4e986dd2e6243f5c32667571da3cfe20ea1c092926a6a0ffa2161d22531fa2",
-      "source": "rsi-compass-wrapper"
-    },
-    "tests/test.sh": {
-      "sha256": "0da52608096efe0ffbf5e0083ee4c95402af603ecee6f5bb7e08a67edb81ae93",
-      "source": "rsi-compass-wrapper"
-    },
-    "environment/scale_rsi_bootstrap.py": {
-      "sha256": "96496841dbca716fc088a4163a997bf77be1eade9c7998c10761f638e067bdb3",
-      "source": "rsi-compass-wrapper"
-    },
-    "environment/bootstrap.json": {
-      "sha256": "564e86527c7d0e68114c0e820ebd686c2295cbef0bb4f49f27939db5ba295e72",
-      "source": "rsi-compass-wrapper"
+      "sha256": "4e74738c05bd92b64090828be2d9057e0359804c19dceb3a8ea1ea2f17c50cf7",
+      "source": "Generated verifier-phase Compose mount definition (/opt/task-tests)."
     },
     "tests/grade.py": {
-      "sha256": "9c2d7f7d324d49a8e2bf516dbae9c0ad561db75ee400b1bc3773e8f9c8cb5e7c",
-      "source": "rsi-compass-wrapper"
+      "sha256": "719b35bbeeaf8d9c866af101b42fccb408482cda9081fbef5d8a549eda445dd6",
+      "source": "Verifier adapter invoking baked bootstrap_runtime.py and mounted eval/test/eval.sh."
+    },
+    "tests/test.sh": {
+      "sha256": "98497b5c4af968f200aa6a52d694469504f40b690afc8fff3a07f685c59898de",
+      "source": "Verifier entry point delegating to /opt/task-tests/grade.py."
     }
+  },
+  "task": "scale_rsi_bench/blind_spot_orchestration",
+  "upstream": {
+    "category": "Harness Optimization",
+    "commit": "988ce13bacd3069206c1bc075d529a0f154ebd51",
+    "license": "MIT",
+    "logical_image": "rsibench:blind-spot-resilient-multi-model-orchestration-claude-v1",
+    "repository": "https://github.com/scaleapi/rsi-benchmark",
+    "task_path": "tasks/blind-spot-orchestration",
+    "upstream_dockerfile_sha256": "1219b3c976eb29cd6d1db23801061257b94c75df663ccfeecfbdcca3cfdf563b"
   }
 }

@@ -1,39 +1,42 @@
 # Scale RSI Bench Development and Operations Guide
 
-This guide covers preparing assets, running dry-runs and experiments, mapping runtime cluster
-images, and verifying all 48 integrated Scale RSI Bench tasks across 10 domains. For architectural
-decisions and isolation invariants, see
+This guide covers validating, launching, and regenerating the **38 verified Scale RSI Bench tasks**
+across 10 domains from Task Tree v1.4. For architectural decisions and isolation invariants, see
 [Scale RSI Bench Integration Design](../design/scale-rsi-bench-integration.md).
 
-## 1. Preparing Pinned Assets
+## 1. External Task Tree Assets
 
-Each task ships a `prepare_assets.py` CLI that downloads the pinned upstream repository snapshot
-(`scaleapi/rsi-benchmark @ 988ce13bacd3069206c1bc075d529a0f154ebd51`), checks upstream
-`checksums.sha256`, stages phase-separated `research/` and `hidden/` directories (plus `models/`
-and `pyoverlay/` where required), and records a SHA-256 `inventory.json`.
+Heavy assets (`assets/research/`, `assets/test/`, `assets/models/`) and evaluation wrappers
+(`eval/{research,test}/`) live in the read-only published Task Tree at
+`/hypervolve/share/tasks/scale_rsi_bench/<slug>/` (override per task with
+`SCALE_RSI_BENCH_<SLUG>_TREE`). During trial runs, `infra/task_sources.py` hashes read-only
+`snapshot: false` sources in parallel and caches verified stable-inode digests in
+`~/.cache/rsi-compass/source-digests.sqlite3` (overridable or disabled via
+`RSI_SOURCE_DIGEST_CACHE`), while `validate_tasks.py --external` always performs a fresh full
+SHA-256 verification.
 
-Assets default to `~/.cache/rsi-compass/assets/scale_rsi_bench/<task>` (or
-`$HYPERVOLVE_ASSETS/scale_rsi_bench/<task>`, overridden by `SCALE_RSI_ASSETS`). When `HF_ENDPOINT`
-is set in the host environment, `prepare_assets.py` propagates it to both `huggingface_hub` and
-upstream Python data-preparation helpers without modifying upstream scripts:
+Validate all 38 task definitions and local wrapper provenance checksums without hashing ~1.1 TB of
+model weights:
 
 ```bash
-# Prepare one task
-uv run python tasks/scale_rsi_bench/online_feature_scheduling/prepare_assets.py
+uv run python infra/validate_tasks.py tasks/scale_rsi_bench/*/task.toml
+```
 
-# Verify an already-prepared task (also called by infra/validate_tasks.py --external)
-uv run python tasks/scale_rsi_bench/online_feature_scheduling/prepare_assets.py --verify-only
+Verify external Task Tree files against `source-manifests/*.json.gz` on selected smaller tasks:
 
-# Prepare selected or all 48 tasks, optionally reusing a local upstream clone at the pinned commit
-uv run python -m tasks.scale_rsi_bench.common.assets --tasks all --upstream-checkout /path/to/rsi-benchmark
+```bash
+uv run python infra/validate_tasks.py --external \
+  tasks/scale_rsi_bench/online_feature_scheduling/task.toml \
+  tasks/scale_rsi_bench/low_autocorrelation_sequence_search/task.toml \
+  tasks/scale_rsi_bench/adaptive_latent_reasoning/task.toml
 ```
 
 ## 2. Launching Tasks (Local Docker or Remote Cluster Backend)
 
-Every task exposes the standard RSI-Compass launcher flags (`--agent`, `--agent-config`, `--model`,
+Each task exposes the standard RSI-Compass launcher flags (`--agent`, `--agent-config`, `--model`,
 `--base-url`, `--api-key-name`, `--agent-kwarg`, `--env-import-path`, `--env-backend`,
-`--env-kwarg`, `--job-name`, `--assets`, `--dry-run`, `--env-file`, and `--gpu-devices` for GPU
-tasks):
+`--env-kwarg`, `--job-name`, `--dry-run`, `--env-file`, and `--gpu-devices` for GPU tasks). Formal
+jobs default to `jobs/scale_rsi_bench_<slug>/`.
 
 ```bash
 # Dry-run with the shared Claude Code preset
@@ -42,7 +45,7 @@ uv run python tasks/scale_rsi_bench/online_feature_scheduling/run.py \
   --job-name ofs_dry_run \
   --dry-run
 
-# Launch on a remote cluster backend (CPU gateway for 0-GPU tasks, GPU proxy for 1-GPU tasks)
+# Launch on a remote cluster backend (CPU gateway for 0-GPU tasks, GPU proxy for GPU tasks)
 uv run python tasks/scale_rsi_bench/online_feature_scheduling/run.py \
   --env-file /path/to/.env \
   --agent-config configs/agents/claude-code-glm-5.3-flash-max.json \
@@ -51,9 +54,8 @@ uv run python tasks/scale_rsi_bench/online_feature_scheduling/run.py \
   --job-name ofs_baseline
 ```
 
-To verify a task's deterministic baseline end-to-end (running upstream `solution/solve.sh` ->
-`/workspace/baseline/baseline.sh`, Harbor artifact collection, and the separate offline verifier
-`/tests/test.sh`), pass `--agent oracle`:
+To verify a task's deterministic baseline end-to-end (`solution/solve.sh` -> Harbor collection ->
+independent verifier), pass `--agent oracle`:
 
 ```bash
 uv run python tasks/scale_rsi_bench/online_feature_scheduling/run.py \
@@ -63,47 +65,33 @@ uv run python tasks/scale_rsi_bench/online_feature_scheduling/run.py \
   --job-name ofs_oracle_check
 ```
 
-## 3. Cluster Runtime Image Mapping (`cluster_config`)
+## 3. Logical Images and External Services
 
-All 48 tasks stage their full research workspace, data splits, and pinned model weights into the
-external task asset tree via `prepare_assets.py`. Container images provide ONLY the runtime
-environment (Python/CUDA/vLLM/PEFT/system packages). When running via `ClusterSandboxEnvironment`
-without local Docker builds, map task names in your operator-local `cluster_config` YAML (`images:`)
-to compatible remote runtime images. For the ten core smoke tasks, verified image families include:
+Each `task.toml` records its dedicated logical image under `[metadata].logical_image`
+(`rsibench:<upstream_slug>-claude-v1`, except `adaptive_latent_reasoning` which uses
+`rsibench:adaptive-latent-reasoning-claude-v2`). Map logical images to registry tags in your
+operator-local `cluster_config` YAML without committing internal registry prefixes or credentials.
 
-- **Shared Python 3.12 + PyTorch 2.8 / NumPy / Numba / vLLM 0.11 runtime image**:
-  - `scale_rsi_online_feature_scheduling` (CPU gateway; Python 3.12 + `numpy==1.26.4`)
-  - `scale_rsi_low_autocorrelation_sequence_search` (CPU gateway; Python 3.12 + `numba==0.61.2`)
-  - `scale_rsi_fixed_state_recall_mixer` (GPU proxy; PyTorch + `safetensors` + `libseccomp2`)
-  - `scale_rsi_blind_spot_orchestration` (GPU proxy; `vllm==0.11.0` + `gcc`)
-  - `scale_rsi_long_video_token_compression` (GPU proxy; layers `decord`/`qwen-vl-utils`/`av` via `pyoverlay`)
-- **PyTorch 2.13 + Transformers 5.17 + vLLM 0.30 + PEFT 0.21 runtime image**:
-  - `scale_rsi_policy_aware_trajectory_curation` (GPU proxy; Gemma-4 E2B/E4B + JSONL data staged under task asset tree)
-  - `scale_rsi_counterfactual_model_understanding` (GPU proxy; layers `rapidfuzz`/`accelerate`/`scikit-learn`/`pandas` and `/opt/pylib` `numpy==2.2.5` via `pyoverlay`; Qwen3-8B/SAE/NLA/CHIVE staged under task asset tree)
-- **Task-matched CUDA/vLLM runtime images** (supplying Python/CUDA/vLLM/`pi` runtime packages only; all workspace, data, and weights still come from the external task asset tree):
-  - `scale_rsi_agent_safety_monitor` (CUDA 12.8 + `fla`/TileLang/LoRA runtime; Qwen3.5-4B mounted from `models/model`)
-  - `scale_rsi_moe_router_design` (CUDA 12.4 + PyTorch 2.8 + Transformers 4.57; corpus shards and GPT-2 tokenizer cache mounted from `research/data`, `hidden/data`, and `models/hf_home`)
-  - `scale_rsi_internalizing_agent_skills` (CUDA 12.8 + `/opt/rt` vLLM 0.31 + `/opt/train` + `pi` 1.0.4; Qwen3.5-4B mounted from `models/Qwen3.5-4B`)
+Four tasks declare optional external judge/LLM services (`external_services` in Task Tree
+`manifest.json`; see `.env.example` for variable names):
 
-Never commit cluster URLs, internal image registry names, or credential files into the repository.
+- `improve_pdhg`: `PDHG_JUDGE_BASE_URL`, `PDHG_JUDGE_MODEL`, `OPENAI_BASE_URL` (frozen) +
+  `PDHG_JUDGE_API_KEY`, `OPENAI_API_KEY` (passthrough).
+- `kv_cache_pruning_sglang`: `H2O_JUDGE_BASE_URL`, `H2O_JUDGE_MODEL`, `OPENAI_BASE_URL` (frozen) +
+  `H2O_JUDGE_API_KEY`, `OPENAI_API_KEY` (passthrough).
+- `legal_retrieval_augmented_reasoning`: `LITELLM_PROXY_API_BASE`, `JUDGE_MODEL` (frozen) +
+  `LITELLM_PROXY_API_KEY` (passthrough).
+- `llm_hpo_harness`: `LITELLM_PROXY_API_BASE`, `HPO_MODEL` (frozen) + `LITELLM_API_KEY`,
+  `HPO_ANTHROPIC_API_KEY` (passthrough).
 
 ## 4. Verification Scope
 
-Repository checks verify task loading, provenance hashes, declarative `bootstrap.json` and wrapper
-synchronization (`tests/test.sh` + `tests/grade.py`), mount isolation, Dockerfile bootstrap
-parsing, CLI consistency, English-only hygiene, and dry-run `JobConfig` validation:
-
 ```bash
-# Regenerate missing task packages from a pinned upstream checkout
-uv run python -m tasks.scale_rsi_bench.common.generate --upstream-checkout /path/to/rsi-benchmark --only-missing
-
-# Re-sync shared container/verifier wrappers and bootstrap.json across all 48 tasks
-uv run python -m tasks.scale_rsi_bench.common.bootstrap
-
 bash scripts/check.sh changed
 uv run --frozen pytest -q tests/test_scale_rsi_tasks.py
 ```
 
-CPU unit tests do not substitute for live container or GPU execution; always run `--agent oracle`
-(deterministic baseline verification) and full-budget agent baselines on the target runtime before
-reporting scores.
+CPU unit tests verify Harbor schema loading, provenance integrity, exact `HB_TASK_SOURCE_*`
+resolution, phase mount isolation, split-model separation, allowlist egress policy handling,
+external-service freezing, Dockerfile bootstrap parsing, CLI consistency, English-only hygiene, and
+dry-run `JobConfig` validation. They do not substitute for live container or GPU execution.

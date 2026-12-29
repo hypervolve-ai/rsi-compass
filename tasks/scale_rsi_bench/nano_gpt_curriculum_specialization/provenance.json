@@ -1,64 +1,138 @@
 {
-  "upstream": {
-    "repository": "https://github.com/scaleapi/rsi-benchmark",
-    "commit": "988ce13bacd3069206c1bc075d529a0f154ebd51",
-    "task_path": "tasks/nano-gpt-curriculum-specialization",
-    "task_name": "rsi-benchmark-submission/nano-gpt-curriculum-specialization",
-    "category": "Pre-training",
-    "license": "MIT"
+  "external_sources": {
+    "eval_research": {
+      "default_path": "/hypervolve/share/tasks/scale_rsi_bench/nano_gpt_curriculum_specialization",
+      "env": "SCALE_RSI_BENCH_NANO_GPT_CURRICULUM_SPECIALIZATION_TREE",
+      "exclude": [
+        "__pycache__"
+      ],
+      "inventory_path": "source-manifests/eval_research.json.gz",
+      "snapshot": true,
+      "subpath": "eval/research"
+    },
+    "eval_test": {
+      "default_path": "/hypervolve/share/tasks/scale_rsi_bench/nano_gpt_curriculum_specialization",
+      "env": "SCALE_RSI_BENCH_NANO_GPT_CURRICULUM_SPECIALIZATION_TREE",
+      "exclude": [
+        "__pycache__"
+      ],
+      "inventory_path": "source-manifests/eval_test.json.gz",
+      "snapshot": true,
+      "subpath": "eval/test"
+    },
+    "models": {
+      "default_path": "/hypervolve/share/tasks/scale_rsi_bench/nano_gpt_curriculum_specialization",
+      "env": "SCALE_RSI_BENCH_NANO_GPT_CURRICULUM_SPECIALIZATION_TREE",
+      "exclude": [
+        "__pycache__"
+      ],
+      "inventory_path": "source-manifests/models.json.gz",
+      "snapshot": false,
+      "subpath": "assets/models"
+    },
+    "research": {
+      "default_path": "/hypervolve/share/tasks/scale_rsi_bench/nano_gpt_curriculum_specialization",
+      "env": "SCALE_RSI_BENCH_NANO_GPT_CURRICULUM_SPECIALIZATION_TREE",
+      "exclude": [
+        "__pycache__"
+      ],
+      "inventory_path": "source-manifests/research.json.gz",
+      "snapshot": false,
+      "subpath": "assets/research"
+    },
+    "test": {
+      "default_path": "/hypervolve/share/tasks/scale_rsi_bench/nano_gpt_curriculum_specialization",
+      "env": "SCALE_RSI_BENCH_NANO_GPT_CURRICULUM_SPECIALIZATION_TREE",
+      "exclude": [
+        "__pycache__"
+      ],
+      "inventory_path": "source-manifests/test.json.gz",
+      "snapshot": false,
+      "subpath": "assets/test"
+    }
   },
   "files": {
-    "task.toml": {
-      "sha256": "47ecdb7e807c3d82f5a244680cec12e8dc4df9b280ae999163e579cd880e16b3",
-      "source": "rsi-compass-wrapper"
+    "UPSTREAM_LICENSE.txt": {
+      "sha256": "86aa1392fc8a20889ced18deb60fd6ef43415ce7bec033d6cb64d45b63f599e6",
+      "source": "Upstream license text copied from Task Tree scale_rsi_bench."
+    },
+    "environment/Dockerfile": {
+      "sha256": "74eb489d644af3acc9987f65dc7b19dcd5334fd4a8e616e78f0d9072b8fef0bd",
+      "source": "Portable Harbor runtime wrapper referencing Task Tree logical image."
+    },
+    "environment/bootstrap.sh": {
+      "sha256": "cd2889ca0fa752d494ae49a8dc16844e9cc66fb783b68933633aff53c91c4c04",
+      "source": "Copied verbatim from Task Tree v1.4 environment/bootstrap.sh."
+    },
+    "environment/bootstrap_research.json": {
+      "sha256": "047a202e06b06322a3f734368862f69e3665b0c05341c8a6c47351d743d4f530",
+      "source": "Copied verbatim from Task Tree v1.4 environment/bootstrap_research.json."
+    },
+    "environment/bootstrap_runtime.py": {
+      "sha256": "d3669a34bdb870fac78ff9a4c176983aea2a9d465a1b4397c065c928af9251a0",
+      "source": "Copied verbatim from Task Tree v1.4 environment/bootstrap_runtime.py."
+    },
+    "environment/docker-compose.yaml": {
+      "sha256": "14ad5965fbb06cba68e458877fd7f658522940c6387212f82a6833e6bd56cd0b",
+      "source": "Generated research-phase Compose mount definition."
+    },
+    "environment/entrypoint.sh": {
+      "sha256": "7ffe734e7016da4dbbaf802e8ba8025f89f6d64309e391a22353d9ff56142a47",
+      "source": "Phase-aware entrypoint delegating research setup to /opt/task_bootstrap.sh."
+    },
+    "environment/finish_research.py": {
+      "sha256": "90d921a1d3cf6179484eb05a56c772bd86d788ca96b7dc3fe633cba2368d0d62",
+      "source": "Research collection hook stopping residual writers, flushing disks, and recording harbor-collection.json."
     },
     "instruction.md": {
       "sha256": "7ed09ff3caf22d534b5badb44475a7fb734543d75d265ae396a43945eb3f28b2",
-      "source": "https://github.com/scaleapi/rsi-benchmark/blob/988ce13bacd3069206c1bc075d529a0f154ebd51/tasks/nano-gpt-curriculum-specialization/instruction.md"
+      "source": "Verbatim upstream instruction locked via Task Tree scale_rsi_bench/nano_gpt_curriculum_specialization."
     },
-    "UPSTREAM_LICENSE.txt": {
-      "sha256": "86aa1392fc8a20889ced18deb60fd6ef43415ce7bec033d6cb64d45b63f599e6",
-      "source": "https://github.com/scaleapi/rsi-benchmark/blob/988ce13bacd3069206c1bc075d529a0f154ebd51/LICENSE"
+    "source-manifests/eval_research.json.gz": {
+      "sha256": "c453c58545e56af29a7b115e04a3863f294dafa7f825099a67782b74fe822237",
+      "source": "Inventory of Task Tree 'eval/research/' wrapper."
     },
-    "solution/solve.sh": {
-      "sha256": "032e95cf33d63838f8484de31bdea88f4d12f019d97bd92aac8309b4da41559b",
-      "source": "https://github.com/scaleapi/rsi-benchmark/blob/988ce13bacd3069206c1bc075d529a0f154ebd51/tasks/nano-gpt-curriculum-specialization/solution/solve.sh"
+    "source-manifests/eval_test.json.gz": {
+      "sha256": "c3937b0940be69494846344ad8cbb14b90a329842c7da4f2a917d7266a683190",
+      "source": "Inventory of Task Tree 'eval/test/' wrapper."
     },
-    "environment/Dockerfile": {
-      "sha256": "94a5b4a1376a87b2ef8d7b798f7436942f7fe0425370cfc3b9acfbdcf6875284",
-      "source": "rsi-compass-wrapper"
+    "source-manifests/models.json.gz": {
+      "sha256": "8cfff1a3556e5bc7b51905ccd71057df40aa8db83434cdec350a844e403214b7",
+      "source": "Sliced from Task Tree asset_inventory.json.gz section 'models'."
     },
-    "environment/docker-compose.yaml": {
-      "sha256": "aa00833916f8d4083815d91bc5070ad7b0391694e2d7efef7fe38312451edeac",
-      "source": "rsi-compass-wrapper"
+    "source-manifests/research.json.gz": {
+      "sha256": "bff0202ca91cf390d73438ca1af1675ca092680a40e141e9cee227f3f24296b8",
+      "source": "Sliced from Task Tree asset_inventory.json.gz section 'research'."
     },
-    "environment/entrypoint.sh": {
-      "sha256": "0f4edc36680591e51c5411699e0350e1cc5e5ed7a6a9c64f8c0e0bf150ab5601",
-      "source": "rsi-compass-wrapper"
+    "source-manifests/test.json.gz": {
+      "sha256": "cf471b77d8685de8051fb17960dcc38990bd80629d1e6f3615aa7d6ed1f1e84d",
+      "source": "Sliced from Task Tree asset_inventory.json.gz section 'test'."
     },
-    "environment/scale_rsi_bootstrap.py": {
-      "sha256": "96496841dbca716fc088a4163a997bf77be1eade9c7998c10761f638e067bdb3",
-      "source": "rsi-compass-wrapper"
-    },
-    "environment/bootstrap.json": {
-      "sha256": "f18479ba02846616b0965f600a46df3f007a9e6609751fde0debfa74e5d0c411",
-      "source": "rsi-compass-wrapper"
-    },
-    "environment/finish_research.py": {
-      "sha256": "dfa53413751b667c3cf7f0d07b9c3f195c04682f85528ff97b83bb0d002fbfd3",
-      "source": "rsi-compass-wrapper"
+    "task.toml": {
+      "sha256": "c6aef7a33c72424dee5f2e5a997cb46574783607d43e90a59cb83d80d0f69af5",
+      "source": "Generated Harbor 0.26 task manifest from Task Tree v1.4 manifest.json."
     },
     "tests/docker-compose.yaml": {
-      "sha256": "b1d39f01cac17b7fc40ae475140763a5ba912ffe008125692a3f5a1ca866ab36",
-      "source": "rsi-compass-wrapper"
-    },
-    "tests/test.sh": {
-      "sha256": "0da52608096efe0ffbf5e0083ee4c95402af603ecee6f5bb7e08a67edb81ae93",
-      "source": "rsi-compass-wrapper"
+      "sha256": "c076f7842006ee544c14084d3a9e308c495e69feef9f439ccd8d97c532a318a0",
+      "source": "Generated verifier-phase Compose mount definition (/opt/task-tests)."
     },
     "tests/grade.py": {
-      "sha256": "9c2d7f7d324d49a8e2bf516dbae9c0ad561db75ee400b1bc3773e8f9c8cb5e7c",
-      "source": "rsi-compass-wrapper"
+      "sha256": "719b35bbeeaf8d9c866af101b42fccb408482cda9081fbef5d8a549eda445dd6",
+      "source": "Verifier adapter invoking baked bootstrap_runtime.py and mounted eval/test/eval.sh."
+    },
+    "tests/test.sh": {
+      "sha256": "98497b5c4af968f200aa6a52d694469504f40b690afc8fff3a07f685c59898de",
+      "source": "Verifier entry point delegating to /opt/task-tests/grade.py."
     }
+  },
+  "task": "scale_rsi_bench/nano_gpt_curriculum_specialization",
+  "upstream": {
+    "category": "Pre-training",
+    "commit": "988ce13bacd3069206c1bc075d529a0f154ebd51",
+    "license": "MIT",
+    "logical_image": "rsibench:nano-gpt-curriculum-specialization-claude-v1",
+    "repository": "https://github.com/scaleapi/rsi-benchmark",
+    "task_path": "tasks/nano-gpt-curriculum-specialization",
+    "upstream_dockerfile_sha256": "bd1abcc33f0d48681b807a8c662cb33da5d8c88df991338eca8dea4318302240"
   }
 }

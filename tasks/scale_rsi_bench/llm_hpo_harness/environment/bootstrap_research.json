@@ -1,0 +1,79 @@
+{
+  "agent_user": null,
+  "research": {
+    "steps": [
+      {
+        "dst": "/workspace",
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-research/workspace"
+      },
+      {
+        "dst": "/opt/hf_cache",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-models/hf_cache"
+      },
+      {
+        "dst": "/opt/bench",
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-research/bench"
+      },
+      {
+        "dst": "/opt/autoresearch_cache",
+        "op": "symlink",
+        "optional": true,
+        "src": "/opt/scale-rsi-research/autoresearch_cache"
+      },
+      {
+        "dst": "/root/.cache/autoresearch",
+        "op": "symlink",
+        "optional": true,
+        "src": "/opt/autoresearch_cache"
+      },
+      {
+        "dst": "/home/hpo/.cache/autoresearch",
+        "op": "symlink",
+        "optional": true,
+        "src": "/opt/autoresearch_cache"
+      },
+      {
+        "op": "chown",
+        "owner": "hpo:hpo",
+        "paths": [
+          "/home/hpo"
+        ],
+        "recursive": true
+      },
+      {
+        "mode": "a+rX,go-w",
+        "op": "chmod",
+        "optional": true,
+        "paths": [
+          "/opt/bench"
+        ],
+        "recursive": true
+      },
+      {
+        "mode": "a-w",
+        "op": "chmod",
+        "optional": true,
+        "paths": [
+          "/workspace/baseline",
+          "/workspace/validation"
+        ],
+        "recursive": true
+      }
+    ],
+    "wait_socket": null
+  },
+  "schema_version": 1,
+  "service_users": [
+    {
+      "create_home": true,
+      "name": "hpo",
+      "shell": "/bin/bash"
+    }
+  ],
+  "task": "llm_hpo_harness",
+  "upstream_slug": "llm-hpo-harness",
+  "user_ranges": []
+}

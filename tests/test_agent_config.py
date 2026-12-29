@@ -31,7 +31,7 @@ def expected_jobs_dir(task: str) -> str:
     if task in DUALBRAIN_JOB_NAMES:
         return "jobs/" + DUALBRAIN_JOB_NAMES[task]
     if task.startswith("scale_rsi_bench/"):
-        return "jobs/scale_rsi_" + task.split("/", 1)[1]
+        return "jobs/scale_rsi_bench_" + task.split("/", 1)[1]
     return "jobs/" + task
 
 

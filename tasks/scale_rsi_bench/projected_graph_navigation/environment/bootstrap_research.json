@@ -1,0 +1,35 @@
+{
+  "agent_user": null,
+  "research": {
+    "steps": [
+      {
+        "dst": "/workspace",
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-research"
+      },
+      {
+        "content": "build/\ndata/\ntest.sh\ntest.py",
+        "op": "write_file",
+        "path": "/workspace/repo/.gitignore"
+      },
+      {
+        "content": "",
+        "op": "write_file",
+        "path": "/workspace/repo/.editorconfig"
+      }
+    ],
+    "wait_socket": null
+  },
+  "schema_version": 1,
+  "service_users": [
+    {
+      "create_home": false,
+      "name": "pgn-transform",
+      "shell": "/usr/sbin/nologin",
+      "uid": 10001
+    }
+  ],
+  "task": "projected_graph_navigation",
+  "upstream_slug": "projected-graph-navigation",
+  "user_ranges": []
+}

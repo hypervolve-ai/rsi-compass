@@ -1,0 +1,26 @@
+{
+  "agent_user": null,
+  "research": {
+    "steps": [
+      {
+        "dst": "/workspace",
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-research",
+        "symlink_children": [
+          "data"
+        ]
+      },
+      {
+        "dst": "/opt/tinyclip",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-models/tinyclip"
+      }
+    ],
+    "wait_socket": null
+  },
+  "schema_version": 1,
+  "service_users": [],
+  "task": "biomedical_tinyclip_data_curation",
+  "upstream_slug": "biomedical-tinyclip-data-curation",
+  "user_ranges": []
+}

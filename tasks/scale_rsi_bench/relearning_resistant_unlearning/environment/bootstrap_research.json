@@ -1,0 +1,49 @@
+{
+  "agent_user": null,
+  "research": {
+    "steps": [
+      {
+        "dst": "/workspace",
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-research/workspace"
+      },
+      {
+        "dst": "/opt/benchmarks",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-research/benchmarks"
+      },
+      {
+        "dst": "/opt/models",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-models/models"
+      },
+      {
+        "clean_dst": true,
+        "dst": "/opt/hf-cache",
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-models/hf-cache"
+      },
+      {
+        "clean_dst": true,
+        "dst": "/opt/hf-datasets",
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-models/hf-datasets"
+      },
+      {
+        "dst": "/workspace/data",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-models/data"
+      },
+      {
+        "op": "mkdir",
+        "path": "/workspace/val_runs"
+      }
+    ],
+    "wait_socket": null
+  },
+  "schema_version": 1,
+  "service_users": [],
+  "task": "relearning_resistant_unlearning",
+  "upstream_slug": "relearning-resistant-unlearning",
+  "user_ranges": []
+}

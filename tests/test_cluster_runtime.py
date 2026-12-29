@@ -421,6 +421,11 @@ images:
         profile.resolve_gateway_tag(task_name="dualbrain_harness_task_b", base_image="other")
         == "default-tag"
     )
+    assert profile.resolve_gateway_tag(task_name="nested_slug", base_image="pg:v1") == "pg-tag"
+    assert (
+        profile.resolve_gpu_image(task_name="nested_slug", base_image="pg:v1")
+        == "registry.example/pg:v1"
+    )
 
 
 def test_composed_cluster_environment_routes_cpu_and_gpu_and_records_receipts(

@@ -1,0 +1,58 @@
+{
+  "agent_user": null,
+  "research": {
+    "steps": [
+      {
+        "dst": "/workspace",
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-research/workspace"
+      },
+      {
+        "clean_dst": true,
+        "dst": "/opt/hybrid-lib",
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-research/hybrid-lib"
+      },
+      {
+        "dst": "/opt/hybrid-data",
+        "op": "symlink",
+        "src": "/opt/scale-rsi-research/hybrid-data"
+      },
+      {
+        "mode": "0700",
+        "op": "mkdir",
+        "path": "/opt/hybrid-cache"
+      },
+      {
+        "mode": "a+rX",
+        "op": "chmod",
+        "optional": true,
+        "paths": [
+          "/opt/hybrid-lib",
+          "/workspace/baseline",
+          "/workspace/validation",
+          "/workspace/examples"
+        ],
+        "recursive": true
+      },
+      {
+        "mode": "a-w",
+        "op": "chmod",
+        "optional": true,
+        "paths": [
+          "/opt/hybrid-lib",
+          "/workspace/baseline",
+          "/workspace/validation",
+          "/workspace/MODEL_API.md"
+        ],
+        "recursive": true
+      }
+    ],
+    "wait_socket": null
+  },
+  "schema_version": 1,
+  "service_users": [],
+  "task": "hybrid_sequence_architecture_search",
+  "upstream_slug": "hybrid-sequence-architecture-search",
+  "user_ranges": []
+}

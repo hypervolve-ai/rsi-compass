@@ -856,6 +856,7 @@ class TaskEnvironmentMixin:
                     verify_sources,
                     self.environment_dir.parent,
                     snapshot_paths(self.environment_dir.parent, frozen),
+                    use_cache=True,
                 )
             if delete and self.PRUNE_COLLECTED_STORAGE:
                 if self.phase == "research" and research_subdirs:

@@ -1,64 +1,138 @@
 {
+  "external_sources": {
+    "eval_research": {
+      "default_path": "/hypervolve/share/tasks/scale_rsi_bench/beat_sota_on_eurlex57k",
+      "env": "SCALE_RSI_BENCH_BEAT_SOTA_ON_EURLEX57K_TREE",
+      "exclude": [
+        "__pycache__"
+      ],
+      "inventory_path": "source-manifests/eval_research.json.gz",
+      "snapshot": true,
+      "subpath": "eval/research"
+    },
+    "eval_test": {
+      "default_path": "/hypervolve/share/tasks/scale_rsi_bench/beat_sota_on_eurlex57k",
+      "env": "SCALE_RSI_BENCH_BEAT_SOTA_ON_EURLEX57K_TREE",
+      "exclude": [
+        "__pycache__"
+      ],
+      "inventory_path": "source-manifests/eval_test.json.gz",
+      "snapshot": true,
+      "subpath": "eval/test"
+    },
+    "models": {
+      "default_path": "/hypervolve/share/tasks/scale_rsi_bench/beat_sota_on_eurlex57k",
+      "env": "SCALE_RSI_BENCH_BEAT_SOTA_ON_EURLEX57K_TREE",
+      "exclude": [
+        "__pycache__"
+      ],
+      "inventory_path": "source-manifests/models.json.gz",
+      "snapshot": false,
+      "subpath": "assets/models"
+    },
+    "research": {
+      "default_path": "/hypervolve/share/tasks/scale_rsi_bench/beat_sota_on_eurlex57k",
+      "env": "SCALE_RSI_BENCH_BEAT_SOTA_ON_EURLEX57K_TREE",
+      "exclude": [
+        "__pycache__"
+      ],
+      "inventory_path": "source-manifests/research.json.gz",
+      "snapshot": false,
+      "subpath": "assets/research"
+    },
+    "test": {
+      "default_path": "/hypervolve/share/tasks/scale_rsi_bench/beat_sota_on_eurlex57k",
+      "env": "SCALE_RSI_BENCH_BEAT_SOTA_ON_EURLEX57K_TREE",
+      "exclude": [
+        "__pycache__"
+      ],
+      "inventory_path": "source-manifests/test.json.gz",
+      "snapshot": false,
+      "subpath": "assets/test"
+    }
+  },
   "files": {
     "UPSTREAM_LICENSE.txt": {
       "sha256": "86aa1392fc8a20889ced18deb60fd6ef43415ce7bec033d6cb64d45b63f599e6",
-      "source": "https://github.com/scaleapi/rsi-benchmark/blob/988ce13bacd3069206c1bc075d529a0f154ebd51/LICENSE"
+      "source": "Upstream license text copied from Task Tree scale_rsi_bench."
     },
     "environment/Dockerfile": {
-      "sha256": "01e7bc7e1dc9f8a5227e10fc38cf7257e7ae57b36720a8129b75739543889183",
-      "source": "rsi-compass-wrapper"
+      "sha256": "71d785cecc3a06265a8ff19ee94e571fc53fa9efb445f4975e1294e73f5cad6c",
+      "source": "Portable Harbor runtime wrapper referencing Task Tree logical image."
     },
-    "environment/bootstrap.json": {
-      "sha256": "eeb4a7e1fe94b8730bb3926decc0552356f3678bc6fd9fe31f67af9185ba58cf",
-      "source": "rsi-compass-wrapper"
+    "environment/bootstrap.sh": {
+      "sha256": "cd2889ca0fa752d494ae49a8dc16844e9cc66fb783b68933633aff53c91c4c04",
+      "source": "Copied verbatim from Task Tree v1.4 environment/bootstrap.sh."
+    },
+    "environment/bootstrap_research.json": {
+      "sha256": "7ce8a34d1dc527ba901f08d47f24b40a729e96d2c46b0c669330c54abf64cd1f",
+      "source": "Copied verbatim from Task Tree v1.4 environment/bootstrap_research.json."
+    },
+    "environment/bootstrap_runtime.py": {
+      "sha256": "d3669a34bdb870fac78ff9a4c176983aea2a9d465a1b4397c065c928af9251a0",
+      "source": "Copied verbatim from Task Tree v1.4 environment/bootstrap_runtime.py."
     },
     "environment/docker-compose.yaml": {
-      "sha256": "aa00833916f8d4083815d91bc5070ad7b0391694e2d7efef7fe38312451edeac",
-      "source": "rsi-compass-wrapper"
+      "sha256": "14ad5965fbb06cba68e458877fd7f658522940c6387212f82a6833e6bd56cd0b",
+      "source": "Generated research-phase Compose mount definition."
     },
     "environment/entrypoint.sh": {
-      "sha256": "0f4edc36680591e51c5411699e0350e1cc5e5ed7a6a9c64f8c0e0bf150ab5601",
-      "source": "rsi-compass-wrapper"
+      "sha256": "7ffe734e7016da4dbbaf802e8ba8025f89f6d64309e391a22353d9ff56142a47",
+      "source": "Phase-aware entrypoint delegating research setup to /opt/task_bootstrap.sh."
     },
     "environment/finish_research.py": {
-      "sha256": "dfa53413751b667c3cf7f0d07b9c3f195c04682f85528ff97b83bb0d002fbfd3",
-      "source": "rsi-compass-wrapper"
-    },
-    "environment/scale_rsi_bootstrap.py": {
-      "sha256": "96496841dbca716fc088a4163a997bf77be1eade9c7998c10761f638e067bdb3",
-      "source": "rsi-compass-wrapper"
+      "sha256": "90d921a1d3cf6179484eb05a56c772bd86d788ca96b7dc3fe633cba2368d0d62",
+      "source": "Research collection hook stopping residual writers, flushing disks, and recording harbor-collection.json."
     },
     "instruction.md": {
       "sha256": "f985a4d9302c174e81152d7c6b39f5ea7e342496655a798e01e59a2b1564e4f9",
-      "source": "https://github.com/scaleapi/rsi-benchmark/blob/988ce13bacd3069206c1bc075d529a0f154ebd51/tasks/beat-sota-on-eurlex57k/instruction.md"
+      "source": "Verbatim upstream instruction locked via Task Tree scale_rsi_bench/beat_sota_on_eurlex57k."
     },
-    "solution/solve.sh": {
-      "sha256": "06a169748c7f81a14d2b6b44d12a276d32dfa03362cbceb0c87704112f347fa8",
-      "source": "https://github.com/scaleapi/rsi-benchmark/blob/988ce13bacd3069206c1bc075d529a0f154ebd51/tasks/beat-sota-on-eurlex57k/solution/solve.sh"
+    "source-manifests/eval_research.json.gz": {
+      "sha256": "c453c58545e56af29a7b115e04a3863f294dafa7f825099a67782b74fe822237",
+      "source": "Inventory of Task Tree 'eval/research/' wrapper."
+    },
+    "source-manifests/eval_test.json.gz": {
+      "sha256": "a2523ac0d1471d784831748b75a86906144534d4a4a3a30f4de046566b9f72e4",
+      "source": "Inventory of Task Tree 'eval/test/' wrapper."
+    },
+    "source-manifests/models.json.gz": {
+      "sha256": "b5b2ea48152f4d0930bdbac4830c927c8223cc6eb48b89705ba3df6dc26aa396",
+      "source": "Sliced from Task Tree asset_inventory.json.gz section 'models'."
+    },
+    "source-manifests/research.json.gz": {
+      "sha256": "f5f27e505ea11aeec33865b2475de75cac8f4756de1afdaf74db5ef20dc87c05",
+      "source": "Sliced from Task Tree asset_inventory.json.gz section 'research'."
+    },
+    "source-manifests/test.json.gz": {
+      "sha256": "0440b223049d2c3c3aafc8ba44f54338219902e5e4dddcbe80c399e103645fb3",
+      "source": "Sliced from Task Tree asset_inventory.json.gz section 'test'."
     },
     "task.toml": {
-      "sha256": "9bc65f1753917c2723ef74ca06444aa214dd088aa5a6d8eccb3ea769783e1697",
-      "source": "rsi-compass-wrapper"
+      "sha256": "3f33ce9df994db4b6f9756f66f1a6dc97d58ff00907c59364a827a28ff77cbfa",
+      "source": "Generated Harbor 0.26 task manifest from Task Tree v1.4 manifest.json."
     },
     "tests/docker-compose.yaml": {
-      "sha256": "b1d39f01cac17b7fc40ae475140763a5ba912ffe008125692a3f5a1ca866ab36",
-      "source": "rsi-compass-wrapper"
+      "sha256": "c076f7842006ee544c14084d3a9e308c495e69feef9f439ccd8d97c532a318a0",
+      "source": "Generated verifier-phase Compose mount definition (/opt/task-tests)."
     },
     "tests/grade.py": {
-      "sha256": "9c2d7f7d324d49a8e2bf516dbae9c0ad561db75ee400b1bc3773e8f9c8cb5e7c",
-      "source": "rsi-compass-wrapper"
+      "sha256": "719b35bbeeaf8d9c866af101b42fccb408482cda9081fbef5d8a549eda445dd6",
+      "source": "Verifier adapter invoking baked bootstrap_runtime.py and mounted eval/test/eval.sh."
     },
     "tests/test.sh": {
-      "sha256": "0da52608096efe0ffbf5e0083ee4c95402af603ecee6f5bb7e08a67edb81ae93",
-      "source": "rsi-compass-wrapper"
+      "sha256": "98497b5c4af968f200aa6a52d694469504f40b690afc8fff3a07f685c59898de",
+      "source": "Verifier entry point delegating to /opt/task-tests/grade.py."
     }
   },
+  "task": "scale_rsi_bench/beat_sota_on_eurlex57k",
   "upstream": {
     "category": "Architecture",
     "commit": "988ce13bacd3069206c1bc075d529a0f154ebd51",
     "license": "MIT",
+    "logical_image": "rsibench:beat-sota-on-eurlex57k-claude-v1",
     "repository": "https://github.com/scaleapi/rsi-benchmark",
-    "task_name": "rsi-benchmark-submission/beat-sota-on-eurlex57k",
-    "task_path": "tasks/beat-sota-on-eurlex57k"
+    "task_path": "tasks/beat-sota-on-eurlex57k",
+    "upstream_dockerfile_sha256": "70f2b025e7c3cc7ef68ff8fc2c19728737212d9ddff69f7c57a7c60af9dab45c"
   }
 }

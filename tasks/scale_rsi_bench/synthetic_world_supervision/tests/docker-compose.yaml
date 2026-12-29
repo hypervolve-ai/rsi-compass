@@ -1,3 +1,4 @@
+# Generated from Task Tree v1.4 manifest.json for phase=test.
 services:
   main:
     command:
@@ -6,26 +7,32 @@ services:
     shm_size: 32gb
     volumes:
     - type: bind
-      source: ${HB_TASK_SOURCE_HIDDEN:?Use the task launcher}
+      source: ${HB_TASK_SOURCE_MODELS_TEST:?Use the task launcher}
+      target: /opt/scale-rsi-models
+      read_only: true
+      bind:
+        create_host_path: false
+    - type: bind
+      source: ${HB_TASK_SOURCE_TEST:?Use the task launcher}
       target: /opt/scale-rsi-hidden
+      read_only: true
+      bind:
+        create_host_path: false
+    - type: bind
+      source: ${HB_TASK_SOURCE_EVAL_TEST:?Use the task launcher}
+      target: /opt/task-tree/eval/test
       read_only: true
       bind:
         create_host_path: false
     - type: bind
       source: ${HB_TASK_SUBMISSION_DIR:?Use the task launcher}
       target: /workspace/submission
-      read_only: false
+      read_only: true
       bind:
         create_host_path: false
     - type: bind
       source: ${CONTEXT_DIR}
       target: /opt/task-tests
-      read_only: true
-      bind:
-        create_host_path: false
-    - type: bind
-      source: ${HB_TASK_SOURCE_MODELS:?Use the task launcher}
-      target: /opt/scale-rsi-models
       read_only: true
       bind:
         create_host_path: false

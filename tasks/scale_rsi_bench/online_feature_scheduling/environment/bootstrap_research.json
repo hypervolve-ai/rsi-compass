@@ -1,0 +1,24 @@
+{
+  "agent_user": null,
+  "research": {
+    "steps": [
+      {
+        "dst": "/workspace",
+        "op": "copy_tree",
+        "src": "/opt/scale-rsi-research"
+      }
+    ],
+    "wait_socket": null
+  },
+  "schema_version": 1,
+  "service_users": [
+    {
+      "create_home": false,
+      "name": "ofs-policy",
+      "shell": "/usr/sbin/nologin"
+    }
+  ],
+  "task": "online_feature_scheduling",
+  "upstream_slug": "online-feature-scheduling",
+  "user_ranges": []
+}

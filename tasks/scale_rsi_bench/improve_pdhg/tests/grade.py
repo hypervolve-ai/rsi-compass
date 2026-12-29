@@ -1,165 +1,92 @@
 #!/usr/bin/env python3
-"""Explicit verifier wrapper for Scale RSI Bench tasks.
-
-Executes the staged upstream verifier script verbatim without altering Harbor's numeric
-`/logs/verifier/reward.json`, then records separate evaluation status and submission SHA-256 digests
-in `/logs/verifier/status.json`. Python 3.10+ standard library only.
-"""
+"""Harbor verifier adapter delegating to mounted Task Tree `eval/test/eval.sh`."""
 
 from __future__ import annotations
 
-from collections.abc import Iterator
-from contextlib import contextmanager
-import hashlib
 import json
 import os
 from pathlib import Path
-import stat
 import subprocess
 import sys
 
-SUBMISSION_ROOT = Path("/workspace/submission")
-VERIFIER_OUT = Path("/logs/verifier")
+SUBMISSION_DIR = os.environ.get("SUBMISSION_DIR", "/workspace/submission")
+EVAL_OUT_DIR = os.environ.get("EVAL_OUT_DIR", "/logs/verifier")
+TASK_TREE_DIR = os.environ.get("TASK_TREE_DIR", "/opt/task-tree")
+BOOTSTRAP_RUNTIME = Path("/opt/task_bootstrap_runtime.py")
 
 
-def _sha256_file(path: Path) -> str:
-    digest = hashlib.sha256()
-    with path.open("rb") as stream:
-        for chunk in iter(lambda: stream.read(1 << 20), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
+def _write_infra_error(eval_out: Path, code: int, message: str) -> None:
+    eval_out.mkdir(parents=True, exist_ok=True)
+    status = {
+        "evaluation_status": "infrastructure_error",
+        "upstream_exit_code": int(code),
+        "has_reward_json": False,
+        "error": message,
+    }
+    status_path = eval_out / "status.json"
+    status_path.write_text(json.dumps(status, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    os.chmod(status_path, 0o644)
 
 
-def _hash_submission(root: Path) -> dict[str, str]:
-    hashes: dict[str, str] = {}
-    if not root.is_dir():
-        return hashes
-    for path in sorted(root.rglob("*"), key=lambda item: item.relative_to(root).as_posix()):
-        if path.is_file() and not path.is_symlink():
-            hashes[path.relative_to(root).as_posix()] = _sha256_file(path)
-    return hashes
-
-
-def _classify_status(reward: object, exit_code: int) -> str:
-    if isinstance(reward, dict) and "reward" in reward:
-        if (
-            float(reward.get("infrastructure_error", 0) or 0) != 0
-            or float(reward.get("infrastructure_failure", 0) or 0) != 0
-        ):
-            return "infrastructure_error"
-        if float(reward.get("invalid", 0) or 0) != 0:
-            return "invalid_submission"
-        if exit_code == 0:
-            return "completed"
-    return "infrastructure_error"
-
-
-@contextmanager
-def _stage_upstream_as_test_sh(tests_dir: Path, upstream_script: Path) -> Iterator[Path]:
-    """Expose the verbatim upstream verifier script at `<tests_dir>/test.sh` while executing.
-
-    The wrapper `test.sh` immediately `exec`s `/opt/task-tests/grade.py`, so swapping
-    `<tests_dir>/test.sh` during the subprocess lets upstream evaluators that self-verify `test.sh`
-    (for example `sha256sum -c SHA256SUMS`) or inspect `$0` see the exact upstream file, while
-    restoring the wrapper afterwards keeps repeated verifier invocations going through `grade.py`.
-    """
-    target = tests_dir / "test.sh"
-    try:
-        same_dir = upstream_script.parent.resolve() == tests_dir.resolve()
-        already_target = upstream_script.resolve() == target.resolve()
-    except OSError:
-        same_dir = False
-        already_target = False
-
-    if not same_dir or already_target:
-        yield upstream_script
-        return
-
-    had_original = False
-    original_bytes = b""
-    original_mode = 0o700
-    swapped = False
-    try:
-        if target.exists() and not target.is_symlink():
-            had_original = True
-            original_bytes = target.read_bytes()
-            original_mode = stat.S_IMODE(target.stat().st_mode)
-        upstream_bytes = upstream_script.read_bytes()
-        upstream_mode = stat.S_IMODE(upstream_script.stat().st_mode) or 0o700
-        target.write_bytes(upstream_bytes)
-        os.chmod(target, upstream_mode)
-        swapped = True
-    except OSError:
-        yield upstream_script
-        return
-
-    try:
-        yield target
-    finally:
-        if swapped:
-            try:
-                if had_original:
-                    target.write_bytes(original_bytes)
-                    os.chmod(target, original_mode)
-                elif target.exists():
-                    target.unlink()
-            except OSError:
-                pass
+def _has_submission(sub_dir: Path) -> bool:
+    return sub_dir.is_dir() and any(sub_dir.iterdir())
 
 
 def main() -> int:
-    VERIFIER_OUT.mkdir(parents=True, exist_ok=True)
-    tests_dir = Path(os.environ.get("SCALE_RSI_TESTS_DIR", "/tests"))
-    upstream_script = Path(
-        os.environ.get("SCALE_RSI_UPSTREAM_TEST", str(tests_dir / "upstream_test.sh"))
-    )
-
-    submission_hashes = _hash_submission(SUBMISSION_ROOT)
-    if not upstream_script.is_file():
-        print(
-            f"ERROR: staged upstream verifier script not found: {upstream_script}",
-            file=sys.stderr,
-        )
-        record = {
-            "evaluation_status": "infrastructure_error",
-            "upstream_exit_code": 1,
-            "has_reward_json": False,
-            "submission_files": len(submission_hashes),
-            "submission_sha256": submission_hashes,
-        }
-        status_path = VERIFIER_OUT / "status.json"
-        status_path.write_text(
-            json.dumps(record, indent=2, sort_keys=True) + "\n", encoding="utf-8"
-        )
-        os.chmod(status_path, 0o644)
+    eval_out = Path(EVAL_OUT_DIR)
+    eval_out.mkdir(parents=True, exist_ok=True)
+    task_tree = Path(TASK_TREE_DIR)
+    eval_script = task_tree / "eval" / "test" / "eval.sh"
+    if not eval_script.is_file():
+        msg = f"ERROR: mounted Task Tree eval/test/eval.sh not found: {eval_script}"
+        print(msg, file=sys.stderr)
+        _write_infra_error(eval_out, 1, msg)
         return 1
 
-    with _stage_upstream_as_test_sh(tests_dir, upstream_script) as exec_script:
-        result = subprocess.run(
-            ["bash", str(exec_script)],
-            cwd=str(exec_script.parent),
+    # eval/test/score.py checks `<TASK_TREE_DIR>/environment/bootstrap_runtime.py`;
+    # because Harbor mounts only eval/test under /opt/task-tree, run the baked runtime
+    # bootstrap here before handing off to eval.sh.
+    bs_test_cfg = task_tree / "eval" / "test" / "bootstrap_test.json"
+    if (
+        _has_submission(Path(SUBMISSION_DIR))
+        and not (task_tree / "environment" / "bootstrap_runtime.py").is_file()
+        and BOOTSTRAP_RUNTIME.is_file()
+        and bs_test_cfg.is_file()
+    ):
+        prep = subprocess.run(
+            [
+                "python3",
+                "-B",
+                str(BOOTSTRAP_RUNTIME),
+                "test",
+                "--config",
+                str(bs_test_cfg),
+                "--tree",
+                str(task_tree),
+            ],
             check=False,
         )
+        if prep.returncode != 0:
+            msg = "Test bootstrap staging failed"
+            print(f"ERROR: {msg}", file=sys.stderr)
+            _write_infra_error(eval_out, int(prep.returncode), msg)
+            return int(prep.returncode)
 
-    reward_path = VERIFIER_OUT / "reward.json"
-    reward = None
+    env = dict(os.environ)
+    env["SUBMISSION_DIR"] = SUBMISSION_DIR
+    env["EVAL_OUT_DIR"] = EVAL_OUT_DIR
+    env["TASK_TREE_DIR"] = TASK_TREE_DIR
+    res = subprocess.run(["bash", str(eval_script)], env=env, check=False)
+
+    reward_path = eval_out / "reward.json"
     if reward_path.is_file():
-        try:
-            reward = json.loads(reward_path.read_text(encoding="utf-8"))
-        except Exception:
-            reward = None
-
-    record = {
-        "evaluation_status": _classify_status(reward, result.returncode),
-        "upstream_exit_code": int(result.returncode),
-        "has_reward_json": reward_path.is_file(),
-        "submission_files": len(submission_hashes),
-        "submission_sha256": submission_hashes,
-    }
-    status_path = VERIFIER_OUT / "status.json"
-    status_path.write_text(json.dumps(record, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-    os.chmod(status_path, 0o644)
-    return int(result.returncode)
+        data = json.loads(reward_path.read_text(encoding="utf-8"))
+        if not isinstance(data, dict) or not all(
+            isinstance(v, (int, float)) and not isinstance(v, bool) for v in data.values()
+        ):
+            print("ERROR: reward.json must be a flat numeric mapping for Harbor", file=sys.stderr)
+            return 1
+    return int(res.returncode)
 
 
 if __name__ == "__main__":
