@@ -67,7 +67,7 @@
       "source": "Generated research-phase Compose mount definition."
     },
     "environment/entrypoint.sh": {
-      "sha256": "1c1dfd0a3b57a4b4803a8673aa02af33fa6fc53de95a96fedfcb7571b1ffa176",
+      "sha256": "7ffe734e7016da4dbbaf802e8ba8025f89f6d64309e391a22353d9ff56142a47",
       "source": "Phase-aware entrypoint delegating research setup to /opt/task_bootstrap.sh."
     },
     "environment/finish_research.py": {

@@ -175,10 +175,12 @@ def test_compose_source_vars_match_provenance_and_enforce_phase_isolation(slug: 
     context_targets = [v["target"] for v in test_volumes if v["source"] == "${CONTEXT_DIR}"]
     assert context_targets == ["/opt/task-tests"]
 
-    # Entrypoint must stage /tests/test.sh during verifier startup when mounted at /opt/task-tests.
+    # Entrypoint must stage the verifier wrapper into /tests during test-phase startup.
     entrypoint_text = (task_dir / "environment" / "entrypoint.sh").read_text(encoding="utf-8")
     assert 'TASK_TREE_PHASE:-}" == "test"' in entrypoint_text
-    assert "/opt/task-tests/test.sh" in entrypoint_text
+    assert 'wrapper_dir="/opt/task-tests"' in entrypoint_text
+    assert 'tests_dir="/tests"' in entrypoint_text
+    assert "test.sh" in entrypoint_text
 
     # Every external source manifest file referenced in provenance must exist.
     for record in ext.values():
